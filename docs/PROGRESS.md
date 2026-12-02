@@ -35,9 +35,9 @@ Audited all files (`index.html` [11,296 lines], `books.json`, `digital_library_s
   - Implement `src/js/security.js` (XSS escaping, URL validation, bespoke SVG cover fallback, Web Crypto salted PBKDF2 hashing).
   - Implement `src/js/storage.js` (IndexedDB `HelixReaderV2DB` for full texts/imported ebooks + `localStorage` state + local-only telemetry).
   - Implement `src/js/catalog.js` and `src/js/api.js` (Gutendex + Open Library + Wikisource `origin=*` + Internet Archive + Free Dictionary API + clean cover pipeline).
-- [ ] **Milestone 4: Premium Reader Engine & Ebook Importer**
-  - Implement `src/js/reader.js` (Paginated & Continuous modes, TOC, persistent inline highlights, margin notes, bookmarks, in-book search, typography studio, reader themes, Bionic Reading, Reading Ruler, Easy Focus Mode, TTS with word sync, ambient soundscapes).
-  - Implement `src/js/importer.js` (drag-and-drop & file upload for `.epub`, `.txt`, `.md`, `.html` + paste editor + auto chapter extraction + IndexedDB storage).
+- [x] **Milestone 4: Personal Ebook Importer & Kindle-Grade Reader Engine**
+  - Implement `src/js/importer.js` (drag-and-drop / file upload for `.epub`, `.txt`, `.md`, `.html` + paste editor + auto chapter extraction + IndexedDB storage).
+  - Implement `src/js/reader.js` (Paginated & Continuous Scroll modes, TOC drawer, persistent inline highlights, margin notes, bookmarks, in-book search, 6 reader surfaces, 4 font families, Bionic Reading, Reading Ruler, Easy Focus Mode, TTS with word sync, Web Audio soundscapes).
 - [ ] **Milestone 5: Study Tools, Copilot, Local Auth, UI Shell & Monitor Decoupling**
   - Implement `src/js/ai_tools.js`, `src/js/copilot.js`, `src/js/auth.js`, and `src/js/app.js`.
   - Rebuild `index.html` and decouple `monitor.html` from upstream external databases.
