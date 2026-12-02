@@ -16,6 +16,7 @@
   <script src="src/js/security.js" defer></script>
   <script src="src/js/storage.js" defer></script>
   <script src="src/js/catalog.js" defer></script>
+  <script src="src/js/cover_resolver.js" defer></script>
   <script src="src/js/api.js" defer></script>
   <script src="src/js/importer.js" defer></script>
   <script src="src/js/reader.js" defer></script>
@@ -265,13 +266,14 @@
           <div class="search-controls-bar">
             <input type="text" id="browse-search-input" class="header-search-input" style="border-radius:var(--radius-sm); padding-left:0.9rem;" placeholder="Search by title, author, genre, or ISBN..." oninput="HelixApp.handleHeaderSearch(this.value)" />
             <select id="browse-lang-select" class="editorial-select" aria-label="Filter by language" onchange="HelixApp.activeSearchLanguage=this.value; HelixApp.renderBrowsePage();"></select>
-            <select class="editorial-select" aria-label="Filter by availability" onchange="HelixApp.activeSearchAvailability=this.value; HelixApp.renderBrowsePage();">
+            <select class="editorial-select" aria-label="Filter by availability" onchange="HelixApp.activeSearchAvailability=this.value; HelixApp.browsePageNum=1; HelixApp.renderBrowsePage();">
               <option value="All">All Editions</option>
-              <option value="fulltext">Full Text Available</option>
+              <option value="full_text">Full Text Available</option>
+              <option value="externally_borrowable">Externally Borrowable</option>
+              <option value="preview_only">Preview Only</option>
               <option value="imported">Imported Books</option>
-              <option value="preview">Preview / External</option>
             </select>
-            <select class="editorial-select" aria-label="Sort results" onchange="HelixApp.activeSearchSort=this.value; HelixApp.renderBrowsePage();">
+            <select class="editorial-select" aria-label="Sort results" onchange="HelixApp.activeSearchSort=this.value; HelixApp.browsePageNum=1; HelixApp.renderBrowsePage();">
               <option value="relevance">Sort: Relevance</option>
               <option value="title">Sort: Title (A–Z)</option>
               <option value="author">Sort: Author (A–Z)</option>
@@ -286,6 +288,7 @@
         </div>
 
         <div class="books-grid" id="browse-results-grid"></div>
+        <div id="browse-pagination-bar" style="display:flex; justify-content:center; align-items:center; gap:0.85rem; margin-top:2rem;"></div>
       </div>
     </section>
 

@@ -6,9 +6,11 @@
   'use strict';
 
   const DB_NAME = 'HelixReaderV2DB';
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   const STORE_TEXTS = 'bookTexts';
   const STORE_CUSTOM = 'customBooks';
+  const STORE_COVERS = 'coverCache';
+  const COVER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
   const safeStore = {
     getItem(key) {
@@ -48,6 +50,9 @@
           }
           if (!db.objectStoreNames.contains(STORE_CUSTOM)) {
             db.createObjectStore(STORE_CUSTOM, { keyPath: 'id' });
+          }
+          if (!db.objectStoreNames.contains(STORE_COVERS)) {
+            db.createObjectStore(STORE_COVERS, { keyPath: 'id' });
           }
         };
         req.onsuccess = (e) => resolve(e.target.result);
@@ -229,6 +234,19 @@
     }
   }
 
+  async function getCachedCover(id) {
+    const rec = await idbGet(STORE_COVERS, id);
+    if (!rec || !rec.cachedAt) return null;
+    if (Date.now() - rec.cachedAt > COVER_TTL_MS) return null;
+    return rec;
+  }
+
+  async function saveCachedCover(id, payload) {
+    // Only persist cover metadata for permitted sources (never persist Google Books thumbnails long-term)
+    if (!payload || payload.coverSource === 'Google Books') return false;
+    return idbPut(STORE_COVERS, { id, ...payload, cachedAt: Date.now() });
+  }
+
   global.HelixStorage = {
     safeStore,
     defaultReaderPrefs,
@@ -241,6 +259,8 @@
     getBookText: (id) => idbGet(STORE_TEXTS, id),
     saveCustomBook: (book) => idbPut(STORE_CUSTOM, book),
     deleteCustomBook: (id) => idbDelete(STORE_CUSTOM, id),
-    getAllCustomBooks: () => idbGetAll(STORE_CUSTOM)
+    getAllCustomBooks: () => idbGetAll(STORE_CUSTOM),
+    getCachedCover,
+    saveCachedCover
   };
 })(window);

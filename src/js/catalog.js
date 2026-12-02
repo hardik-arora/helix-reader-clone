@@ -1,83 +1,46 @@
 /* ==========================================================================
-   Helix Reader v2 — Curated Catalog & Author Directory
+   Helix Reader — Canonical Book Data Model, 16-Category Taxonomy & Catalog
    ========================================================================== */
 (function (global) {
   'use strict';
 
+  const SUPPORTED_GENRES = [
+    'Fiction',
+    'Philosophy',
+    'Psychology',
+    'History',
+    'Science',
+    'Technology',
+    'Poetry',
+    'Mystery',
+    'Adventure',
+    'Romance',
+    'Horror',
+    'Biography',
+    'Economics',
+    'Education',
+    'Children\'s Literature',
+    'World Literature'
+  ];
+
   const CONTINENT_AUTHORS = {
-    Africa: ['Chinua Achebe', 'Wole Soyinka', 'Naguib Mahfouz', 'Chimamanda Ngozi Adichie', 'Ngũgĩ wa Thiong\'o'],
-    Asia: ['Rabindranath Tagore', 'Sun Tzu', 'Kalidasa', 'R. K. Narayan', 'Lao Tzu', 'Murasaki Shikibu', 'Haruki Murakami'],
-    Europe: ['Jane Austen', 'Leo Tolstoy', 'Fyodor Dostoevsky', 'Mary Shelley', 'Charles Darwin', 'Marcus Aurelius', 'Plato', 'William Shakespeare', 'Arthur Conan Doyle', 'Lewis Carroll', 'Niccolò Machiavelli', 'Bram Stoker', 'Oscar Wilde', 'Charlotte Brontë', 'Homer', 'Friedrich Nietzsche', 'Immanuel Kant', 'George Orwell', 'Franz Kafka', 'Stephen Hawking', 'Adam Smith', 'Karl Marx', 'Sigmund Freud', 'Euclid', 'Richard Dawkins'],
-    'North America': ['Herman Melville', 'Henry David Thoreau', 'Charlotte Perkins Gilman', 'Mark Twain', 'Harper Lee', 'F. Scott Fitzgerald', 'Carl Sagan', 'Rachel Carson', 'Walter Isaacson', 'James D. Watson', 'Howard Zinn', 'Jared Diamond', 'Ron Chernow', 'Malcolm X', 'Marshall McLuhan'],
+    Africa: ['Chinua Achebe', 'Wole Soyinka', 'Naguib Mahfouz', 'Chimamanda Ngozi Adichie', 'Ngũgĩ wa Thiong\'o', 'Nelson Mandela'],
+    Asia: ['Rabindranath Tagore', 'Sun Tzu', 'Kalidasa', 'R. K. Narayan', 'Lao Tzu', 'Murasaki Shikibu', 'Haruki Murakami', 'Rudyard Kipling'],
+    Europe: ['Jane Austen', 'Leo Tolstoy', 'Fyodor Dostoevsky', 'Mary Shelley', 'Charles Darwin', 'Marcus Aurelius', 'Plato', 'William Shakespeare', 'Arthur Conan Doyle', 'Lewis Carroll', 'Niccolò Machiavelli', 'Bram Stoker', 'Oscar Wilde', 'Charlotte Brontë', 'Homer', 'Friedrich Nietzsche', 'Immanuel Kant', 'George Orwell', 'Franz Kafka', 'Stephen Hawking', 'Adam Smith', 'Karl Marx', 'Sigmund Freud', 'Euclid', 'Richard Dawkins', 'Robert Louis Stevenson', 'Wilkie Collins', 'H. G. Wells', 'Albert Einstein', 'Miguel de Cervantes', 'Henry James'],
+    'North America': ['Herman Melville', 'Henry David Thoreau', 'Charlotte Perkins Gilman', 'Mark Twain', 'Harper Lee', 'F. Scott Fitzgerald', 'Carl Sagan', 'Rachel Carson', 'Walter Isaacson', 'James D. Watson', 'Howard Zinn', 'Jared Diamond', 'Ron Chernow', 'Malcolm X', 'Marshall McLuhan', 'John Dewey', 'William James', 'Walt Whitman', 'Frederick Douglass'],
     'South America': ['Gabriel García Márquez', 'Jorge Luis Borges', 'Pablo Neruda', 'Isabel Allende'],
     Oceania: ['Katherine Mansfield', 'Patrick White', 'Peter Carey']
   };
 
   const FAMOUS_AUTHORS = [
-    {
-      name: 'Jane Austen',
-      initials: 'JA',
-      era: '1775–1817 · England',
-      bio: 'Master of Regency social realism whose witty, sharply observed novels redefined English fiction.',
-      color: '#831843',
-      image: 'https://covers.openlibrary.org/a/olid/OL21594A-M.jpg'
-    },
-    {
-      name: 'Leo Tolstoy',
-      initials: 'LT',
-      era: '1828–1910 · Russia',
-      bio: 'Russian novelist and moral philosopher renowned for sweeping historical epics like War and Peace and Anna Karenina.',
-      color: '#1e3a8a',
-      image: 'https://covers.openlibrary.org/a/olid/OL26783A-M.jpg'
-    },
-    {
-      name: 'Mary Shelley',
-      initials: 'MS',
-      era: '1797–1851 · England',
-      bio: 'Pioneering author of Frankenstein, blending Gothic atmosphere with enduring questions on science and humanity.',
-      color: '#312e81',
-      image: 'https://covers.openlibrary.org/a/olid/OL25342A-M.jpg'
-    },
-    {
-      name: 'Marcus Aurelius',
-      initials: 'MA',
-      era: '121–180 AD · Rome',
-      bio: 'Roman emperor and Stoic philosopher whose private Meditations offer timeless guidance on resilience and duty.',
-      color: '#14532d',
-      image: 'https://covers.openlibrary.org/a/olid/OL133986A-M.jpg'
-    },
-    {
-      name: 'Rabindranath Tagore',
-      initials: 'RT',
-      era: '1861–1941 · India',
-      bio: 'Nobel laureate poet, playwright, and philosopher whose lyrical Gitanjali bridges Indian spiritual heritage and world literature.',
-      color: '#7c2d12',
-      image: 'https://covers.openlibrary.org/a/olid/OL118345A-M.jpg'
-    },
-    {
-      name: 'Charles Darwin',
-      initials: 'CD',
-      era: '1809–1882 · England',
-      bio: 'Naturalist and biologist whose On the Origin of Species transformed modern understanding of life on Earth.',
-      color: '#064e3b',
-      image: 'https://covers.openlibrary.org/a/olid/OL18182A-M.jpg'
-    },
-    {
-      name: 'Arthur Conan Doyle',
-      initials: 'AD',
-      era: '1859–1930 · Scotland',
-      bio: 'Physician and writer who created Sherlock Holmes, setting the gold standard for detective fiction.',
-      color: '#1e293b',
-      image: 'https://covers.openlibrary.org/a/olid/OL27248A-M.jpg'
-    },
-    {
-      name: 'Carl Sagan',
-      initials: 'CS',
-      era: '1934–1996 · United States',
-      bio: 'Astronomer and science communicator whose Cosmos inspired millions to explore the universe.',
-      color: '#4c1d95',
-      image: 'https://covers.openlibrary.org/a/olid/OL450295A-M.jpg'
-    }
+    { name: 'Jane Austen', initials: 'JA', era: '1775–1817 · England', bio: 'Master of Regency social realism whose witty, sharply observed novels redefined English fiction.', color: '#6b2c3e', image: 'https://covers.openlibrary.org/a/olid/OL21594A-M.jpg' },
+    { name: 'Mary Shelley', initials: 'MS', era: '1797–1851 · England', bio: 'Pioneering author of Frankenstein, blending Gothic atmosphere with enduring questions on science and humanity.', color: '#2b3a4a', image: 'https://covers.openlibrary.org/a/olid/OL25342A-M.jpg' },
+    { name: 'Marcus Aurelius', initials: 'MA', era: '121–180 AD · Rome', bio: 'Roman emperor and Stoic philosopher whose private Meditations offer timeless guidance on resilience and duty.', color: '#1b4d3e', image: 'https://covers.openlibrary.org/a/olid/OL133986A-M.jpg' },
+    { name: 'Rabindranath Tagore', initials: 'RT', era: '1861–1941 · India', bio: 'Nobel laureate poet, playwright, and philosopher whose lyrical Gitanjali bridges Indian heritage and world literature.', color: '#7c3f23', image: 'https://covers.openlibrary.org/a/olid/OL118345A-M.jpg' },
+    { name: 'Charles Darwin', initials: 'CD', era: '1809–1882 · England', bio: 'Naturalist and biologist whose On the Origin of Species transformed modern understanding of life on Earth.', color: '#224a38', image: 'https://covers.openlibrary.org/a/olid/OL18182A-M.jpg' },
+    { name: 'Arthur Conan Doyle', initials: 'AD', era: '1859–1930 · Scotland', bio: 'Physician and writer who created Sherlock Holmes, setting the gold standard for detective fiction.', color: '#2e3440', image: 'https://covers.openlibrary.org/a/olid/OL27248A-M.jpg' },
+    { name: 'Frederick Douglass', initials: 'FD', era: '1818–1895 · United States', bio: 'Orator, writer, and statesman whose autobiography remains a landmark of American literature and abolition.', color: '#3e2c23', image: '' },
+    { name: 'Murasaki Shikibu', initials: 'MS', era: 'c. 973–1014 · Japan', bio: 'Heian-era Japanese author of The Tale of Genji, celebrated as one of the world\'s earliest great novels.', color: '#4a2e4b', image: '' }
   ];
 
   function inferContinent(author) {
@@ -86,6 +49,32 @@
       if (list.some((name) => a.includes(name.toLowerCase()))) return continent;
     }
     return 'Global';
+  }
+
+  function mapToCanonicalGenre(rawTopic, title = '') {
+    const t = String(rawTopic || '').trim();
+    const tLower = t.toLowerCase();
+    const titleLower = String(title || '').toLowerCase();
+
+    if (SUPPORTED_GENRES.includes(t)) return t;
+    if (titleLower.includes('wealth of nations') || titleLower.includes('kapital')) return 'Economics';
+    if (titleLower.includes('interpretation of dreams')) return 'Psychology';
+    if (/psycholog|dream|mind|cognitive/i.test(tLower)) return 'Psychology';
+    if (/econom|wealth|market|finance/i.test(tLower)) return 'Economics';
+    if (/educat|pedagog|school|learning/i.test(tLower)) return 'Education';
+    if (/child|juvenile|fairy|wonderland|jungle book/i.test(tLower)) return 'Children\'s Literature';
+    if (/horror|ghost|vampire|gothic/i.test(tLower)) return 'Horror';
+    if (/mystery|detective|crime/i.test(tLower)) return 'Mystery';
+    if (/adventure|voyage|pirate|expedition/i.test(tLower)) return 'Adventure';
+    if (/romance|love story/i.test(tLower)) return 'Romance';
+    if (/poet|verse|lyric|sonnet/i.test(tLower)) return 'Poetry';
+    if (/world|epic|translated|japanese|spanish|chinese/i.test(tLower)) return 'World Literature';
+    if (/philosoph|ethic|stoic|politic|metaphys/i.test(tLower)) return 'Philosophy';
+    if (/histor|civiliz|war|empire/i.test(tLower)) return 'History';
+    if (/biograph|memoir|autobiograph/i.test(tLower)) return 'Biography';
+    if (/tech|comput|algorithm|software|media/i.test(tLower)) return 'Technology';
+    if (/scien|biolog|physic|astron|math|relativity/i.test(tLower)) return 'Science';
+    return 'Fiction';
   }
 
   function parseCsvFallback(text) {
@@ -97,28 +86,17 @@
       const c = text[i];
       const next = text[i + 1];
       if (inQuotes) {
-        if (c === '"' && next === '"') {
-          field += '"';
-          i++;
-        } else if (c === '"') {
-          inQuotes = false;
-        } else {
-          field += c;
-        }
-      } else if (c === '"') {
-        inQuotes = true;
-      } else if (c === ',') {
-        row.push(field);
-        field = '';
-      } else if (c === '\n' || c === '\r') {
+        if (c === '"' && next === '"') { field += '"'; i++; }
+        else if (c === '"') inQuotes = false;
+        else field += c;
+      } else if (c === '"') inQuotes = true;
+      else if (c === ',') { row.push(field); field = ''; }
+      else if (c === '\n' || c === '\r') {
         if (c === '\r' && next === '\n') i++;
         row.push(field);
         if (row.some((v) => v.trim() !== '')) rows.push(row);
-        row = [];
-        field = '';
-      } else {
-        field += c;
-      }
+        row = []; field = '';
+      } else field += c;
     }
     if (field || row.length) {
       row.push(field);
@@ -128,17 +106,30 @@
     const headers = rows[0].map((h) => h.trim());
     return rows.slice(1).map((cols) => {
       const obj = {};
-      headers.forEach((h, idx) => {
-        obj[h] = cols[idx] !== undefined ? cols[idx] : '';
-      });
+      headers.forEach((h, idx) => { obj[h] = cols[idx] !== undefined ? cols[idx] : ''; });
       return obj;
     });
+  }
+
+  function determineAvailability(raw, yearNum) {
+    if (raw.isCustom) return 'full_text';
+    const isPd = Boolean(raw.public_domain || raw.gutenberg_id || raw.wikisource_title || (!isNaN(yearNum) && yearNum < 1928));
+    if (isPd && (raw.wikisource_title || raw.gutenberg_id || raw.archive_id)) {
+      return 'full_text';
+    }
+    if (raw.archive_id || raw.olid || raw.ol_work_url) {
+      return 'externally_borrowable';
+    }
+    if (raw.excerpt || raw.summary || raw.description) {
+      return 'preview_only';
+    }
+    return 'unavailable';
   }
 
   function normalizeBook(raw, index = 0) {
     const title = String(raw.title || 'Untitled').trim();
     const author = String(raw.author || 'Unknown Author').trim();
-    const topic = String(raw.topic || raw.category || 'General').trim();
+    const genre = mapToCanonicalGenre(raw.genre || raw.topic || raw.category, title);
     let dict = raw.dictionary || {};
     if (typeof dict === 'string') {
       try { dict = JSON.parse(dict); } catch (_) { dict = {}; }
@@ -147,66 +138,142 @@
     if (typeof keywords === 'string') {
       keywords = keywords.split(',').map((k) => k.trim()).filter(Boolean);
     }
-    const yearNum = parseInt(raw.published_year || raw.year, 10);
-    const pagesNum = parseInt(raw.pages || raw.page_count, 10);
-    const ratingNum = parseFloat(raw.rating);
 
-    const isPublicDomain = Boolean(raw.public_domain || raw.gutenberg_id || raw.wikisource_title || (!isNaN(yearNum) && yearNum < 1928));
-    const formats = Array.isArray(raw.availableFormats) ? [...raw.availableFormats] : ['In-App Reader'];
+    const yearNum = parseInt(raw.publicationYear || raw.published_year || raw.year, 10);
+    const pubYear = !isNaN(yearNum) ? yearNum : 1900;
+    const pagesNum = parseInt(raw.pages || raw.page_count, 10);
+    const availabilityStatus = raw.availabilityStatus || determineAvailability(raw, pubYear);
+    const fullTextAvailable = availabilityStatus === 'full_text';
+    const isPublicDomain = Boolean(raw.public_domain || raw.gutenberg_id || raw.wikisource_title || pubYear < 1928);
+
+    const formats = Array.isArray(raw.availableFormats) ? [...raw.availableFormats] : [];
+    if (fullTextAvailable && !formats.includes('In-App Reader')) formats.push('In-App Reader');
     if (raw.format && !formats.includes(raw.format)) formats.push(raw.format);
-    if (raw.gutenberg_id && !formats.includes('EPUB')) formats.push('EPUB', 'Plain Text');
+    if (raw.gutenberg_id) {
+      if (!formats.includes('EPUB')) formats.push('EPUB');
+      if (!formats.includes('Plain Text')) formats.push('Plain Text');
+    }
+    if (formats.length === 0) formats.push(availabilityStatus === 'externally_borrowable' ? 'Open Library Borrow' : 'Web Preview');
+
+    const copyrightStatus = raw.isCustom
+      ? 'Personal'
+      : (isPublicDomain ? 'Public Domain' : 'Copyrighted');
+    const licenceInfo = raw.licenceInfo || (
+      raw.isCustom
+        ? 'Personal Imported Copy (Local Browser Storage)'
+        : (isPublicDomain
+            ? 'Public Domain (Pre-1928 / Open Access Edition)'
+            : 'In Copyright — Preview or Library Borrow Only')
+    );
+
+    const contentSource = raw.contentSource || raw.source || (
+      raw.isCustom
+        ? 'Personal Imported Library'
+        : (raw.wikisource_title ? 'Wikisource' : (raw.gutenberg_id ? 'Project Gutenberg' : (raw.archive_id ? 'Internet Archive' : 'Open Library')))
+    );
+
+    const coverId = raw.coverId || raw.cover_id || null;
+    const olid = String(raw.olid || '').trim();
+    const editionId = String(raw.editionId || olid || (raw.gutenberg_id ? `PG-${raw.gutenberg_id}` : '') || '').trim();
+    const coverUrl = raw.coverUrl || raw.cover_url || raw.cover || (coverId ? `https://covers.openlibrary.org/b/id/${coverId}-L.jpg?default=false` : '');
+    const coverSource = raw.coverSource || raw.cover_source || (coverUrl.includes('books.google.com') ? 'Google Books' : (coverUrl.includes('gutenberg.org') ? 'Project Gutenberg' : (coverUrl ? 'Open Library' : 'Typography Fallback')));
+    const description = String(raw.description || raw.summary || '').trim();
 
     return {
       id: raw.id || raw.resource_id || `cat-${index + 1}`,
       title,
       author,
-      topic,
+      description,
+      summary: description,
+      coverUrl,
+      cover_url: coverUrl,
+      coverSource,
+      coverAttribution: raw.coverAttribution || (coverSource === 'Open Library' ? 'Cover via Open Library Covers API' : `Cover via ${coverSource}`),
+      coverId,
+      editionId,
+      isbn: String(raw.isbn || '').trim(),
+      olid,
+      gutenbergId: raw.gutenbergId || raw.gutenberg_id || null,
+      gutenberg_id: raw.gutenbergId || raw.gutenberg_id || null,
+      wikisourceTitle: raw.wikisourceTitle || raw.wikisource_title || '',
+      wikisource_title: raw.wikisourceTitle || raw.wikisource_title || '',
+      archiveId: raw.archiveId || raw.archive_id || '',
+      archive_id: raw.archiveId || raw.archive_id || '',
+      publicationYear: pubYear,
+      year: pubYear,
+      language: raw.language || raw.lang || 'English',
+      genre,
+      topic: genre,
       continent: raw.continent || inferContinent(author),
       reading_level: raw.reading_level || raw.level || 'High School',
-      year: !isNaN(yearNum) ? yearNum : 1900,
-      language: raw.language || raw.lang || 'English',
       pages: !isNaN(pagesNum) && pagesNum > 0 ? pagesNum : 240,
-      isbn: String(raw.isbn || '').trim(),
-      olid: String(raw.olid || '').trim(),
-      gutenberg_id: raw.gutenberg_id || null,
-      wikisource_title: raw.wikisource_title || '',
-      archive_id: raw.archive_id || '',
-      public_domain: isPublicDomain,
       availableFormats: formats,
-      copyright: isPublicDomain ? 'Public Domain' : 'Copyrighted (Preview / Borrow Only)',
-      cover_url: raw.cover_url || raw.cover || '',
-      summary: String(raw.summary || raw.description || '').trim(),
+      availabilityStatus,
+      fullTextAvailable,
+      public_domain: isPublicDomain,
+      contentSource,
+      source: contentSource,
+      copyrightStatus,
+      licenceInfo,
+      readingProgress: 0,
       excerpt: String(raw.excerpt || '').trim(),
       keywords,
       dictionary: dict,
-      source: raw.source || (raw.wikisource_title ? 'Wikisource' : (raw.gutenberg_id ? 'Project Gutenberg' : 'Curated Catalog')),
+      isCustom: Boolean(raw.isCustom),
       addedOrder: index
     };
   }
 
   async function loadCatalog() {
-    const byTitle = new Map();
+    const byKey = new Map();
+    const seenIsbns = new Map();
 
     const mergeRecord = (item, idx) => {
       const norm = normalizeBook(item, idx);
-      const key = norm.title.toLowerCase().replace(/[^a-z0-9]+/g, '');
-      const existing = byTitle.get(key);
+      const titleAuthorKey = `${norm.title.toLowerCase().replace(/[^a-z0-9]+/g, '')}::${norm.author.toLowerCase().replace(/[^a-z0-9]+/g, '')}`;
+      const titleOnlyKey = norm.title.toLowerCase().replace(/[^a-z0-9]+/g, '');
+      const existing = byKey.get(titleAuthorKey) || byKey.get(titleOnlyKey) || (norm.isbn ? seenIsbns.get(norm.isbn) : null);
+
       if (!existing) {
-        byTitle.set(key, norm);
+        byKey.set(titleAuthorKey, norm);
+        byKey.set(titleOnlyKey, norm);
+        if (norm.isbn) seenIsbns.set(norm.isbn, norm);
       } else {
-        byTitle.set(key, {
+        const merged = {
           ...existing,
           ...norm,
           id: existing.id,
-          gutenberg_id: existing.gutenberg_id || norm.gutenberg_id,
-          wikisource_title: existing.wikisource_title || norm.wikisource_title,
-          archive_id: existing.archive_id || norm.archive_id,
+          genre: existing.public_domain ? existing.genre : (norm.genre || existing.genre),
+          topic: existing.public_domain ? existing.topic : (norm.topic || existing.topic),
+          olid: existing.olid || norm.olid,
+          editionId: existing.editionId || norm.editionId,
+          coverId: existing.coverId || norm.coverId,
+          coverUrl: existing.coverUrl || norm.coverUrl,
+          cover_url: existing.coverUrl || norm.coverUrl,
+          coverSource: existing.coverUrl ? existing.coverSource : norm.coverSource,
+          coverAttribution: existing.coverUrl ? existing.coverAttribution : norm.coverAttribution,
+          gutenbergId: existing.gutenbergId || norm.gutenbergId,
+          gutenberg_id: existing.gutenbergId || norm.gutenbergId,
+          wikisourceTitle: existing.wikisourceTitle || norm.wikisourceTitle,
+          wikisource_title: existing.wikisourceTitle || norm.wikisourceTitle,
+          archiveId: existing.archiveId || norm.archiveId,
+          archive_id: existing.archiveId || norm.archiveId,
           public_domain: existing.public_domain || norm.public_domain,
+          fullTextAvailable: existing.fullTextAvailable || norm.fullTextAvailable,
+          availabilityStatus: existing.fullTextAvailable ? 'full_text' : norm.availabilityStatus,
+          contentSource: existing.public_domain ? existing.contentSource : (norm.contentSource || existing.contentSource),
+          source: existing.public_domain ? existing.source : (norm.source || existing.source),
+          copyrightStatus: existing.public_domain ? existing.copyrightStatus : norm.copyrightStatus,
+          licenceInfo: existing.public_domain ? existing.licenceInfo : norm.licenceInfo,
+          availableFormats: existing.public_domain ? existing.availableFormats : norm.availableFormats,
           excerpt: norm.excerpt || existing.excerpt,
-          summary: norm.summary.length > existing.summary.length ? norm.summary : existing.summary,
-          dictionary: Object.keys(existing.dictionary || {}).length >= Object.keys(norm.dictionary || {}).length ? existing.dictionary : norm.dictionary,
-          cover_url: existing.cover_url || norm.cover_url
-        });
+          description: norm.description.length > existing.description.length ? norm.description : existing.description,
+          summary: norm.description.length > existing.description.length ? norm.description : existing.description,
+          dictionary: Object.keys(existing.dictionary || {}).length >= Object.keys(norm.dictionary || {}).length ? existing.dictionary : norm.dictionary
+        };
+        byKey.set(titleAuthorKey, merged);
+        byKey.set(titleOnlyKey, merged);
+        if (merged.isbn) seenIsbns.set(merged.isbn, merged);
       }
     };
 
@@ -234,25 +301,25 @@
       const csvRes = await fetch('digital_library_starter.csv');
       if (csvRes.ok) {
         const csvText = await csvRes.text();
-        let rows = [];
-        if (global.Papa && typeof global.Papa.parse === 'function') {
-          rows = global.Papa.parse(csvText, { header: true, skipEmptyLines: true }).data || [];
-        } else {
-          rows = parseCsvFallback(csvText);
-        }
+        const rows = (global.Papa && typeof global.Papa.parse === 'function')
+          ? (global.Papa.parse(csvText, { header: true, skipEmptyLines: true }).data || [])
+          : parseCsvFallback(csvText);
         rows.filter((r) => r.title && r.title.trim()).forEach((r, i) => mergeRecord(r, i + 200));
       }
     } catch (e) {
       console.warn('CSV load warning:', e);
     }
 
-    return Array.from(byTitle.values());
+    // Return unique instances preserving order
+    return Array.from(new Set(byKey.values()));
   }
 
   global.HelixCatalog = {
+    SUPPORTED_GENRES,
     FAMOUS_AUTHORS,
     loadCatalog,
     normalizeBook,
+    mapToCanonicalGenre,
     inferContinent
   };
 })(window);

@@ -24,7 +24,7 @@
     { text: '"A book must be the axe for the frozen sea within us."', author: '— Franz Kafka' }
   ];
 
-  const AVAILABLE_INTERESTS = ['Fiction', 'Philosophy', 'Science', 'History', 'Biography', 'Poetry', 'Mystery', 'Drama', 'Technology', 'Adventure', 'Romance'];
+  const AVAILABLE_INTERESTS = global.HelixCatalog.SUPPORTED_GENRES;
 
   const App = {
     masterBooks: [],
@@ -40,6 +40,8 @@
     activeSearchLanguage: 'All',
     activeSearchAvailability: 'All',
     activeSearchSort: 'relevance',
+    browsePageNum: 1,
+    browsePageSize: 24,
     activeLibTab: 'reading',
 
     // Carousel & timers
@@ -215,19 +217,30 @@
   // ── Reusable Book Card ──
   App.renderBookCard = function (book) {
     const coverSrc = global.HelixAPI.resolveCoverUrl(book, 'M');
-    const fallbackBg = global.HelixSecurity.getFallbackCoverSvg(book.title, book.author, book.topic);
+    const fallbackBg = global.HelixSecurity.getFallbackCoverSvg(book.title, book.author, book.genre || book.topic);
     const safeId = escapeHtml(book.id);
     const safeTitle = escapeHtml(book.title);
     const safeAuthor = escapeHtml(book.author);
-    const safeGenre = escapeHtml(book.topic || 'General');
+    const safeGenre = escapeHtml(book.genre || book.topic || 'General');
     const safeIsbn = escapeHtml(book.isbn || '');
     const isFav = (App.state.favorites || []).includes(book.id);
     const pct = (App.state.progress && App.state.progress[book.id]) || 0;
 
-    const statusLabel = book.isCustom
-      ? 'Imported'
-      : (book.public_domain ? 'Full Text' : 'Preview');
-    const statusCls = book.public_domain || book.isCustom ? 'status-tag' : 'status-tag preview';
+    let statusLabel = 'Preview';
+    let statusCls = 'status-tag preview';
+    if (book.isCustom) {
+      statusLabel = 'Imported';
+      statusCls = 'status-tag';
+    } else if (book.availabilityStatus === 'full_text' || book.fullTextAvailable) {
+      statusLabel = 'Full Text';
+      statusCls = 'status-tag';
+    } else if (book.availabilityStatus === 'externally_borrowable') {
+      statusLabel = 'Borrow';
+      statusCls = 'status-tag preview';
+    } else if (book.availabilityStatus === 'unavailable') {
+      statusLabel = 'Metadata';
+      statusCls = 'status-tag preview';
+    }
 
     return `
       <article class="book-card" role="button" tabindex="0" aria-label="${safeTitle} by ${safeAuthor}"
@@ -243,11 +256,15 @@
             src="${coverSrc}"
             alt="Cover of ${safeTitle}"
             loading="lazy"
+            decoding="async"
             class="book-cover-img"
+            data-book-id="${safeId}"
             data-isbn="${safeIsbn}"
             data-title="${safeTitle}"
             data-author="${safeAuthor}"
             data-topic="${safeGenre}"
+            data-pd="${book.public_domain ? 'true' : 'false'}"
+            data-size="M"
             onload="HelixAPI.onCoverLoad(this)"
             onerror="HelixAPI.onCoverError(this)"
           />
@@ -440,17 +457,18 @@
       recEl.innerHTML = App.getRecommendedBooks().map(App.renderBookCard).join('');
     }
 
-    // 8. Genre Discovery
+    // 8. Genre Discovery (All 16 Supported Categories)
     const genreCounts = {};
+    global.HelixCatalog.SUPPORTED_GENRES.forEach((g) => (genreCounts[g] = 0));
     allBooks.forEach((b) => {
-      const g = b.topic || 'General';
+      const g = b.genre || b.topic || 'Fiction';
       genreCounts[g] = (genreCounts[g] || 0) + 1;
     });
     const genreEl = document.getElementById('home-genre-grid');
     if (genreEl) {
       genreEl.innerHTML = Object.entries(genreCounts)
+        .filter(([, cnt]) => cnt > 0)
         .sort((a, b) => b[1] - a[1])
-        .slice(0, 8)
         .map(
           ([g, cnt]) => `
           <button class="genre-card" onclick="HelixApp.browseByGenre('${escapeHtml(g)}')">
@@ -509,7 +527,7 @@
         return `
         <div class="featured-slide ${idx === 0 ? 'active' : ''}">
           <div class="featured-cover" style="background-image:url('${fallbackBg}');">
-            <img src="${cover}" alt="Cover of ${escapeHtml(book.title)}" data-isbn="${escapeHtml(book.isbn || '')}" data-title="${escapeHtml(book.title)}" data-author="${escapeHtml(book.author)}" data-topic="${escapeHtml(book.topic)}" onload="HelixAPI.onCoverLoad(this)" onerror="HelixAPI.onCoverError(this)" />
+            <img src="${cover}" alt="Cover of ${escapeHtml(book.title)}" data-book-id="${escapeHtml(book.id)}" data-size="L" data-isbn="${escapeHtml(book.isbn || '')}" data-title="${escapeHtml(book.title)}" data-author="${escapeHtml(book.author)}" data-topic="${escapeHtml(book.topic)}" onload="HelixAPI.onCoverLoad(this)" onerror="HelixAPI.onCoverError(this)" />
           </div>
           <div style="flex:1; min-width:0;">
             <span class="featured-eyebrow">${book.public_domain ? 'Public Domain Full Text' : 'Featured Edition'} · ${escapeHtml(book.topic)}</span>
@@ -630,6 +648,7 @@
     App.activeSearchGenre = 'All';
     App.activeSearchLanguage = 'All';
     App.activeSearchAvailability = 'All';
+    App.browsePageNum = 1;
     const hInp = document.getElementById('header-search-input');
     const bInp = document.getElementById('browse-search-input');
     if (hInp) hInp.value = q;
@@ -643,18 +662,19 @@
   App.browseByGenre = function (genre) {
     App.activeSearchGenre = genre;
     App.activeSearchQuery = '';
+    App.browsePageNum = 1;
     App.navigate('browse');
   };
 
   App.renderBrowsePage = function () {
     const allLocal = [...App.masterBooks, ...App.customBooks];
-    const genres = ['All', ...Array.from(new Set(allLocal.map((b) => b.topic).filter(Boolean))).sort()];
+    const genres = ['All', ...global.HelixCatalog.SUPPORTED_GENRES];
     const languages = ['All', ...Array.from(new Set(allLocal.map((b) => b.language).filter(Boolean))).sort()];
 
     const genreRow = document.getElementById('browse-genre-chips');
     if (genreRow) {
       genreRow.innerHTML = genres
-        .map((g) => `<button class="filter-chip ${App.activeSearchGenre === g ? 'active' : ''}" onclick="HelixApp.activeSearchGenre='${escapeHtml(g)}'; HelixApp.renderBrowsePage();">${escapeHtml(g)}</button>`)
+        .map((g) => `<button class="filter-chip ${App.activeSearchGenre === g ? 'active' : ''}" onclick="HelixApp.activeSearchGenre='${escapeHtml(g).replace(/'/g, "\\'")}'; HelixApp.browsePageNum=1; HelixApp.renderBrowsePage();">${escapeHtml(g)}</button>`)
         .join('');
     }
 
@@ -684,11 +704,12 @@
     }
 
     const filtered = pool.filter((b) => {
-      if (App.activeSearchGenre !== 'All' && b.topic !== App.activeSearchGenre) return false;
+      if (App.activeSearchGenre !== 'All' && (b.genre || b.topic) !== App.activeSearchGenre) return false;
       if (App.activeSearchLanguage !== 'All' && (b.language || '').toLowerCase() !== App.activeSearchLanguage.toLowerCase()) return false;
-      if (App.activeSearchAvailability === 'fulltext' && !b.public_domain && !b.isCustom) return false;
+      if (App.activeSearchAvailability === 'full_text' && !b.fullTextAvailable && !b.isCustom) return false;
+      if (App.activeSearchAvailability === 'externally_borrowable' && b.availabilityStatus !== 'externally_borrowable') return false;
+      if (App.activeSearchAvailability === 'preview_only' && b.availabilityStatus !== 'preview_only') return false;
       if (App.activeSearchAvailability === 'imported' && !b.isCustom) return false;
-      if (App.activeSearchAvailability === 'preview' && (b.public_domain || b.isCustom)) return false;
 
       if (App.activeSearchQuery) {
         const terms = App.activeSearchQuery.toLowerCase().split(/\s+/).filter(Boolean);
@@ -696,7 +717,7 @@
           (t) =>
             b.title.toLowerCase().includes(t) ||
             b.author.toLowerCase().includes(t) ||
-            (b.topic || '').toLowerCase().includes(t) ||
+            (b.genre || b.topic || '').toLowerCase().includes(t) ||
             (b.isbn && b.isbn.toLowerCase().includes(t)) ||
             (b.summary || '').toLowerCase().includes(t) ||
             (b.keywords || []).some((k) => k.toLowerCase().includes(t))
@@ -718,6 +739,11 @@
       });
     }
 
+    const totalPages = Math.max(1, Math.ceil(filtered.length / App.browsePageSize));
+    if (App.browsePageNum > totalPages) App.browsePageNum = 1;
+    const startIdx = (App.browsePageNum - 1) * App.browsePageSize;
+    const pageSlice = filtered.slice(startIdx, startIdx + App.browsePageSize);
+
     const heading = document.getElementById('browse-heading');
     if (heading) {
       heading.textContent = App.activeSearchQuery
@@ -729,10 +755,23 @@
     if (grid) {
       if (App.isGlobalSearching && filtered.length === 0) {
         grid.innerHTML = App.renderSkeletonGrid(8);
-      } else if (filtered.length > 0) {
-        grid.innerHTML = filtered.slice(0, 72).map(App.renderBookCard).join('');
+      } else if (pageSlice.length > 0) {
+        grid.innerHTML = pageSlice.map(App.renderBookCard).join('');
       } else {
         grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:3.5rem 1rem; color:var(--text3);">No matching books found. Try another title, author, genre, or ISBN.</div>`;
+      }
+    }
+
+    const pagerEl = document.getElementById('browse-pagination-bar');
+    if (pagerEl) {
+      if (totalPages > 1) {
+        pagerEl.innerHTML = `
+          <button class="btn-secondary btn-sm" onclick="HelixApp.browsePageNum=${Math.max(1, App.browsePageNum - 1)}; HelixApp.renderBrowsePage(); window.scrollTo({top:0,behavior:'smooth'});" ${App.browsePageNum <= 1 ? 'disabled style="opacity:0.45"' : ''}>← Previous</button>
+          <span style="font-size:0.84rem; color:var(--text2); font-weight:600;">Page ${App.browsePageNum} of ${totalPages}</span>
+          <button class="btn-secondary btn-sm" onclick="HelixApp.browsePageNum=${Math.min(totalPages, App.browsePageNum + 1)}; HelixApp.renderBrowsePage(); window.scrollTo({top:0,behavior:'smooth'});" ${App.browsePageNum >= totalPages ? 'disabled style="opacity:0.45"' : ''}>Next →</button>
+        `;
+      } else {
+        pagerEl.innerHTML = '';
       }
     }
 
@@ -805,12 +844,19 @@
     }
 
     const formats = (book.availableFormats && book.availableFormats.length) ? book.availableFormats.join(', ') : 'In-App Reader';
-    const copyrightInfo = book.isCustom
+    const copyrightInfo = book.licenceInfo || (book.isCustom
       ? 'Personal Imported Document'
-      : (book.public_domain ? 'Public Domain (Free Full Access)' : 'Copyrighted Edition (Preview / Library Borrow)');
-    const contentSource = book.isCustom
-      ? 'Personal Local Import (IndexedDB)'
-      : (book.wikisource_title ? 'Wikisource Public Domain Edition' : (book.gutenberg_id ? `Project Gutenberg (#${book.gutenberg_id})` : (book.source || 'Open Library / Catalog')));
+      : (book.public_domain ? 'Public Domain (Free Full Access)' : 'Copyrighted Edition (Preview / Library Borrow)'));
+    const contentSource = book.contentSource || book.source || 'Catalog Metadata';
+    const coverDesc = global.HelixCoverResolver
+      ? global.HelixCoverResolver.getImmediateCoverDescriptor(book, 'L')
+      : { url: cover, source: book.coverSource || 'Open Library', attribution: book.coverAttribution || '' };
+
+    let availText = 'Preview Only';
+    if (book.isCustom) availText = 'Personal Imported Full Text';
+    else if (book.availabilityStatus === 'full_text' || book.fullTextAvailable) availText = 'Fully Readable In-App';
+    else if (book.availabilityStatus === 'externally_borrowable') availText = 'Externally Borrowable (Open Library / Archive)';
+    else if (book.availabilityStatus === 'unavailable') availText = 'Metadata Only';
 
     const allBooks = [...App.masterBooks, ...App.customBooks];
     const sameAuthor = allBooks.filter((b) => b.id !== book.id && b.author.toLowerCase() === book.author.toLowerCase()).slice(0, 6);
@@ -818,17 +864,27 @@
     const legalLinks = global.HelixAPI.buildLegalLinks(book);
     const collections = App.state.collections || [];
 
+    const buildAttrHtml = (desc) => {
+      if (!desc || !desc.source) return '';
+      const label = desc.attribution || desc.source;
+      const safeHref = desc.sourceUrl ? sanitizeUrl(desc.sourceUrl) : '';
+      return safeHref
+        ? `Cover: <a href="${safeHref}" target="_blank" rel="noopener noreferrer" style="color:var(--accent); text-decoration:underline;">${escapeHtml(label)}</a>`
+        : `Cover: ${escapeHtml(label)}`;
+    };
+
     target.innerHTML = `
       <button class="btn-secondary btn-sm" onclick="HelixApp.navigate('home')" style="margin-bottom:1.25rem;">← Back to Home</button>
 
       <div class="detail-hero-card">
         <div class="detail-cover-col">
           <div class="detail-cover-frame" style="background-image:url('${fallbackBg}');">
-            <img src="${cover}" alt="Cover of ${escapeHtml(book.title)}" data-isbn="${escapeHtml(book.isbn || '')}" data-title="${escapeHtml(book.title)}" data-author="${escapeHtml(book.author)}" data-topic="${escapeHtml(book.topic)}" onload="HelixAPI.onCoverLoad(this)" onerror="HelixAPI.onCoverError(this)" />
+            <img id="detail-cover-img" src="${cover}" alt="Cover of ${escapeHtml(book.title)}" data-book-id="${escapeHtml(book.id)}" data-size="L" data-isbn="${escapeHtml(book.isbn || '')}" data-title="${escapeHtml(book.title)}" data-author="${escapeHtml(book.author)}" data-topic="${escapeHtml(book.topic)}" onload="HelixAPI.onCoverLoad(this)" onerror="HelixAPI.onCoverError(this)" />
           </div>
           <span class="status-tag ${book.public_domain || book.isCustom ? '' : 'preview'}" style="font-size:0.75rem; padding:0.25rem 0.65rem;">
             ${escapeHtml(copyrightInfo)}
           </span>
+          <div id="detail-cover-attribution" style="font-size:0.72rem; color:var(--text3); margin-top:0.4rem; text-align:center; line-height:1.4;">${buildAttrHtml(coverDesc)}</div>
         </div>
 
         <div style="flex:1; min-width:0;">
@@ -842,11 +898,13 @@
 
           <div class="detail-meta-grid">
             <div class="meta-cell"><div class="meta-cell-label">Publication Info</div><div class="meta-cell-val">${escapeHtml(pubInfo)}</div></div>
+            <div class="meta-cell"><div class="meta-cell-label">Edition ID</div><div class="meta-cell-val">${escapeHtml(book.editionId || book.olid || book.id)}</div></div>
             <div class="meta-cell"><div class="meta-cell-label">Available Languages</div><div class="meta-cell-val">${escapeHtml(book.language || 'English')}</div></div>
             <div class="meta-cell"><div class="meta-cell-label">Reading Duration</div><div class="meta-cell-val">${escapeHtml(durationText)}</div></div>
             <div class="meta-cell"><div class="meta-cell-label">Available Formats</div><div class="meta-cell-val">${escapeHtml(formats)}</div></div>
+            <div class="meta-cell"><div class="meta-cell-label">Availability</div><div class="meta-cell-val">${escapeHtml(availText)}</div></div>
             <div class="meta-cell"><div class="meta-cell-label">Copyright / Licence</div><div class="meta-cell-val">${escapeHtml(copyrightInfo)}</div></div>
-            <div class="meta-cell"><div class="meta-cell-label">Content Source</div><div class="meta-cell-val">${escapeHtml(contentSource)}</div></div>
+            <div class="meta-cell"><div class="meta-cell-label">Content &amp; Cover Source</div><div id="detail-cover-source-val" class="meta-cell-val">${escapeHtml(contentSource)} · ${escapeHtml(coverDesc.source)}</div></div>
           </div>
 
           <div class="detail-actions">
@@ -912,7 +970,24 @@
     `;
 
     App.navigate('book');
-    global.HelixTools.renderQuiz(book);
+    if (global.HelixTools && typeof global.HelixTools.renderQuiz === 'function') {
+      global.HelixTools.renderQuiz(book);
+    }
+
+    // Async cover resolution upgrade for detail view ONLY if initial descriptor is fallback (onerror handles broken URLs)
+    if (global.HelixCoverResolver && !book.isCustom && coverDesc.source === 'Typography Fallback') {
+      global.HelixCoverResolver.resolveBookCoverAsync(book, 'L').then((resolved) => {
+        const imgEl = document.getElementById('detail-cover-img');
+        if (!imgEl || imgEl.dataset.bookId !== String(book.id) || !resolved || !resolved.url) return;
+        if (resolved.url !== imgEl.getAttribute('src')) {
+          imgEl.src = resolved.url;
+        }
+        const attrEl = document.getElementById('detail-cover-attribution');
+        if (attrEl) attrEl.innerHTML = buildAttrHtml(resolved);
+        const srcCell = document.getElementById('detail-cover-source-val');
+        if (srcCell) srcCell.textContent = `${contentSource} · ${resolved.source}`;
+      }).catch(() => {});
+    }
   };
 
   App.toggleLibraryMembership = function (bookId) {

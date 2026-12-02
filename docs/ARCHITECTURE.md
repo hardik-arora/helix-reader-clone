@@ -11,16 +11,18 @@ helix-reader-clone/
 ├── books.json                  # Curated catalog metadata (40+ real classics)
 ├── digital_library_starter.csv # Starter CSV dataset aligned with SQLite/Python tools
 ├── data/
+│   ├── public_domain_catalog.json  # 32 verified public-domain metadata entries (16 genres, OLID/ISBN/Cover IDs)
 │   └── public_domain_library.json  # Bundled legal public-domain full texts (instant/offline reading)
 ├── src/
 │   ├── css/
 │   │   ├── themes.css          # 28+ app themes + dedicated reader surface themes
-│   │   └── styles.css          # Responsive layout, 3D book jackets, Kindle/Apple Books reader UI
+│   │   └── styles.css          # Responsive layout, 2:3 editorial jackets, Kindle/Apple Books reader UI
 │   └── js/
 │       ├── security.js         # XSS sanitization, URL safety, Web Crypto password hashing
-│       ├── storage.js          # localStorage + IndexedDB persistence & library JSON backup/restore
-│       ├── catalog.js          # Curated catalog loader, collections, author directory
-│       ├── api.js              # Gutendex, Open Library, Wikisource, Google Books, Dictionary APIs
+│       ├── storage.js          # localStorage + IndexedDB (v2 with coverCache store) & JSON backup
+│       ├── catalog.js          # Canonical 16-category data model, deduplication, author directory
+│       ├── cover_resolver.js   # 5-tier cover matcher, attribution tracker, low-bandwidth & OL rate-limit guard
+│       ├── api.js              # Gutendex, Open Library, Google Books, Wikisource, Wikimedia, Dictionary APIs
 │       ├── importer.js         # File & text importer (.txt, .md, .html, .epub) + chapter splitter
 │       ├── reader.js           # Paginated & continuous reader, TOC, highlights, notes, bookmarks, TTS, soundscapes
 │       ├── ai_tools.js         # Flesch-Kincaid NLP readability, summarizer, dictionary, quizzes, citations
@@ -35,17 +37,22 @@ helix-reader-clone/
 ```
 
 ## 3. Data & Content Pipeline
-### 3.1 Catalog & Discovery
-1. **Curated Local Catalog**: Merged from `books.json`, `digital_library_starter.csv`, and an enriched public-domain classics registry (removing the 14,982 synthetic placeholder books from v1).
-2. **Live Global Registry Search**:
-   - **Gutendex (`https://gutendex.com/books`)**: 70,000+ legal public-domain ebooks with real cover art, download counts, languages, subjects, and Project Gutenberg IDs.
-   - **Open Library (`https://openlibrary.org/search.json`)**: Broad global catalog of modern & classic works with cover IDs, ISBNs, and Open Library borrow/read links.
-   - **Google Books API**: Supplementary metadata and descriptions when available.
+### 3.1 Catalog, Taxonomy & Canonical Schema
+1. **Curated 16-Category Local Catalog**: Merges `data/public_domain_catalog.json`, `books.json`, and `digital_library_starter.csv` with deterministic deduplication by normalized `(title, author)`, `title`, and `isbn`, preserving rich public-domain identifiers over legacy fields (`59` unique books across all `16` supported categories: `Fiction`, `Philosophy`, `Psychology`, `History`, `Science`, `Technology`, `Poetry`, `Mystery`, `Adventure`, `Romance`, `Horror`, `Biography`, `Economics`, `Education`, `Children's Literature`, `World Literature`).
+2. **Canonical Book Data Model**: Every catalog and search record normalizes to a uniform schema containing `id`, `title`, `author`, `description`, `coverUrl`, `coverSource`, `editionId`, `isbn`, `publicationYear`, `language`, `genre`, `availableFormats`, `fullTextAvailable`, `availabilityStatus` (`full_text` | `preview_only` | `externally_borrowable` | `unavailable`), `contentSource`, `copyrightStatus`, and `licenceInfo`.
+3. **Paginated Browse & On-Demand Remote Search**: Local catalog browsing uses client-side pagination (`24` cards/page) while live external search (`searchGlobalCatalog`) queries **Gutendex**, **Open Library**, **Wikisource**, and **Google Books** on demand with session result caching (`remoteSearchCache`) and strict metadata validation (`validateRemoteRecord`) — never bulk-downloading external catalogues.
 
-### 3.2 Real Cover Art Resolution
-1. Uses verified `cover_url` / Gutendex JPEG / Open Library Cover ID or ISBN (`-L.jpg?default=false`).
-2. Secondary fallback to Google Books thumbnail by ISBN.
-3. Final fallback to a deterministic, typographic SVG/CSS hardcover jacket displaying the book's actual title, author, and genre palette (eliminating the v1 bug where broken covers displayed Nietzsche's cover or threw `ReferenceError: getFallbackSvg is not defined`).
+### 3.2 Real Book Cover Resolution & Licensing Compliance
+Implemented in `src/js/cover_resolver.js` using a 5-tier accuracy pipeline that rejects mismatched editions via `titlesMatch()` and `authorsMatch()`:
+1. **Tier 1 (Exact ISBN)**: Queries Open Library ISBN covers (guarded by a sliding client-side rate limiter capping calls at `<= 80` requests per `5` minutes) or Google Books ISBN lookup with title confirmation.
+2. **Tier 2 (Edition / CDN Cover ID)**: Uses verified Open Library `cover_id` CDN endpoints (`/b/id/{cover_id}-{size}.jpg?default=false`) and Gutendex cover URLs without counting against Open Library ISBN rate limits.
+3. **Tier 3 (Exact Title & Author Match)**: Queries `openlibrary.org/search.json` and verifies both normalized title and author match before accepting `cover_i`.
+4. **Tier 4 (Licensed Wikimedia Commons Artwork)**: Searches `commons.wikimedia.org/w/api.php` metadata (`iiprop=url|extmetadata`) and accepts strictly verified Public Domain / CC0 / CC-BY / CC-BY-SA covers with artist and licence attribution.
+5. **Tier 5 (Original Typographic Fallback)**: Renders a bespoke SVG jacket via `HelixSecurity.getFallbackCoverSvg()` featuring the book's actual title, author, and genre palette.
+
+Additional safeguards:
+- **Caching & Attribution**: IndexedDB (`HelixReaderV2DB`, `coverCache` store, 7-day TTL) caches verified Open Library / Wikimedia / Project Gutenberg cover descriptors locally while excluding Google Books thumbnails from long-term persistence; Detail pages display clickable attribution and source links (`#detail-cover-attribution`).
+- **Low-Bandwidth Support**: Detects `navigator.connection?.saveData` or `2g`/`slow-2g` connections to prefer `-S.jpg` covers, paired with `loading="lazy"`, `decoding="async"`, and skeleton/SVG underlay frames.
 
 ### 3.3 Legal Full-Text Reading Pipeline
 When a user clicks **Read Full Book**:
