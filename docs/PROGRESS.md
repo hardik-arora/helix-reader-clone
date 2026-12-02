@@ -28,13 +28,13 @@ Audited all files (`index.html` [11,296 lines], `books.json`, `digital_library_s
 
 - [x] **Milestone 1: Repo Safety, Branch Setup & Documentation**
   - Verify clone-only remote, create `helix-v2` branch, create `AGENTS.md`, `docs/ARCHITECTURE.md`, and `docs/PROGRESS.md`.
-- [ ] **Milestone 2: Modular CSS & Public-Domain Full-Text Library Data**
-  - Build `src/css/themes.css` and `src/css/styles.css` with responsive mobile-first design, Kindle/Apple Books reader layout, and 3D hardcover cards.
-  - Create `data/public_domain_library.json` with real, legally public-domain full texts (multi-chapter classics) + expanded curated catalog metadata.
-- [ ] **Milestone 3: Core Security, Storage & API Layers**
-  - Implement `src/js/security.js` (XSS escaping, URL validation, Web Crypto salted PBKDF2 hashing).
-  - Implement `src/js/storage.js` (IndexedDB `HelixReaderDB` for full texts/imported ebooks/bookmarks/notes + `localStorage` state + JSON backup export/import).
-  - Implement `src/js/catalog.js` and `src/js/api.js` (Gutendex + Open Library + Wikisource + Google Books + Dictionary API + clean cover pipeline).
+- [x] **Milestone 2: Modular CSS & Public-Domain Catalog Metadata**
+  - Build `src/css/themes.css` (40+ app themes + 6 dedicated reader surface themes) and `src/css/styles.css` (responsive layout, Kindle/Apple Books reader studio, 3D book jackets).
+  - Create `data/public_domain_catalog.json` with legal public-domain source identifiers (`gutenberg_id`, `wikisource_title`, `archive_id`, `olid`, `isbn`).
+- [x] **Milestone 3: Core Security, Storage, Catalog & API Layers**
+  - Implement `src/js/security.js` (XSS escaping, URL validation, bespoke SVG cover fallback, Web Crypto salted PBKDF2 hashing).
+  - Implement `src/js/storage.js` (IndexedDB `HelixReaderV2DB` for full texts/imported ebooks + `localStorage` state + local-only telemetry).
+  - Implement `src/js/catalog.js` and `src/js/api.js` (Gutendex + Open Library + Wikisource `origin=*` + Internet Archive + Free Dictionary API + clean cover pipeline).
 - [ ] **Milestone 4: Premium Reader Engine & Ebook Importer**
   - Implement `src/js/reader.js` (Paginated & Continuous modes, TOC, persistent inline highlights, margin notes, bookmarks, in-book search, typography studio, reader themes, Bionic Reading, Reading Ruler, Easy Focus Mode, TTS with word sync, ambient soundscapes).
   - Implement `src/js/importer.js` (drag-and-drop & file upload for `.epub`, `.txt`, `.md`, `.html` + paste editor + auto chapter extraction + IndexedDB storage).
