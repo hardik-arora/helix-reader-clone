@@ -190,6 +190,7 @@
         byTitle.set(key, {
           ...existing,
           ...norm,
+          id: existing.id,
           gutenberg_id: existing.gutenberg_id || norm.gutenberg_id,
           wikisource_title: existing.wikisource_title || norm.wikisource_title,
           archive_id: existing.archive_id || norm.archive_id,

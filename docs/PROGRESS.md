@@ -38,9 +38,21 @@ Audited all files (`index.html` [11,296 lines], `books.json`, `digital_library_s
 - [x] **Milestone 4: Personal Ebook Importer & Kindle-Grade Reader Engine**
   - Implement `src/js/importer.js` (drag-and-drop / file upload for `.epub`, `.txt`, `.md`, `.html` + paste editor + auto chapter extraction + IndexedDB storage).
   - Implement `src/js/reader.js` (Paginated & Continuous Scroll modes, TOC drawer, persistent inline highlights, margin notes, bookmarks, in-book search, 6 reader surfaces, 4 font families, Bionic Reading, Reading Ruler, Easy Focus Mode, TTS with word sync, Web Audio soundscapes).
-- [ ] **Milestone 5: Study Tools, Copilot, Local Auth, UI Shell & Monitor Decoupling**
-  - Implement `src/js/ai_tools.js`, `src/js/copilot.js`, `src/js/auth.js`, and `src/js/app.js`.
-  - Rebuild `index.html` and decouple `monitor.html` from upstream external databases.
-- [ ] **Milestone 6: Verification, Browser Inspection & PR Readiness**
-  - Run `verify_flow.py` and automated headless Chrome DOM/console/responsive tests on local server.
-  - Review all files, fix issues, update docs, commit and push `helix-v2` to `helix-reader-clone`, and prepare PR summary.
+- [x] **Milestone 5: Study Tools, Copilot, Local Auth, UI Shell & Monitor Decoupling**
+  - Implement `src/js/ai_tools.js` (Flesch-Kincaid NLP readability, summarizer, lexical dictionary, author explorer, quizzes, academic citations).
+  - Implement `src/js/copilot.js` (non-intrusive command/voice assistant drawer with fixed route/theme targets).
+  - Implement `src/js/auth.js` (local-first salted PBKDF2-SHA256 authentication + Guest mode + JSON backup export/import).
+  - Implement `src/js/app.js` and modular `index.html` (Continue Reading banner, Featured carousel, curated shelves, live Gutendex/Open Library/Wikisource search, Book Detail, My Library Sanctuary, Importer dropzone).
+  - Decouple `monitor.html` from external/upstream Firebase, CounterAPI, and ExtendsClass endpoints.
+- [x] **Milestone 6: Verification, Browser Inspection & PR Readiness**
+  - Ran `node --check` across all 10 JS modules (0 syntax errors).
+  - Ran `python3 db_setup.py` and `python3 verify_flow.py` (all 5 integration steps passed).
+  - Verified live site on local HTTP server in headless Google Chrome (desktop `1280x800` & mobile `390x844`):
+    - Catalog merged 47 books (`14` Public Domain shelf cards, `14` Fiction shelf cards, `6` Featured slides).
+    - Book Detail (`RES-FIC-0020`, *Pride and Prejudice*) rendered real cover, quiz, and metadata.
+    - Public-domain full-text reader (`RES-PHI-0037`, *The Art of War*) fetched 19 chapters (`1,807` words in Chapter 1) from Wikisource with TOC navigation.
+    - Global search (`Sherlock Holmes`) streamed 18 dynamic results from Wikisource + Open Library.
+    - Custom paste/import opened Studio Reader with Paginated mode, Bionic Text (`14` spans), and active Bookmark.
+    - Mobile viewport `390x844` had zero horizontal overflow (`scrollWidth === 390`).
+    - `monitor.html` rendered local session monitor with zero console/runtime errors.
+  - Audited `index.html`, `monitor.html`, `src/`, and `data/` for upstream production endpoints or hardcoded passcodes: clean.

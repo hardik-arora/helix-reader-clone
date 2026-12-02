@@ -35,109 +35,174 @@
     imgEl.src = getFallbackCoverSvg(title, author, topic);
   }
 
-  async function searchGutendex(query, signal) {
-    const url = `https://gutendex.com/books/?search=${encodeURIComponent(query)}`;
-    const res = await fetch(url, { signal });
-    if (!res.ok) return [];
-    const data = await res.json();
-    return (data.results || []).slice(0, 14).map((item) => {
-      const author = (item.authors && item.authors[0] && item.authors[0].name) || 'Public Domain Author';
-      const formattedAuthor = author.includes(',') ? author.split(',').reverse().map((s) => s.trim()).join(' ') : author;
-      const formats = item.formats || {};
-      const cover = formats['image/jpeg'] || '';
-      const subject = (item.subjects && item.subjects[0]) || (item.bookshelves && item.bookshelves[0]) || 'Classic';
-      const topic = subject.includes('Fiction') ? 'Fiction'
-        : subject.includes('Philosophy') ? 'Philosophy'
-        : subject.includes('Science') ? 'Science'
-        : subject.includes('History') ? 'History'
-        : subject.includes('Poetry') ? 'Poetry'
-        : subject.includes('Biography') ? 'Biography'
-        : 'Fiction';
+  function withTimeoutSignal(parentSignal, ms) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
+    if (parentSignal) {
+      if (parentSignal.aborted) controller.abort();
+      else parentSignal.addEventListener('abort', () => controller.abort(), { once: true });
+    }
+    return { signal: controller.signal, cleanup: () => clearTimeout(timer) };
+  }
 
-      return {
-        id: `pg-${item.id}`,
-        title: item.title || 'Untitled',
-        author: formattedAuthor,
-        topic,
-        continent: global.HelixCatalog ? global.HelixCatalog.inferContinent(formattedAuthor) : 'Global',
-        reading_level: 'High School',
-        year: (item.authors && item.authors[0] && item.authors[0].death_year) ? item.authors[0].death_year - 20 : 1900,
-        language: (item.languages && item.languages[0] || 'en').toUpperCase(),
-        pages: 260,
-        rating: 4.7,
-        gutenberg_id: item.id,
-        gutenberg_formats: formats,
-        public_domain: true,
-        cover_url: sanitizeUrl(cover),
-        summary: `Public-domain work from Project Gutenberg (#${item.id}) · Subjects: ${(item.subjects || []).slice(0, 3).join('; ') || topic}.`,
-        excerpt: '',
-        keywords: (item.subjects || []).slice(0, 4),
-        dictionary: {}
-      };
-    });
+  async function searchGutendex(query, signal) {
+    const t = withTimeoutSignal(signal, 4500);
+    try {
+      const url = `https://gutendex.com/books/?search=${encodeURIComponent(query)}`;
+      const res = await fetch(url, { signal: t.signal });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return (data.results || []).slice(0, 12).map((item) => {
+        const author = (item.authors && item.authors[0] && item.authors[0].name) || 'Public Domain Author';
+        const formattedAuthor = author.includes(',') ? author.split(',').reverse().map((s) => s.trim()).join(' ') : author;
+        const formats = item.formats || {};
+        const cover = formats['image/jpeg'] || '';
+        const subject = (item.subjects && item.subjects[0]) || (item.bookshelves && item.bookshelves[0]) || 'Classic';
+        const topic = subject.includes('Fiction') ? 'Fiction'
+          : subject.includes('Philosophy') ? 'Philosophy'
+          : subject.includes('Science') ? 'Science'
+          : subject.includes('History') ? 'History'
+          : subject.includes('Poetry') ? 'Poetry'
+          : subject.includes('Biography') ? 'Biography'
+          : 'Fiction';
+
+        return {
+          id: `pg-${item.id}`,
+          title: item.title || 'Untitled',
+          author: formattedAuthor,
+          topic,
+          continent: global.HelixCatalog ? global.HelixCatalog.inferContinent(formattedAuthor) : 'Global',
+          reading_level: 'High School',
+          year: (item.authors && item.authors[0] && item.authors[0].death_year) ? item.authors[0].death_year - 20 : 1900,
+          language: (item.languages && item.languages[0] || 'en').toUpperCase(),
+          pages: 260,
+          rating: 4.7,
+          gutenberg_id: item.id,
+          gutenberg_formats: formats,
+          public_domain: true,
+          cover_url: sanitizeUrl(cover),
+          summary: `Public-domain work from Project Gutenberg (#${item.id}) · Subjects: ${(item.subjects || []).slice(0, 3).join('; ') || topic}.`,
+          excerpt: '',
+          keywords: (item.subjects || []).slice(0, 4),
+          dictionary: {}
+        };
+      });
+    } catch (_) {
+      return [];
+    } finally {
+      t.cleanup();
+    }
   }
 
   async function searchOpenLibrary(query, signal) {
-    const url = `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=12&fields=key,title,author_name,first_publish_year,cover_i,isbn,subject,ia,public_scan_b,number_of_pages_median`;
-    const res = await fetch(url, { signal });
-    if (!res.ok) return [];
-    const data = await res.json();
-    return (data.docs || []).map((doc, idx) => {
-      const author = (doc.author_name && doc.author_name[0]) || 'Unknown Author';
-      const isbn = (doc.isbn && doc.isbn[0]) || '';
-      const coverUrl = doc.cover_i
-        ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg?default=false`
-        : (isbn ? `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false` : '');
-      const iaId = Array.isArray(doc.ia) && doc.ia.length ? doc.ia[0] : '';
-      const subject = (doc.subject && doc.subject[0]) || 'General';
-      const workKey = doc.key || `/works/OL${idx}`;
+    const t = withTimeoutSignal(signal, 5500);
+    try {
+      const url = `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=12&fields=key,title,author_name,first_publish_year,cover_i,isbn,subject,ia,public_scan_b,number_of_pages_median`;
+      const res = await fetch(url, { signal: t.signal });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return (data.docs || []).map((doc, idx) => {
+        const author = (doc.author_name && doc.author_name[0]) || 'Unknown Author';
+        const isbn = (doc.isbn && doc.isbn[0]) || '';
+        const coverUrl = doc.cover_i
+          ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg?default=false`
+          : (isbn ? `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false` : '');
+        const iaId = Array.isArray(doc.ia) && doc.ia.length ? doc.ia[0] : '';
+        const subject = (doc.subject && doc.subject[0]) || 'General';
+        const workKey = doc.key || `/works/OL${idx}`;
 
-      return {
-        id: `ol-${workKey.replace(/[^a-zA-Z0-9_-]/g, '')}`,
-        title: doc.title || 'Untitled',
-        author,
-        topic: subject,
-        continent: global.HelixCatalog ? global.HelixCatalog.inferContinent(author) : 'Global',
-        reading_level: 'High School',
-        year: doc.first_publish_year || 1950,
-        language: 'English',
-        pages: doc.number_of_pages_median || 240,
-        rating: 4.5,
-        isbn,
-        olid: workKey.split('/').pop(),
-        ol_work_url: `https://openlibrary.org${workKey}`,
-        archive_id: iaId,
-        public_domain: Boolean(doc.public_scan_b && doc.first_publish_year && doc.first_publish_year < 1928),
-        cover_url: sanitizeUrl(coverUrl),
-        summary: `Cataloged in Open Library (${doc.first_publish_year || 'Classic edition'}). ${(doc.subject || []).slice(0, 3).join(', ')}.`,
-        excerpt: '',
-        keywords: (doc.subject || []).slice(0, 4),
-        dictionary: {}
-      };
-    });
+        return {
+          id: `ol-${workKey.replace(/[^a-zA-Z0-9_-]/g, '')}`,
+          title: doc.title || 'Untitled',
+          author,
+          topic: subject,
+          continent: global.HelixCatalog ? global.HelixCatalog.inferContinent(author) : 'Global',
+          reading_level: 'High School',
+          year: doc.first_publish_year || 1950,
+          language: 'English',
+          pages: doc.number_of_pages_median || 240,
+          rating: 4.5,
+          isbn,
+          olid: workKey.split('/').pop(),
+          ol_work_url: `https://openlibrary.org${workKey}`,
+          archive_id: iaId,
+          public_domain: Boolean(doc.public_scan_b && doc.first_publish_year && doc.first_publish_year < 1928),
+          cover_url: sanitizeUrl(coverUrl),
+          summary: `Cataloged in Open Library (${doc.first_publish_year || 'Classic edition'}). ${(doc.subject || []).slice(0, 3).join(', ')}.`,
+          excerpt: '',
+          keywords: (doc.subject || []).slice(0, 4),
+          dictionary: {}
+        };
+      });
+    } catch (_) {
+      return [];
+    } finally {
+      t.cleanup();
+    }
   }
 
-  async function searchGlobalCatalog(query, signal) {
-    if (!query || !query.trim()) return [];
-    const [gdRes, olRes] = await Promise.allSettled([
-      searchGutendex(query, signal),
-      searchOpenLibrary(query, signal)
-    ]);
+  async function searchWikisourceBooks(query, signal) {
+    const t = withTimeoutSignal(signal, 3500);
+    try {
+      const url = `https://en.wikisource.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&srlimit=6&format=json&origin=*`;
+      const res = await fetch(url, { signal: t.signal });
+      if (!res.ok) return [];
+      const data = await res.json();
+      const hits = (data.query && data.query.search) || [];
+      return hits
+        .filter((h) => !h.title.includes('/') && !h.title.startsWith('Author:'))
+        .map((h, idx) => ({
+          id: `ws-${h.pageid || idx}`,
+          title: h.title,
+          author: 'Wikisource Public Domain',
+          topic: 'Fiction',
+          continent: 'Global',
+          reading_level: 'High School',
+          year: 1900,
+          language: 'English',
+          pages: 220,
+          rating: 4.6,
+          wikisource_title: h.title.replace(/ /g, '_'),
+          public_domain: true,
+          cover_url: '',
+          summary: (h.snippet || '').replace(/<[^>]*>/g, '') || `Public domain full-text edition on Wikisource: ${h.title}.`,
+          excerpt: '',
+          keywords: ['wikisource', 'public domain'],
+          dictionary: {}
+        }));
+    } catch (_) {
+      return [];
+    } finally {
+      t.cleanup();
+    }
+  }
 
+  async function searchGlobalCatalog(query, signal, onPartial) {
+    if (!query || !query.trim()) return [];
     const combined = [];
     const seen = new Set();
-    const pushUnique = (list) => {
+
+    const mergeAndNotify = (list) => {
+      let added = false;
       for (const b of list) {
         const key = `${b.title.toLowerCase().trim()}::${b.author.toLowerCase().trim()}`;
         if (!seen.has(key)) {
           seen.add(key);
           combined.push(b);
+          added = true;
         }
+      }
+      if (added && typeof onPartial === 'function') {
+        onPartial([...combined]);
       }
     };
 
-    if (gdRes.status === 'fulfilled') pushUnique(gdRes.value);
-    if (olRes.status === 'fulfilled') pushUnique(olRes.value);
+    await Promise.allSettled([
+      searchWikisourceBooks(query, signal).then(mergeAndNotify),
+      searchOpenLibrary(query, signal).then(mergeAndNotify),
+      searchGutendex(query, signal).then(mergeAndNotify)
+    ]);
+
     return combined;
   }
 
