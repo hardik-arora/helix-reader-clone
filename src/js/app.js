@@ -1,19 +1,12 @@
 /* ==========================================================================
-   Helix Reader v2 — Core Application Controller & Views
+   Helix Reader — Editorial Digital Library Controller & Views
    ========================================================================== */
 (function (global) {
   'use strict';
 
   const { escapeHtml, sanitizeUrl } = global.HelixSecurity;
 
-  const ALL_THEMES = [
-    'dark', 'light', 'sepia', 'old-money', 'mahogany', 'midnight', 'emerald', 'amethyst',
-    'matcha', 'autumn', 'cyberpunk', 'sakura', 'solarized', 'quartz', 'ember', 'synthwave',
-    'forest-gold', 'cappuccino', 'eclipse', 'nordic-frost', 'nebula', 'sunset', 'matrix',
-    'candy', 'supernova', 'glacial', 'saturn', 'holographic', 'obsidian', 'bloodmoon',
-    'toxic', 'deepsea', 'phantom', 'alien', 'magma', 'peacock', 'glitch', 'quantum',
-    'timewarp', 'acidcyber', 'singularity', 'jadedynasty', 'galacticrust', 'plasmastorm'
-  ];
+  const THEME_CLASSES = ['ivory', 'charcoal', 'sepia', 'old-money', 'light', 'dark'];
 
   const ALL_BADGES = [
     { id: 'b1', icon: '🎖️', title: 'First Step', desc: 'Complete your first comprehension quiz.' },
@@ -31,6 +24,8 @@
     { text: '"A book must be the axe for the frozen sea within us."', author: '— Franz Kafka' }
   ];
 
+  const AVAILABLE_INTERESTS = ['Fiction', 'Philosophy', 'Science', 'History', 'Biography', 'Poetry', 'Mystery', 'Drama', 'Technology', 'Adventure', 'Romance'];
+
   const App = {
     masterBooks: [],
     dynamicSearchCache: [],
@@ -38,22 +33,28 @@
     currentUser: 'Guest Reader',
     state: global.HelixStorage.createEmptyUserState(),
     currentPage: 'home',
-    activeSearchCategory: 'All',
-    activeSearchContinent: 'All',
+
+    // Search & Filter state
     activeSearchQuery: '',
+    activeSearchGenre: 'All',
+    activeSearchLanguage: 'All',
+    activeSearchAvailability: 'All',
     activeSearchSort: 'relevance',
     activeLibTab: 'reading',
+
+    // Carousel & timers
     slideIdx: 0,
     slideTimer: null,
     featuredBooks: [],
     quoteIdx: 0,
     searchTimer: null,
     searchAbort: null,
-    lastGlobalQuery: ''
+    lastGlobalQuery: '',
+    isGlobalSearching: false
   };
 
   App.getAllBooks = function () {
-    return [...App.masterBooks, ...App.dynamicSearchCache, ...App.customBooks];
+    return [...App.masterBooks, ...App.customBooks, ...App.dynamicSearchCache];
   };
 
   App.findBookById = function (bookId) {
@@ -62,13 +63,15 @@
 
   App.saveCurrentState = function () {
     global.HelixStorage.saveLocalState(App.currentUser, App.state);
+    App.updateSidebarCounts();
   };
 
   App.loadUserSession = function (username) {
     App.currentUser = username || 'Guest Reader';
     App.state = global.HelixStorage.loadLocalState(App.currentUser);
-    App.applyTheme(App.state.theme || 'old-money');
+    App.applyTheme(App.state.theme || 'ivory');
     App.updateNavProfile();
+    App.updateSidebarCounts();
   };
 
   App.showNotification = function (msg) {
@@ -83,10 +86,7 @@
   App.addXP = function (amount) {
     App.state.xp = (App.state.xp || 0) + amount;
     App.saveCurrentState();
-    const dashXp = document.getElementById('dash-xp');
-    if (dashXp) dashXp.textContent = `${App.state.xp} XP`;
-    const profXp = document.getElementById('profile-xp');
-    if (profXp) profXp.textContent = `${App.state.xp} XP`;
+    App.updateNavProfile();
   };
 
   App.checkBadgesUnlock = function () {
@@ -105,62 +105,55 @@
       if (!App.state.badges.includes(id)) {
         App.state.badges.push(id);
         const badge = ALL_BADGES.find((b) => b.id === id);
-        if (badge) App.showNotification(`🏆 Achievement Unlocked: ${badge.title}!`);
+        if (badge) App.showNotification(`Achievement Unlocked: ${badge.title}`);
       }
     });
     App.saveCurrentState();
   };
 
+  // ── Theme Management (Warm Ivory Light / Deep Charcoal Dark / Sepia) ──
   App.applyTheme = function (themeName) {
-    ALL_THEMES.forEach((t) => document.body.classList.remove(`${t}-theme`));
-    const valid = ALL_THEMES.includes(themeName) ? themeName : 'old-money';
-    App.state.theme = valid;
-    if (valid !== 'dark') {
-      document.body.classList.add(`${valid}-theme`);
-    }
+    THEME_CLASSES.forEach((t) => document.body.classList.remove(`${t}-theme`));
+    const normalized = themeName === 'dark' ? 'charcoal' : (themeName === 'light' || themeName === 'old-money' ? 'ivory' : themeName);
+    const chosen = ['ivory', 'charcoal', 'sepia'].includes(normalized) ? normalized : 'ivory';
+    App.state.theme = chosen;
+    document.body.classList.add(`${chosen}-theme`);
     App.saveCurrentState();
-    document.querySelectorAll('.theme-slide-card').forEach((card) => {
-      card.classList.toggle('active', card.dataset.theme === valid);
-    });
-    const dd = document.getElementById('theme-dropdown');
-    if (dd) dd.classList.remove('show');
-    App.closeMobileThemeSheet();
-  };
 
-  App.toggleThemeDropdown = function (e) {
-    if (e) e.stopPropagation();
-    const profDd = document.getElementById('profile-dropdown');
-    if (profDd) profDd.classList.remove('show');
-    if (window.innerWidth <= 768) {
-      const overlay = document.getElementById('mobile-theme-overlay');
-      if (overlay) overlay.classList.add('show');
-    } else {
-      const dd = document.getElementById('theme-dropdown');
-      if (dd) dd.classList.toggle('show');
+    const modeBtn = document.getElementById('quick-theme-btn');
+    if (modeBtn) {
+      modeBtn.textContent = chosen === 'charcoal' ? '☀️' : '🌙';
+      modeBtn.title = chosen === 'charcoal' ? 'Switch to Warm Ivory (Light)' : 'Switch to Deep Charcoal (Dark)';
     }
+    if (App.currentPage === 'settings') App.renderSettingsPage();
   };
 
-  App.closeMobileThemeSheet = function () {
-    const overlay = document.getElementById('mobile-theme-overlay');
-    if (overlay) overlay.classList.remove('show');
-  };
-
-  App.slideThemes = function (dir, containerId, e) {
-    if (e) e.stopPropagation();
-    const el = document.getElementById(containerId);
-    if (el) el.scrollBy({ left: dir === 'left' ? -200 : 200, behavior: 'smooth' });
+  App.toggleLightDark = function () {
+    App.applyTheme(App.state.theme === 'charcoal' ? 'ivory' : 'charcoal');
   };
 
   App.updateNavProfile = function () {
-    const nameEl = document.getElementById('profile-name');
-    const xpEl = document.getElementById('profile-xp');
-    const avEl = document.getElementById('profile-avatar');
-    const provEl = document.getElementById('profile-provider');
     const user = App.currentUser || 'Guest Reader';
-    if (nameEl) nameEl.textContent = user;
-    if (xpEl) xpEl.textContent = `${App.state.xp || 0} XP`;
-    if (avEl) avEl.textContent = user.charAt(0).toUpperCase();
-    if (provEl) provEl.textContent = user === 'Guest Reader' ? '🍃 Guest Local Session' : '🔐 Local Encrypted Profile';
+    const av = document.getElementById('header-avatar');
+    const name = document.getElementById('header-username');
+    const dropName = document.getElementById('profile-name');
+    const dropXp = document.getElementById('profile-xp');
+    if (av) av.textContent = user.charAt(0).toUpperCase();
+    if (name) name.textContent = user;
+    if (dropName) dropName.textContent = user;
+    if (dropXp) dropXp.textContent = `${App.state.xp || 0} XP`;
+  };
+
+  App.updateSidebarCounts = function () {
+    const set = (id, count) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = count;
+    };
+    const libIds = new Set([...(App.state.libraryBooks || []), ...(App.state.reading || []), ...App.customBooks.map((b) => b.id)]);
+    set('sb-count-library', libIds.size);
+    set('sb-count-continue', (App.state.reading || []).length);
+    set('sb-count-favorites', (App.state.favorites || []).length);
+    set('sb-count-collections', (App.state.collections || []).length);
   };
 
   App.toggleProfileDropdown = function (e) {
@@ -169,22 +162,38 @@
     if (dd) dd.classList.toggle('show');
   };
 
+  // ── Navigation Router ──
   App.navigate = function (pageId) {
     App.currentPage = pageId;
-    const nav = document.getElementById('main-top-nav');
-    if (nav) nav.style.display = (pageId === 'auth' || pageId === 'reader') ? 'none' : 'flex';
+    const isFullScreen = pageId === 'auth' || pageId === 'reader';
+    const sidebar = document.getElementById('app-sidebar');
+    const header = document.getElementById('top-header');
+    if (sidebar) sidebar.style.display = isFullScreen ? 'none' : '';
+    if (header) header.style.display = isFullScreen ? 'none' : '';
+    document.body.classList.toggle('in-reader', pageId === 'reader');
 
     document.querySelectorAll('.page').forEach((p) => p.classList.remove('active'));
-    document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.sidebar-item, .mobile-nav-item').forEach((el) => el.classList.remove('active'));
 
-    const pageEl = document.getElementById(`${pageId}-page`);
-    if (pageEl) pageEl.classList.add('active');
-    const navBtn = document.getElementById(`nav-${pageId}`);
-    if (navBtn) navBtn.classList.add('active');
+    const target = document.getElementById(`${pageId}-page`);
+    if (target) target.classList.add('active');
 
-    if (pageId === 'home') App.renderDiscoverPage();
-    if (pageId === 'search') App.renderSearchPage();
+    const sbItem = document.getElementById(`sb-${pageId}`);
+    if (sbItem) sbItem.classList.add('active');
+    const mbItem = document.getElementById(`mb-${pageId}`);
+    if (mbItem) mbItem.classList.add('active');
+
+    App.closeMobileMoreSheet();
+
+    if (pageId === 'home') App.renderHomePage();
+    if (pageId === 'discover') App.renderDiscoverPage();
+    if (pageId === 'browse') App.renderBrowsePage();
     if (pageId === 'library') App.renderLibraryPage();
+    if (pageId === 'continue') App.renderContinuePage();
+    if (pageId === 'favorites') App.renderFavoritesPage();
+    if (pageId === 'collections') App.renderCollectionsPage();
+    if (pageId === 'activity') App.renderActivityPage();
+    if (pageId === 'settings') App.renderSettingsPage();
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -193,123 +202,294 @@
     App.navigate('reader');
   };
 
-  // ── Book Card Renderer ──
+  App.openMobileMoreSheet = function () {
+    const m = document.getElementById('mobile-more-modal');
+    if (m) m.classList.add('show');
+  };
+
+  App.closeMobileMoreSheet = function () {
+    const m = document.getElementById('mobile-more-modal');
+    if (m) m.classList.remove('show');
+  };
+
+  // ── Reusable Book Card ──
   App.renderBookCard = function (book) {
-    const coverSrc = global.HelixAPI.resolveCoverUrl(book);
+    const coverSrc = global.HelixAPI.resolveCoverUrl(book, 'M');
+    const fallbackBg = global.HelixSecurity.getFallbackCoverSvg(book.title, book.author, book.topic);
+    const safeId = escapeHtml(book.id);
     const safeTitle = escapeHtml(book.title);
     const safeAuthor = escapeHtml(book.author);
-    const safeTopic = escapeHtml(book.topic || 'General');
+    const safeGenre = escapeHtml(book.topic || 'General');
     const safeIsbn = escapeHtml(book.isbn || '');
-    const badgeHtml = book.isCustom
-      ? '<span class="book-badge-pill">Imported</span>'
-      : (book.public_domain ? '<span class="book-badge-pill">Full Text</span>' : '<span class="book-badge-pill preview">Preview</span>');
+    const isFav = (App.state.favorites || []).includes(book.id);
+    const pct = (App.state.progress && App.state.progress[book.id]) || 0;
+
+    const statusLabel = book.isCustom
+      ? 'Imported'
+      : (book.public_domain ? 'Full Text' : 'Preview');
+    const statusCls = book.public_domain || book.isCustom ? 'status-tag' : 'status-tag preview';
 
     return `
-      <div class="book-card" onclick="HelixApp.openBookDetails('${escapeHtml(book.id)}')">
-        <div class="book-cover">
-          ${badgeHtml}
+      <article class="book-card" role="button" tabindex="0" aria-label="${safeTitle} by ${safeAuthor}"
+        onclick="HelixApp.openBookDetails('${safeId}')"
+        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault(); HelixApp.openBookDetails('${safeId}');}">
+        <div class="book-cover-box" style="background-image:url('${fallbackBg}'); background-size:cover; background-position:center;">
+          <button type="button" class="book-fav-btn ${isFav ? 'is-fav' : ''}"
+            aria-label="${isFav ? 'Remove from Favorites' : 'Add to Favorites'}"
+            onclick="event.stopPropagation(); HelixApp.toggleFavorite('${safeId}', true)">
+            ${isFav ? '♥' : '♡'}
+          </button>
           <img
             src="${coverSrc}"
-            alt="${safeTitle}"
+            alt="Cover of ${safeTitle}"
             loading="lazy"
             class="book-cover-img"
-            onerror="HelixAPI.handleCoverImageError(this, '${safeIsbn}', '${safeTitle.replace(/'/g, '')}', '${safeAuthor.replace(/'/g, '')}', '${safeTopic.replace(/'/g, '')}')"
+            data-isbn="${safeIsbn}"
+            data-title="${safeTitle}"
+            data-author="${safeAuthor}"
+            data-topic="${safeGenre}"
+            onload="HelixAPI.onCoverLoad(this)"
+            onerror="HelixAPI.onCoverError(this)"
           />
         </div>
-        <div class="book-card-info">
-          <div class="book-title" title="${safeTitle}">${safeTitle}</div>
-          <div class="book-author" title="${safeAuthor}">${safeAuthor}</div>
-          <div class="book-card-meta">
-            <span>${safeTopic}</span>
-            <span>⭐ ${escapeHtml(book.rating || '4.6')}</span>
+        <div class="book-card-body">
+          <div class="book-card-title" title="${safeTitle}">${safeTitle}</div>
+          <div class="book-card-author" title="${safeAuthor}">${safeAuthor}</div>
+          ${pct > 0 ? `<div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>` : ''}
+          <div class="book-card-footer">
+            <span class="${statusCls}">${statusLabel}</span>
+            <span class="genre-tag">${safeGenre}</span>
           </div>
         </div>
-      </div>
+      </article>
     `;
+  };
+
+  App.renderSkeletonGrid = function (count = 8) {
+    return Array.from({ length: count })
+      .map(
+        () => `
+      <div class="skeleton-card" aria-hidden="true">
+        <div class="skeleton-cover"></div>
+        <div class="skeleton-line" style="width:78%;"></div>
+        <div class="skeleton-line" style="width:52%;"></div>
+      </div>`
+      )
+      .join('');
   };
 
   App.scrollShelf = function (shelfId, dir) {
     const el = document.getElementById(shelfId);
-    if (el) el.scrollBy({ left: dir * 520, behavior: 'smooth' });
+    if (el) el.scrollBy({ left: dir * 560, behavior: 'smooth' });
   };
 
-  // ── Discover / Home Page ──
-  App.renderDiscoverPage = function () {
-    const dashRead = document.getElementById('dash-read');
-    const dashXp = document.getElementById('dash-xp');
-    const dashBadges = document.getElementById('dash-badges');
-    const dashStreak = document.getElementById('dash-streak');
-    if (dashRead) dashRead.textContent = App.state.completed.length;
-    if (dashXp) dashXp.textContent = `${App.state.xp || 0} XP`;
-    if (dashBadges) dashBadges.textContent = `${App.state.badges.length} / ${ALL_BADGES.length}`;
-    if (dashStreak) {
-      const streak = Math.max(1, Math.min(30, 1 + App.state.reading.length + App.state.completed.length));
-      dashStreak.textContent = `${streak} Day${streak > 1 ? 's' : ''}`;
+  // ── Helper: Real Local Recommendations ──
+  App.getRecommendedBooks = function () {
+    const all = [...App.masterBooks, ...App.customBooks];
+    const readOrFavIds = new Set([...(App.state.reading || []), ...(App.state.favorites || []), ...(App.state.completed || [])]);
+    const preferredGenres = new Set(App.state.interests || []);
+
+    // Add genres from user's local reading/favorites history
+    for (const id of readOrFavIds) {
+      const b = App.findBookById(id);
+      if (b && b.topic) preferredGenres.add(b.topic);
     }
 
-    const allBooks = [...App.masterBooks, ...App.customBooks];
+    const candidates = all.filter((b) => !readOrFavIds.has(b.id));
+    const scored = candidates.map((b) => {
+      let score = 0;
+      if (preferredGenres.has(b.topic)) score += 3;
+      if (b.public_domain) score += 1;
+      return { book: b, score };
+    });
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, 12).map((s) => s.book);
+  };
 
-    // Continue Reading Banner
-    const continueTarget = document.getElementById('continue-reading-target');
-    if (continueTarget) {
-      const activeId = App.state.reading[0];
+  App.toggleInterest = function (topic) {
+    if (!App.state.interests) App.state.interests = [];
+    const idx = App.state.interests.indexOf(topic);
+    if (idx > -1) App.state.interests.splice(idx, 1);
+    else App.state.interests.push(topic);
+    App.saveCurrentState();
+    App.renderHomePage();
+  };
+
+  App.updateReadingGoal = function (delta) {
+    const cur = App.state.readingGoal || 12;
+    App.state.readingGoal = Math.max(1, Math.min(200, cur + delta));
+    App.saveCurrentState();
+    if (App.currentPage === 'home') App.renderHomePage();
+    if (App.currentPage === 'activity') App.renderActivityPage();
+  };
+
+  // ── HOME PAGE (All 10 Editorial Sections) ──
+  App.renderHomePage = function () {
+    const allBooks = [...App.masterBooks, ...App.customBooks];
+    const user = App.currentUser || 'Guest Reader';
+    const completedCount = (App.state.completed || []).length;
+    const goal = App.state.readingGoal || 12;
+    const goalPct = Math.min(100, Math.round((completedCount / goal) * 100));
+
+    // 1. Welcome Banner
+    const welcomeEl = document.getElementById('home-welcome-target');
+    if (welcomeEl) {
+      welcomeEl.innerHTML = `
+        <div class="welcome-banner">
+          <div>
+            <div class="welcome-eyebrow">Helix Reader · A thousand worlds await.</div>
+            <h1 class="section-heading-lg">Welcome back, ${escapeHtml(user)}</h1>
+            <p class="welcome-sub">Curated literature, verified public-domain full texts, and your personal reading collection.</p>
+          </div>
+          <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
+            <button class="btn-primary" onclick="HelixApp.navigate('browse')">Browse Catalog</button>
+            <button class="btn-secondary" onclick="HelixApp.navigate('importer')">Import Book</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // 2. Continue Reading + 3. Reading Challenge (top grid)
+    const topGridEl = document.getElementById('home-top-grid');
+    if (topGridEl) {
+      const activeId = (App.state.reading && App.state.reading[0]) || null;
       const activeBook = activeId ? App.findBookById(activeId) : null;
-      if (activeBook) {
-        const pct = App.state.progress[activeBook.id] || 0;
-        const cover = global.HelixAPI.resolveCoverUrl(activeBook);
-        continueTarget.innerHTML = `
-          <div class="continue-banner">
-            <div class="continue-banner-left">
-              <img src="${cover}" alt="${escapeHtml(activeBook.title)}" class="continue-mini-cover" />
-              <div class="continue-meta">
-                <div style="font-size:0.72rem; font-weight:800; color:var(--accent); text-transform:uppercase; letter-spacing:0.6px;">Continue Reading</div>
-                <h3>${escapeHtml(activeBook.title)}</h3>
-                <p>by ${escapeHtml(activeBook.author)} · ${pct}% complete</p>
-                <div class="progress-bar-track"><div class="progress-bar-fill" style="width:${pct}%"></div></div>
+      const continueHtml = activeBook
+        ? (() => {
+            const pct = App.state.progress[activeBook.id] || 0;
+            const chIdx = (App.state.chapterIndex && App.state.chapterIndex[activeBook.id]) || 0;
+            return `
+              <div class="editorial-card continue-card">
+                <img src="${global.HelixAPI.resolveCoverUrl(activeBook)}" alt="${escapeHtml(activeBook.title)}" class="continue-cover" />
+                <div style="flex:1; min-width:0;">
+                  <div class="welcome-eyebrow" style="margin-bottom:0.15rem;">Continue Reading</div>
+                  <h3 style="font-family:var(--heading-font); font-size:1.35rem; font-weight:700; line-height:1.2;">${escapeHtml(activeBook.title)}</h3>
+                  <div style="font-size:0.84rem; color:var(--text2);">by ${escapeHtml(activeBook.author)} · Chapter ${chIdx + 1}</div>
+                  <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+                  <div style="font-size:0.75rem; color:var(--text3); margin-bottom:0.8rem;">${pct}% completed</div>
+                  <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                    <button class="btn-primary btn-sm" onclick="HelixReader.openBook('${escapeHtml(activeBook.id)}')">Resume Reading</button>
+                    <button class="btn-secondary btn-sm" onclick="HelixApp.openBookDetails('${escapeHtml(activeBook.id)}')">Book Details</button>
+                  </div>
+                </div>
+              </div>`;
+          })()
+        : `
+          <div class="editorial-card" style="display:flex; flex-direction:column; justify-content:center;">
+            <div class="welcome-eyebrow">Continue Reading</div>
+            <h3 style="font-family:var(--heading-font); font-size:1.4rem; margin-bottom:0.35rem;">Start your next volume</h3>
+            <p style="font-size:0.86rem; color:var(--text2); margin-bottom:1rem;">Open any public-domain classic or import your own EPUB, TXT, or Markdown file to track your progress here.</p>
+            <div><button class="btn-primary btn-sm" onclick="HelixApp.navigate('browse')">Explore Full-Text Books</button></div>
+          </div>`;
+
+      const challengeHtml = `
+        <div class="editorial-card" style="display:flex; flex-direction:column; justify-content:space-between;">
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <div class="welcome-eyebrow" style="margin:0;">Reading Challenge</div>
+              <div style="display:flex; gap:0.3rem; align-items:center;">
+                <button class="shelf-nav-btn" aria-label="Decrease goal" onclick="HelixApp.updateReadingGoal(-1)">−</button>
+                <button class="shelf-nav-btn" aria-label="Increase goal" onclick="HelixApp.updateReadingGoal(1)">+</button>
               </div>
             </div>
-            <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
-              <button class="btn-primary" onclick="HelixReader.openBook('${escapeHtml(activeBook.id)}')">📖 Resume Reading</button>
-              <button class="btn-secondary" onclick="HelixApp.openBookDetails('${escapeHtml(activeBook.id)}')">Details</button>
+            <h3 style="font-family:var(--heading-font); font-size:1.45rem; font-weight:700; margin-top:0.35rem;">${completedCount} of ${goal} books completed</h3>
+            <p style="font-size:0.82rem; color:var(--text2); margin-top:0.2rem;">Personal local reading goal (tracked from books you mark complete).</p>
+          </div>
+          <div style="margin-top:1rem;">
+            <div class="progress-track"><div class="progress-fill" style="width:${goalPct}%"></div></div>
+            <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:var(--text3);">
+              <span>${goalPct}% of goal</span>
+              <span>${(App.state.highlights || []).length} highlights · ${(App.state.vocab || []).length} words</span>
             </div>
           </div>
-        `;
-      } else {
-        continueTarget.innerHTML = '';
-      }
+        </div>`;
+
+      topGridEl.innerHTML = continueHtml + challengeHtml;
     }
 
-    // Shelves
-    const setShelf = (id, list) => {
-      const el = document.getElementById(id);
-      if (el) el.innerHTML = list.slice(0, 14).map(App.renderBookCard).join('');
-    };
+    // 4. Featured Carousel
+    const featured = allBooks.filter((b) => b.public_domain).slice(0, 6);
+    App.initFeaturedSlider(featured.length ? featured : allBooks.slice(0, 6));
 
-    setShelf('shelf-public-domain', allBooks.filter((b) => b.public_domain));
-    setShelf('shelf-science', allBooks.filter((b) => b.topic === 'Science' || b.topic === 'Technology'));
-    setShelf('shelf-fiction', allBooks.filter((b) => ['Fiction', 'Romance', 'Mystery', 'Adventure', 'Poetry', 'Drama'].includes(b.topic)));
-    setShelf('shelf-philosophy', allBooks.filter((b) => b.topic === 'Philosophy'));
-    setShelf('shelf-history', allBooks.filter((b) => b.topic === 'History' || b.topic === 'Biography'));
+    // 5. Literary Classics Shelf
+    const classicsEl = document.getElementById('home-shelf-classics');
+    if (classicsEl) {
+      const classics = allBooks.filter((b) => b.public_domain);
+      classicsEl.innerHTML = classics.slice(0, 12).map(App.renderBookCard).join('');
+    }
 
-    // Authors Spotlight
-    const authorShelf = document.getElementById('shelf-authors');
-    if (authorShelf) {
-      authorShelf.innerHTML = global.HelixCatalog.FAMOUS_AUTHORS.map(
+    // 6. Recently Added Books (Custom imports first, then latest catalog additions)
+    const recentAddedEl = document.getElementById('home-shelf-recent-added');
+    if (recentAddedEl) {
+      const recentAdded = [...App.customBooks, ...[...App.masterBooks].sort((a, b) => (b.addedOrder || 0) - (a.addedOrder || 0))];
+      recentAddedEl.innerHTML = recentAdded.slice(0, 12).map(App.renderBookCard).join('');
+    }
+
+    // 7. Recommended Based on Interests & History
+    const recEl = document.getElementById('home-shelf-recommended');
+    const recInterestsEl = document.getElementById('home-interests-pills');
+    if (recInterestsEl) {
+      recInterestsEl.innerHTML = AVAILABLE_INTERESTS.slice(0, 7)
+        .map((t) => {
+          const active = (App.state.interests || []).includes(t);
+          return `<button class="filter-chip ${active ? 'active' : ''}" onclick="HelixApp.toggleInterest('${t}')">${t}</button>`;
+        })
+        .join('');
+    }
+    if (recEl) {
+      recEl.innerHTML = App.getRecommendedBooks().map(App.renderBookCard).join('');
+    }
+
+    // 8. Genre Discovery
+    const genreCounts = {};
+    allBooks.forEach((b) => {
+      const g = b.topic || 'General';
+      genreCounts[g] = (genreCounts[g] || 0) + 1;
+    });
+    const genreEl = document.getElementById('home-genre-grid');
+    if (genreEl) {
+      genreEl.innerHTML = Object.entries(genreCounts)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 8)
+        .map(
+          ([g, cnt]) => `
+          <button class="genre-card" onclick="HelixApp.browseByGenre('${escapeHtml(g)}')">
+            <div class="genre-card-name">${escapeHtml(g)}</div>
+            <div class="genre-card-count">${cnt} edition${cnt > 1 ? 's' : ''} in catalog</div>
+          </button>`
+        )
+        .join('');
+    }
+
+    // 9. Author Discovery
+    const authorEl = document.getElementById('home-author-shelf');
+    if (authorEl) {
+      authorEl.innerHTML = global.HelixCatalog.FAMOUS_AUTHORS.map(
         (aut) => `
-        <div class="author-item" onclick="HelixApp.openAuthorProfile('${escapeHtml(aut.name)}')">
-          <div class="author-portrait" style="background:${aut.color}">
+        <article class="author-card" role="button" tabindex="0" onclick="HelixApp.openAuthorProfile('${escapeHtml(aut.name)}')"
+          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault(); HelixApp.openAuthorProfile('${escapeHtml(aut.name)}');}">
+          <div class="author-avatar" style="background:${aut.color};">
             <img src="${sanitizeUrl(aut.image)}" alt="${escapeHtml(aut.name)}" onerror="this.style.display='none'" />
             <span class="author-initials">${escapeHtml(aut.initials)}</span>
           </div>
-          <div style="font-weight:700; font-size:0.9rem;">${escapeHtml(aut.name)}</div>
-          <div style="font-size:0.74rem; color:var(--text3); margin-top:0.2rem;">${escapeHtml(aut.era)}</div>
-        </div>`
+          <div style="font-weight:700; font-size:0.88rem;">${escapeHtml(aut.name)}</div>
+          <div style="font-size:0.74rem; color:var(--text3); margin-top:0.18rem;">${escapeHtml(aut.era)}</div>
+        </article>`
       ).join('');
     }
 
-    // Featured Hero Carousel (prefer public-domain flagships)
-    const featuredPool = allBooks.filter((b) => b.public_domain).slice(0, 6);
-    App.initFeaturedSlider(featuredPool.length ? featuredPool : allBooks.slice(0, 6));
+    // 10. Recently Opened Books
+    const recentOpenedSection = document.getElementById('home-recent-opened-section');
+    const recentOpenedRow = document.getElementById('home-shelf-recent-opened');
+    if (recentOpenedSection && recentOpenedRow) {
+      const openedBooks = (App.state.recentBooks || []).map((id) => App.findBookById(id)).filter(Boolean);
+      if (openedBooks.length > 0) {
+        recentOpenedSection.style.display = 'block';
+        recentOpenedRow.innerHTML = openedBooks.map(App.renderBookCard).join('');
+      } else {
+        recentOpenedSection.style.display = 'none';
+      }
+    }
   };
 
   App.initFeaturedSlider = function (books) {
@@ -323,20 +503,22 @@
 
     slidesEl.innerHTML = books
       .map((book, idx) => {
-        const cover = global.HelixAPI.resolveCoverUrl(book);
+        const cover = global.HelixAPI.resolveCoverUrl(book, 'L');
+        const fallbackBg = global.HelixSecurity.getFallbackCoverSvg(book.title, book.author, book.topic);
+        const yearStr = book.year < 0 ? `${Math.abs(book.year)} BC` : book.year;
         return `
         <div class="featured-slide ${idx === 0 ? 'active' : ''}">
-          <div class="featured-cover-wrap">
-            <img src="${cover}" alt="${escapeHtml(book.title)}" onerror="HelixAPI.handleCoverImageError(this, '${escapeHtml(book.isbn || '')}', '${escapeHtml(book.title)}', '${escapeHtml(book.author)}', '${escapeHtml(book.topic)}')" />
+          <div class="featured-cover" style="background-image:url('${fallbackBg}');">
+            <img src="${cover}" alt="Cover of ${escapeHtml(book.title)}" data-isbn="${escapeHtml(book.isbn || '')}" data-title="${escapeHtml(book.title)}" data-author="${escapeHtml(book.author)}" data-topic="${escapeHtml(book.topic)}" onload="HelixAPI.onCoverLoad(this)" onerror="HelixAPI.onCoverError(this)" />
           </div>
-          <div class="featured-info">
-            <span class="featured-eyebrow">${book.public_domain ? '✨ Public Domain Full Text' : '⭐ Featured Edition'} · ${escapeHtml(book.topic)}</span>
+          <div style="flex:1; min-width:0;">
+            <span class="featured-eyebrow">${book.public_domain ? 'Public Domain Full Text' : 'Featured Edition'} · ${escapeHtml(book.topic)}</span>
             <h2 class="featured-title">${escapeHtml(book.title)}</h2>
-            <div class="featured-author">by ${escapeHtml(book.author)} · ${book.year < 0 ? Math.abs(book.year) + ' BC' : book.year}</div>
-            <p class="featured-summary">${escapeHtml(book.summary)}</p>
-            <div class="featured-actions">
-              <button class="btn-primary" onclick="HelixReader.openBook('${escapeHtml(book.id)}')">📖 Read Full Book</button>
-              <button class="btn-secondary" onclick="HelixApp.openBookDetails('${escapeHtml(book.id)}')">Overview & Quiz</button>
+            <div class="featured-author">by ${escapeHtml(book.author)} · ${escapeHtml(yearStr)}</div>
+            <p class="featured-desc">${escapeHtml(book.summary)}</p>
+            <div style="display:flex; gap:0.65rem; flex-wrap:wrap;">
+              <button class="btn-primary" onclick="HelixReader.openBook('${escapeHtml(book.id)}')">Read Now</button>
+              <button class="btn-secondary" onclick="HelixApp.openBookDetails('${escapeHtml(book.id)}')">Book Details</button>
             </div>
           </div>
         </div>`;
@@ -347,7 +529,7 @@
       .map((_, idx) => `<span class="slider-dot ${idx === 0 ? 'active' : ''}" onclick="HelixApp.goToSlide(${idx})"></span>`)
       .join('');
 
-    App.slideTimer = setInterval(() => App.navigateSlide(1), 6500);
+    App.slideTimer = setInterval(() => App.navigateSlide(1), 7000);
   };
 
   App.goToSlide = function (idx) {
@@ -363,233 +545,336 @@
     App.goToSlide(App.slideIdx + dir);
   };
 
-  // ── Browse & Live Global Search ──
-  App.handleSearchInput = function (val) {
-    const globalInp = document.getElementById('global-search-input');
-    const pageInp = document.getElementById('page-search-input');
-    if (globalInp && globalInp.value !== val) globalInp.value = val;
-    if (pageInp && pageInp.value !== val) pageInp.value = val;
+  // ── DISCOVER PAGE ──
+  App.renderDiscoverPage = function () {
+    const allBooks = [...App.masterBooks, ...App.customBooks];
+    const set = (id, list) => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = list.slice(0, 12).map(App.renderBookCard).join('');
+    };
+    set('disc-shelf-fiction', allBooks.filter((b) => ['Fiction', 'Romance', 'Mystery', 'Adventure', 'Poetry', 'Drama'].includes(b.topic)));
+    set('disc-shelf-philosophy', allBooks.filter((b) => b.topic === 'Philosophy'));
+    set('disc-shelf-science', allBooks.filter((b) => b.topic === 'Science' || b.topic === 'Technology'));
+    set('disc-shelf-history', allBooks.filter((b) => b.topic === 'History' || b.topic === 'Biography'));
+  };
+
+  // ── BROWSE & INSTANT SEARCH EXPERIENCE ──
+  App.handleHeaderSearch = function (val) {
+    App.renderSearchSuggestions(val);
+    const browseInp = document.getElementById('browse-search-input');
+    if (browseInp && browseInp.value !== val) browseInp.value = val;
 
     clearTimeout(App.searchTimer);
     App.searchTimer = setTimeout(() => {
-      App.activeSearchQuery = val.trim();
-      if (App.currentPage !== 'search') {
-        App.navigate('search');
-      } else {
-        App.renderSearchPage();
-      }
-    }, 320);
+      const trimmed = val.trim();
+      if (!trimmed && App.currentPage !== 'browse') return;
+      App.activeSearchQuery = trimmed;
+      if (trimmed) App.recordRecentSearch(trimmed);
+      if (App.currentPage !== 'browse') App.navigate('browse');
+      else App.renderBrowsePage();
+    }, 300);
+  };
+
+  App.renderSearchSuggestions = function (val) {
+    const box = document.getElementById('header-suggestions');
+    if (!box) return;
+    const q = String(val || '').trim().toLowerCase();
+    if (q.length < 2) {
+      box.classList.remove('show');
+      return;
+    }
+    const matches = [...App.masterBooks, ...App.customBooks]
+      .filter(
+        (b) =>
+          b.title.toLowerCase().includes(q) ||
+          b.author.toLowerCase().includes(q) ||
+          (b.isbn && b.isbn.includes(q)) ||
+          (b.topic && b.topic.toLowerCase().includes(q))
+      )
+      .slice(0, 6);
+
+    if (matches.length === 0) {
+      box.innerHTML = `<button class="suggestion-row" onclick="HelixApp.searchQuery('${escapeHtml(val.trim())}')"><span>Search global libraries for "<strong>${escapeHtml(val.trim())}</strong>"</span><span>→</span></button>`;
+    } else {
+      box.innerHTML = matches
+        .map(
+          (b) => `
+        <button class="suggestion-row" onclick="document.getElementById('header-suggestions').classList.remove('show'); HelixApp.openBookDetails('${escapeHtml(b.id)}');">
+          <div>
+            <strong>${escapeHtml(b.title)}</strong>
+            <div style="font-size:0.75rem; color:var(--text3);">${escapeHtml(b.author)} · ${escapeHtml(b.topic)}${b.isbn ? ' · ISBN ' + escapeHtml(b.isbn) : ''}</div>
+          </div>
+          <span class="status-tag ${b.public_domain ? '' : 'preview'}">${b.public_domain ? 'Full Text' : 'Preview'}</span>
+        </button>`
+        )
+        .join('');
+    }
+    box.classList.add('show');
+  };
+
+  App.recordRecentSearch = function (q) {
+    if (!q) return;
+    if (!App.state.recentSearches) App.state.recentSearches = [];
+    App.state.recentSearches = [q, ...App.state.recentSearches.filter((s) => s.toLowerCase() !== q.toLowerCase())].slice(0, 8);
+    App.saveCurrentState();
+  };
+
+  App.clearRecentSearches = function () {
+    App.state.recentSearches = [];
+    App.saveCurrentState();
+    App.renderBrowsePage();
   };
 
   App.searchQuery = function (q) {
     App.activeSearchQuery = q;
-    App.activeSearchCategory = 'All';
-    App.activeSearchContinent = 'All';
-    const globalInp = document.getElementById('global-search-input');
-    const pageInp = document.getElementById('page-search-input');
-    if (globalInp) globalInp.value = q;
-    if (pageInp) pageInp.value = q;
-    App.navigate('search');
+    App.activeSearchGenre = 'All';
+    App.activeSearchLanguage = 'All';
+    App.activeSearchAvailability = 'All';
+    const hInp = document.getElementById('header-search-input');
+    const bInp = document.getElementById('browse-search-input');
+    if (hInp) hInp.value = q;
+    if (bInp) bInp.value = q;
+    const box = document.getElementById('header-suggestions');
+    if (box) box.classList.remove('show');
+    if (q) App.recordRecentSearch(q);
+    App.navigate('browse');
   };
 
-  App.filterByTopic = function (topic) {
-    App.activeSearchCategory = topic;
-    App.activeSearchContinent = 'All';
+  App.browseByGenre = function (genre) {
+    App.activeSearchGenre = genre;
     App.activeSearchQuery = '';
-    App.navigate('search');
+    App.navigate('browse');
   };
 
-  App.selectSearchCategory = function (cat) {
-    App.activeSearchCategory = cat;
-    App.renderSearchPage();
-  };
+  App.renderBrowsePage = function () {
+    const allLocal = [...App.masterBooks, ...App.customBooks];
+    const genres = ['All', ...Array.from(new Set(allLocal.map((b) => b.topic).filter(Boolean))).sort()];
+    const languages = ['All', ...Array.from(new Set(allLocal.map((b) => b.language).filter(Boolean))).sort()];
 
-  App.selectSearchContinent = function (cont) {
-    App.activeSearchContinent = cont;
-    App.renderSearchPage();
-  };
-
-  App.setSearchSort = function (sortVal) {
-    App.activeSearchSort = sortVal;
-    App.renderSearchPage();
-  };
-
-  App.renderSearchPage = function () {
-    const categories = ['All', 'Public Domain', 'Fiction', 'Romance', 'Mystery', 'Adventure', 'Science', 'Technology', 'Philosophy', 'History', 'Biography', 'Poetry', 'Drama'];
-    const continents = ['All', 'Africa', 'Asia', 'Europe', 'North America', 'South America', 'Oceania'];
-
-    const catRow = document.getElementById('categories-filter-row');
-    if (catRow) {
-      catRow.innerHTML = categories
-        .map((c) => `<button class="filter-chip ${App.activeSearchCategory === c ? 'active' : ''}" onclick="HelixApp.selectSearchCategory('${c}')">${c}</button>`)
-        .join('');
-    }
-    const contRow = document.getElementById('continents-filter-row');
-    if (contRow) {
-      contRow.innerHTML = continents
-        .map((c) => `<button class="filter-chip ${App.activeSearchContinent === c ? 'active' : ''}" onclick="HelixApp.selectSearchContinent('${c}')">${c}</button>`)
+    const genreRow = document.getElementById('browse-genre-chips');
+    if (genreRow) {
+      genreRow.innerHTML = genres
+        .map((g) => `<button class="filter-chip ${App.activeSearchGenre === g ? 'active' : ''}" onclick="HelixApp.activeSearchGenre='${escapeHtml(g)}'; HelixApp.renderBrowsePage();">${escapeHtml(g)}</button>`)
         .join('');
     }
 
-    let pool = [...App.masterBooks, ...App.customBooks];
+    const langSelect = document.getElementById('browse-lang-select');
+    if (langSelect) {
+      langSelect.innerHTML = languages
+        .map((l) => `<option value="${escapeHtml(l)}" ${App.activeSearchLanguage === l ? 'selected' : ''}>Language: ${escapeHtml(l)}</option>`)
+        .join('');
+    }
+
+    const recentEl = document.getElementById('browse-recent-searches');
+    if (recentEl) {
+      const recents = App.state.recentSearches || [];
+      recentEl.innerHTML = recents.length
+        ? `<span style="font-size:0.75rem; color:var(--text3); align-self:center;">Recent:</span>` +
+          recents.map((r) => `<button class="filter-chip" onclick="HelixApp.searchQuery('${escapeHtml(r)}')">${escapeHtml(r)}</button>`).join('') +
+          `<button style="font-size:0.74rem; color:var(--text3); margin-left:0.4rem;" onclick="HelixApp.clearRecentSearches()">Clear</button>`
+        : '';
+    }
+
+    let pool = [...allLocal];
     if (App.activeSearchQuery && App.dynamicSearchCache.length > 0) {
-      const uniqueGlobal = App.dynamicSearchCache.filter(
+      const extra = App.dynamicSearchCache.filter(
         (gb) => !pool.some((lb) => lb.title.toLowerCase().trim() === gb.title.toLowerCase().trim())
       );
-      pool = [...pool, ...uniqueGlobal];
+      pool = [...pool, ...extra];
     }
 
-    let filtered = pool.filter((b) => {
-      if (App.activeSearchCategory === 'Public Domain' && !b.public_domain) return false;
-      if (App.activeSearchCategory !== 'All' && App.activeSearchCategory !== 'Public Domain' && b.topic !== App.activeSearchCategory) return false;
-      if (App.activeSearchContinent !== 'All' && b.continent !== App.activeSearchContinent) return false;
+    const filtered = pool.filter((b) => {
+      if (App.activeSearchGenre !== 'All' && b.topic !== App.activeSearchGenre) return false;
+      if (App.activeSearchLanguage !== 'All' && (b.language || '').toLowerCase() !== App.activeSearchLanguage.toLowerCase()) return false;
+      if (App.activeSearchAvailability === 'fulltext' && !b.public_domain && !b.isCustom) return false;
+      if (App.activeSearchAvailability === 'imported' && !b.isCustom) return false;
+      if (App.activeSearchAvailability === 'preview' && (b.public_domain || b.isCustom)) return false;
+
       if (App.activeSearchQuery) {
-        const words = App.activeSearchQuery.toLowerCase().split(/\s+/).filter(Boolean);
-        return words.every(
-          (w) =>
-            b.title.toLowerCase().includes(w) ||
-            b.author.toLowerCase().includes(w) ||
-            (b.topic || '').toLowerCase().includes(w) ||
-            (b.summary || '').toLowerCase().includes(w) ||
-            (b.keywords || []).some((k) => k.toLowerCase().includes(w))
+        const terms = App.activeSearchQuery.toLowerCase().split(/\s+/).filter(Boolean);
+        return terms.every(
+          (t) =>
+            b.title.toLowerCase().includes(t) ||
+            b.author.toLowerCase().includes(t) ||
+            (b.topic || '').toLowerCase().includes(t) ||
+            (b.isbn && b.isbn.toLowerCase().includes(t)) ||
+            (b.summary || '').toLowerCase().includes(t) ||
+            (b.keywords || []).some((k) => k.toLowerCase().includes(t))
         );
       }
       return true;
     });
 
-    // Sort
-    if (App.activeSearchSort === 'title') {
-      filtered.sort((a, b) => a.title.localeCompare(b.title));
-    } else if (App.activeSearchSort === 'oldest') {
-      filtered.sort((a, b) => (a.year || 1900) - (b.year || 1900));
-    } else if (App.activeSearchSort === 'newest') {
-      filtered.sort((a, b) => (b.year || 0) - (a.year || 0));
-    } else if (App.activeSearchQuery) {
-      const qLower = App.activeSearchQuery.toLowerCase();
+    if (App.activeSearchSort === 'title') filtered.sort((a, b) => a.title.localeCompare(b.title));
+    else if (App.activeSearchSort === 'author') filtered.sort((a, b) => a.author.localeCompare(b.author));
+    else if (App.activeSearchSort === 'oldest') filtered.sort((a, b) => (a.year || 1900) - (b.year || 1900));
+    else if (App.activeSearchSort === 'newest') filtered.sort((a, b) => (b.year || 0) - (a.year || 0));
+    else if (App.activeSearchQuery) {
+      const q = App.activeSearchQuery.toLowerCase();
       filtered.sort((a, b) => {
-        const aExact = a.title.toLowerCase() === qLower ? 1 : 0;
-        const bExact = b.title.toLowerCase() === qLower ? 1 : 0;
-        if (aExact !== bExact) return bExact - aExact;
-        const aStarts = a.title.toLowerCase().startsWith(qLower) ? 1 : 0;
-        const bStarts = b.title.toLowerCase().startsWith(qLower) ? 1 : 0;
-        return bStarts - aStarts;
+        const aScore = (a.isbn === q ? 4 : 0) + (a.title.toLowerCase() === q ? 3 : 0) + (a.title.toLowerCase().startsWith(q) ? 1 : 0);
+        const bScore = (b.isbn === q ? 4 : 0) + (b.title.toLowerCase() === q ? 3 : 0) + (b.title.toLowerCase().startsWith(q) ? 1 : 0);
+        return bScore - aScore;
       });
     }
 
-    const heading = document.getElementById('search-heading-text');
+    const heading = document.getElementById('browse-heading');
     if (heading) {
       heading.textContent = App.activeSearchQuery
-        ? `Results for "${App.activeSearchQuery}" (${filtered.length})`
-        : `Browse Catalog · ${App.activeSearchCategory} (${filtered.length})`;
+        ? `Search results for "${App.activeSearchQuery}" (${filtered.length})`
+        : `Browse Catalog (${filtered.length} titles)`;
     }
 
-    const grid = document.getElementById('search-results-grid');
+    const grid = document.getElementById('browse-results-grid');
     if (grid) {
-      grid.innerHTML = filtered.length
-        ? filtered.slice(0, 60).map(App.renderBookCard).join('')
-        : `<div style="grid-column:1/-1; text-align:center; padding:3.5rem 1rem; color:var(--text3);">
-             <div style="font-size:2.5rem; margin-bottom:0.75rem;">🔍</div>
-             <p>No matches found locally. ${App.activeSearchQuery ? 'Searching Gutendex & Open Library...' : 'Try adjusting filters or typing a title/author.'}</p>
-           </div>`;
+      if (App.isGlobalSearching && filtered.length === 0) {
+        grid.innerHTML = App.renderSkeletonGrid(8);
+      } else if (filtered.length > 0) {
+        grid.innerHTML = filtered.slice(0, 72).map(App.renderBookCard).join('');
+      } else {
+        grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:3.5rem 1rem; color:var(--text3);">No matching books found. Try another title, author, genre, or ISBN.</div>`;
+      }
     }
 
     if (App.activeSearchQuery && App.activeSearchQuery !== App.lastGlobalQuery) {
-      App.triggerGlobalSearch(App.activeSearchQuery);
+      App.runLiveGlobalSearch(App.activeSearchQuery);
     }
   };
 
-  App.triggerGlobalSearch = async function (query) {
-    const ind = document.getElementById('global-search-indicator');
+  App.runLiveGlobalSearch = async function (query) {
     App.lastGlobalQuery = query;
-    if (App.searchAbort) App.searchAbort.abort();
-    App.searchAbort = new AbortController();
-
+    App.isGlobalSearching = true;
+    const ind = document.getElementById('browse-global-status');
     if (ind) {
       ind.style.display = 'block';
-      ind.textContent = '🌐 Querying Project Gutenberg (Gutendex) & Open Library global catalog...';
+      ind.textContent = 'Searching Wikisource, Open Library, and Project Gutenberg...';
     }
+    if (App.searchAbort) App.searchAbort.abort();
+    App.searchAbort = new AbortController();
 
     try {
       const results = await global.HelixAPI.searchGlobalCatalog(query, App.searchAbort.signal, (partial) => {
         if (query !== App.activeSearchQuery) return;
         App.dynamicSearchCache = partial;
-        App.renderSearchPage();
+        App.renderBrowsePage();
       });
       if (query !== App.activeSearchQuery) return;
       App.dynamicSearchCache = results;
+      App.isGlobalSearching = false;
       if (ind) ind.style.display = 'none';
-      App.renderSearchPage();
-    } catch (e) {
-      if (e.name !== 'AbortError' && ind) {
-        ind.style.display = 'none';
-      }
+      App.renderBrowsePage();
+    } catch (_) {
+      App.isGlobalSearching = false;
+      if (ind) ind.style.display = 'none';
     }
   };
 
-  // ── Book Detail Page ──
-  App.openBookDetails = function (bookId) {
+  // ── BOOK DETAILS PAGE ──
+  App.openBookDetails = async function (bookId) {
     const book = App.findBookById(bookId);
     if (!book) return;
+
+    // Record in Recently Opened
+    if (!App.state.recentBooks) App.state.recentBooks = [];
+    App.state.recentBooks = [bookId, ...App.state.recentBooks.filter((id) => id !== bookId)].slice(0, 12);
+    App.saveCurrentState();
+
     const target = document.getElementById('book-detail-target');
     if (!target) return;
 
-    const cover = global.HelixAPI.resolveCoverUrl(book);
-    const isFav = App.state.favorites.includes(bookId);
-    const isDone = App.state.completed.includes(bookId);
-    const pct = App.state.progress[bookId] || 0;
-    const yearDisplay = book.year < 0 ? `${Math.abs(book.year)} BC` : (book.year || 'Classic');
-    const nlp = global.HelixTools.analyzeReadability(`${book.summary} ${book.excerpt}`);
-    const estHours = Math.max(0.5, Math.round(((book.pages || 240) / 45) * 10) / 10);
+    const cover = global.HelixAPI.resolveCoverUrl(book, 'L');
+    const fallbackBg = global.HelixSecurity.getFallbackCoverSvg(book.title, book.author, book.topic);
+    const inLibrary = (App.state.libraryBooks || []).includes(bookId) || (App.state.reading || []).includes(bookId) || Boolean(book.isCustom);
+    const isFav = (App.state.favorites || []).includes(bookId);
+    const isDone = (App.state.completed || []).includes(bookId);
+
+    const yearStr = book.year < 0 ? `${Math.abs(book.year)} BC` : (book.year || 'Unknown');
+    const pubInfo = `${yearStr}${book.source ? ' · ' + book.source : ''}${book.isbn ? ' · ISBN ' + book.isbn : ''}`;
+
+    // Check if full text is cached/available to show actual vs estimated duration
+    let durationText = `Estimated ~${Math.max(0.5, Math.round(((book.pages || 240) / 45) * 10) / 10)} hrs (from ${book.pages || 240} pages)`;
+    if (book.chapters && book.chapters.length > 0) {
+      const wc = book.chapters.reduce((a, c) => a + (c.paragraphs || []).join(' ').split(/\s+/).filter(Boolean).length, 0);
+      durationText = `Actual ~${Math.max(1, Math.round(wc / 220))} min (${wc.toLocaleString()} words)`;
+    } else {
+      const cached = await global.HelixStorage.getBookText(book.id);
+      if (cached && cached.chapters) {
+        const wc = cached.chapters.reduce((a, c) => a + (c.paragraphs || []).join(' ').split(/\s+/).filter(Boolean).length, 0);
+        if (wc > 50) durationText = `Actual ~${Math.max(1, Math.round(wc / 220))} min (${wc.toLocaleString()} words cached)`;
+      }
+    }
+
+    const formats = (book.availableFormats && book.availableFormats.length) ? book.availableFormats.join(', ') : 'In-App Reader';
+    const copyrightInfo = book.isCustom
+      ? 'Personal Imported Document'
+      : (book.public_domain ? 'Public Domain (Free Full Access)' : 'Copyrighted Edition (Preview / Library Borrow)');
+    const contentSource = book.isCustom
+      ? 'Personal Local Import (IndexedDB)'
+      : (book.wikisource_title ? 'Wikisource Public Domain Edition' : (book.gutenberg_id ? `Project Gutenberg (#${book.gutenberg_id})` : (book.source || 'Open Library / Catalog')));
+
+    const allBooks = [...App.masterBooks, ...App.customBooks];
+    const sameAuthor = allBooks.filter((b) => b.id !== book.id && b.author.toLowerCase() === book.author.toLowerCase()).slice(0, 6);
+    const similarBooks = allBooks.filter((b) => b.id !== book.id && b.topic === book.topic && b.author.toLowerCase() !== book.author.toLowerCase()).slice(0, 6);
     const legalLinks = global.HelixAPI.buildLegalLinks(book);
+    const collections = App.state.collections || [];
 
     target.innerHTML = `
-      <button class="btn-secondary btn-sm" onclick="HelixApp.navigate('home')" style="margin-bottom:1.25rem;">← Back to Discover</button>
+      <button class="btn-secondary btn-sm" onclick="HelixApp.navigate('home')" style="margin-bottom:1.25rem;">← Back to Home</button>
 
-      <div class="detail-card">
-        <div class="detail-cover-area">
-          <div class="detail-cover-frame">
-            <img src="${cover}" alt="${escapeHtml(book.title)}" onerror="HelixAPI.handleCoverImageError(this, '${escapeHtml(book.isbn || '')}', '${escapeHtml(book.title)}', '${escapeHtml(book.author)}', '${escapeHtml(book.topic)}')" />
+      <div class="detail-hero-card">
+        <div class="detail-cover-col">
+          <div class="detail-cover-frame" style="background-image:url('${fallbackBg}');">
+            <img src="${cover}" alt="Cover of ${escapeHtml(book.title)}" data-isbn="${escapeHtml(book.isbn || '')}" data-title="${escapeHtml(book.title)}" data-author="${escapeHtml(book.author)}" data-topic="${escapeHtml(book.topic)}" onload="HelixAPI.onCoverLoad(this)" onerror="HelixAPI.onCoverError(this)" />
           </div>
-          <span class="detail-meta-chip" style="color:${book.public_domain ? 'var(--green)' : 'var(--gold)'};">
-            ${book.isCustom ? '📥 Personal Imported Book' : (book.public_domain ? '✅ Public Domain Full Text' : '🔒 Copyrighted · Preview Mode')}
+          <span class="status-tag ${book.public_domain || book.isCustom ? '' : 'preview'}" style="font-size:0.75rem; padding:0.25rem 0.65rem;">
+            ${escapeHtml(copyrightInfo)}
           </span>
         </div>
 
-        <div class="detail-info-area">
-          <div style="font-size:0.75rem; font-weight:800; color:var(--accent); text-transform:uppercase; letter-spacing:1px;">${escapeHtml(book.topic)}</div>
-          <h1 style="font-family:var(--heading-font); font-size:clamp(1.8rem, 3.5vw, 2.5rem); font-weight:800; margin-top:0.2rem;">${escapeHtml(book.title)}</h1>
-          <div style="font-size:1rem; color:var(--text2); font-weight:600; margin-top:0.25rem;">by ${escapeHtml(book.author)}</div>
-
-          <div class="detail-meta-group">
-            <span class="detail-meta-chip">📚 ${escapeHtml(book.pages)} Pages</span>
-            <span class="detail-meta-chip">⏱️ ~${estHours} hrs</span>
-            <span class="detail-meta-chip">⭐ ${escapeHtml(book.rating)}</span>
-            <span class="detail-meta-chip">🌐 ${escapeHtml(book.language)}</span>
-            <span class="detail-meta-chip">📅 ${escapeHtml(yearDisplay)}</span>
+        <div style="flex:1; min-width:0;">
+          <div style="font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.9px; color:var(--accent2);">${escapeHtml(book.topic)}</div>
+          <h1 style="font-family:var(--heading-font); font-size:clamp(1.85rem, 3.2vw, 2.55rem); font-weight:700; line-height:1.15; margin-top:0.2rem;">${escapeHtml(book.title)}</h1>
+          <div style="margin-top:0.35rem; font-size:1rem; color:var(--text2);">
+            by <button style="font-weight:700; color:var(--accent); text-decoration:underline;" onclick="HelixApp.openAuthorProfile('${escapeHtml(book.author)}')">${escapeHtml(book.author)}</button>
           </div>
 
-          <p class="detail-description">${escapeHtml(book.summary)}</p>
+          <p style="font-size:0.95rem; line-height:1.7; color:var(--text2); margin-top:1rem;">${escapeHtml(book.summary || 'No description available for this edition.')}</p>
 
-          <div class="detail-quick-stats">
-            <div class="quick-stat-box"><div class="quick-stat-lbl">Readability</div><div class="quick-stat-val">${escapeHtml(nlp.level)} (FRE ${nlp.score})</div></div>
-            <div class="quick-stat-box"><div class="quick-stat-lbl">Your Progress</div><div class="quick-stat-val">${pct}%</div></div>
-            <div class="quick-stat-box"><div class="quick-stat-lbl">Origin</div><div class="quick-stat-val">${escapeHtml(book.continent || 'Global')}</div></div>
+          <div class="detail-meta-grid">
+            <div class="meta-cell"><div class="meta-cell-label">Publication Info</div><div class="meta-cell-val">${escapeHtml(pubInfo)}</div></div>
+            <div class="meta-cell"><div class="meta-cell-label">Available Languages</div><div class="meta-cell-val">${escapeHtml(book.language || 'English')}</div></div>
+            <div class="meta-cell"><div class="meta-cell-label">Reading Duration</div><div class="meta-cell-val">${escapeHtml(durationText)}</div></div>
+            <div class="meta-cell"><div class="meta-cell-label">Available Formats</div><div class="meta-cell-val">${escapeHtml(formats)}</div></div>
+            <div class="meta-cell"><div class="meta-cell-label">Copyright / Licence</div><div class="meta-cell-val">${escapeHtml(copyrightInfo)}</div></div>
+            <div class="meta-cell"><div class="meta-cell-label">Content Source</div><div class="meta-cell-val">${escapeHtml(contentSource)}</div></div>
           </div>
 
-          <div class="detail-action-row">
-            <button class="btn-primary" onclick="HelixReader.openBook('${escapeHtml(book.id)}')">
-              📖 ${pct > 0 ? 'Continue Reading Inside Helix' : (book.public_domain || book.isCustom ? 'Read Full Book Inside Helix' : 'Open Preview Reader')}
-            </button>
-            <button class="btn-secondary" onclick="HelixApp.toggleFavorite('${escapeHtml(book.id)}')">${isFav ? '❤️ Favorited' : '♡ Favorite'}</button>
-            <button class="btn-secondary" onclick="HelixApp.toggleCompleted('${escapeHtml(book.id)}')">${isDone ? '✅ Completed' : '☑ Mark Complete'}</button>
-            <button class="btn-secondary" onclick="HelixTools.openCitationModal('${escapeHtml(book.id)}')">📜 Cite</button>
+          <div class="detail-actions">
+            <button class="btn-primary" onclick="HelixReader.openBook('${escapeHtml(book.id)}')">Read Now</button>
+            <button class="btn-secondary" onclick="HelixApp.toggleLibraryMembership('${escapeHtml(book.id)}')">${inLibrary ? '✓ In My Library' : '+ Add to Library'}</button>
+            ${
+              book.public_domain || book.isCustom
+                ? `<button class="btn-gold" onclick="HelixApp.handleLegalDownload('${escapeHtml(book.id)}')">⬇ Download</button>`
+                : ''
+            }
+            <button class="btn-secondary" onclick="HelixApp.toggleFavorite('${escapeHtml(book.id)}', false)">${isFav ? '♥ Favorited' : '♡ Favorite'}</button>
+            <button class="btn-secondary" onclick="HelixApp.toggleCompleted('${escapeHtml(book.id)}')">${isDone ? '✓ Completed' : 'Mark Completed'}</button>
+            <button class="btn-secondary" onclick="HelixTools.openCitationModal('${escapeHtml(book.id)}')">Cite</button>
+            ${
+              collections.length > 0
+                ? `<select class="editorial-select" aria-label="Add to collection" onchange="if(this.value){ HelixApp.addBookToCollection(this.value, '${escapeHtml(book.id)}'); this.value=''; }">
+                     <option value="">+ Collection...</option>
+                     ${collections.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}
+                   </select>`
+                : ''
+            }
           </div>
 
           ${
             legalLinks.length > 0
               ? `<div style="margin-top:1rem; display:flex; flex-wrap:wrap; gap:0.45rem; align-items:center;">
-                   <span style="font-size:0.75rem; color:var(--text3); font-weight:700;">Verified Sources:</span>
-                   ${legalLinks.map((l) => `<a class="detail-meta-chip" href="${sanitizeUrl(l.url)}" target="_blank" rel="noopener noreferrer">↗ ${escapeHtml(l.label)}</a>`).join('')}
+                   <span style="font-size:0.75rem; color:var(--text3); font-weight:700;">Source Links:</span>
+                   ${legalLinks.map((l) => `<a class="filter-chip" style="font-size:0.75rem; padding:0.22rem 0.65rem;" href="${sanitizeUrl(l.url)}" target="_blank" rel="noopener noreferrer">↗ ${escapeHtml(l.label)}</a>`).join('')}
                  </div>`
               : ''
           }
@@ -598,122 +883,139 @@
 
       <div class="detail-two-col">
         <div>
-          <h3 style="font-family:var(--heading-font); font-size:1.3rem; font-weight:800; margin-bottom:0.85rem;">📜 Opening Preview</h3>
-          <div class="excerpt-preview-box">${escapeHtml(book.excerpt || book.summary || 'Open the reader above to start reading this edition.')}</div>
+          <h3 class="section-heading" style="margin-bottom:0.8rem;">Opening Preview</h3>
+          <div class="excerpt-box">${escapeHtml(book.excerpt || book.summary || 'Click Read Now above to open this edition.')}</div>
         </div>
         <div>
-          <h3 style="font-family:var(--heading-font); font-size:1.3rem; font-weight:800; margin-bottom:0.85rem;">🎒 Key Glossary (${Object.keys(book.dictionary || {}).length})</h3>
-          ${
-            Object.entries(book.dictionary || {}).length > 0
-              ? Object.entries(book.dictionary)
-                  .map(
-                    ([w, def]) => `
-                  <div class="record-card" style="padding:0.8rem 1rem;">
-                    <div>
-                      <strong style="color:var(--accent);">${escapeHtml(w)}</strong>
-                      <p style="font-size:0.8rem; color:var(--text2); margin-top:0.15rem;">${escapeHtml(def)}</p>
-                    </div>
-                    <button class="btn-secondary btn-sm" onclick="HelixApp.saveVocabDirect('${escapeHtml(w)}', '${escapeHtml(def)}', '${escapeHtml(book.title)}')">＋</button>
-                  </div>`
-                  )
-                  .join('')
-              : '<p style="font-size:0.85rem; color:var(--text3);">Select any word inside the reader to view its live definition and save it.</p>'
-          }
+          <h3 class="section-heading" style="margin-bottom:0.8rem;">Comprehension Challenge</h3>
+          <div id="quiz-box-target"></div>
         </div>
       </div>
 
-      <div style="margin-bottom:2rem;">
-        <h3 style="font-family:var(--heading-font); font-size:1.3rem; font-weight:800;">🧠 Comprehension Challenge</h3>
-        <p style="font-size:0.84rem; color:var(--text3);">Answer correctly to earn +100 XP and unlock the First Step badge.</p>
-        <div id="quiz-box-target"></div>
-      </div>
+      ${
+        sameAuthor.length > 0
+          ? `<section class="shelf-section">
+               <div class="section-header"><h3 class="section-heading">More by ${escapeHtml(book.author)}</h3></div>
+               <div class="shelf-row">${sameAuthor.map(App.renderBookCard).join('')}</div>
+             </section>`
+          : ''
+      }
+
+      ${
+        similarBooks.length > 0
+          ? `<section class="shelf-section">
+               <div class="section-header"><h3 class="section-heading">Similar Books in ${escapeHtml(book.topic)}</h3></div>
+               <div class="shelf-row">${similarBooks.map(App.renderBookCard).join('')}</div>
+             </section>`
+          : ''
+      }
     `;
 
     App.navigate('book');
     global.HelixTools.renderQuiz(book);
   };
 
-  App.saveVocabDirect = function (word, def, bookTitle) {
-    if (!App.state.vocab.some((v) => v.word.toLowerCase() === word.toLowerCase())) {
-      App.state.vocab.unshift({ word, def, book: bookTitle });
-      App.addXP(10);
-      App.checkBadgesUnlock();
-      App.saveCurrentState();
-      App.showNotification(`Saved "${word}" to Vocabulary Sanctuary (+10 XP)`);
+  App.toggleLibraryMembership = function (bookId) {
+    if (!App.state.libraryBooks) App.state.libraryBooks = [];
+    const idx = App.state.libraryBooks.indexOf(bookId);
+    if (idx > -1) {
+      App.state.libraryBooks.splice(idx, 1);
+      App.showNotification('Removed from My Library.');
+    } else {
+      App.state.libraryBooks.unshift(bookId);
+      App.showNotification('Added to My Library.');
     }
+    App.saveCurrentState();
+    if (App.currentPage === 'book') App.openBookDetails(bookId);
   };
 
-  App.toggleFavorite = function (bookId) {
+  App.handleLegalDownload = async function (bookId) {
+    const book = App.findBookById(bookId);
+    if (!book) return;
+    App.showNotification('Preparing legal download...');
+    const res = await global.HelixAPI.downloadLegalBook(book);
+    App.showNotification(res.ok ? 'Download started.' : res.message);
+  };
+
+  App.toggleFavorite = function (bookId, stayOnPage = false) {
     const idx = App.state.favorites.indexOf(bookId);
     if (idx > -1) {
       App.state.favorites.splice(idx, 1);
-      App.showNotification('Removed from Favorites');
+      App.showNotification('Removed from Favorites.');
     } else {
       App.state.favorites.unshift(bookId);
-      App.showNotification('❤️ Added to Favorites');
+      App.showNotification('Saved to Favorites.');
     }
     App.saveCurrentState();
-    App.openBookDetails(bookId);
+    if (stayOnPage) {
+      if (App.currentPage === 'home') App.renderHomePage();
+      else if (App.currentPage === 'discover') App.renderDiscoverPage();
+      else if (App.currentPage === 'browse') App.renderBrowsePage();
+      else if (App.currentPage === 'favorites') App.renderFavoritesPage();
+      else if (App.currentPage === 'library') App.renderLibraryPage();
+    } else if (App.currentPage === 'book') {
+      App.openBookDetails(bookId);
+    }
   };
 
   App.toggleCompleted = function (bookId) {
     const idx = App.state.completed.indexOf(bookId);
     if (idx > -1) {
       App.state.completed.splice(idx, 1);
-      App.showNotification('Marked as unfinished');
+      App.showNotification('Marked as unfinished.');
     } else {
       App.state.completed.unshift(bookId);
       App.state.progress[bookId] = 100;
       App.addXP(150);
       App.checkBadgesUnlock();
-      App.showNotification('✅ Book marked completed! (+150 XP)');
+      App.showNotification('Marked completed (+150 XP).');
     }
     App.saveCurrentState();
-    App.openBookDetails(bookId);
+    if (App.currentPage === 'book') App.openBookDetails(bookId);
   };
 
   App.openAuthorProfile = function (authorName) {
     const target = document.getElementById('author-target');
     if (!target) return;
-    const aut = global.HelixCatalog.FAMOUS_AUTHORS.find((a) => a.name === authorName) || {
+    const aut = global.HelixCatalog.FAMOUS_AUTHORS.find((a) => a.name.toLowerCase() === authorName.toLowerCase()) || {
       name: authorName,
       initials: authorName.slice(0, 2).toUpperCase(),
       era: 'World Literature',
-      bio: 'Celebrated author represented in the Helix Reader digital library.',
-      color: '#312e81',
+      bio: `Explore works by ${authorName} in the Helix Reader catalog and connected open libraries.`,
+      color: '#1b4d3e',
       image: ''
     };
-    const works = App.getAllBooks().filter((b) => b.author.toLowerCase().includes(authorName.toLowerCase()));
+    const works = [...App.masterBooks, ...App.customBooks].filter((b) => b.author.toLowerCase().includes(authorName.toLowerCase()));
 
     target.innerHTML = `
-      <button class="btn-secondary btn-sm" onclick="HelixApp.navigate('home')" style="margin-bottom:1.25rem;">← Back to Discover</button>
-      <div class="detail-card" style="align-items:center;">
-        <div class="author-portrait" style="background:${aut.color}; width:120px; height:120px; margin:0;">
+      <button class="btn-secondary btn-sm" onclick="HelixApp.navigate('home')" style="margin-bottom:1.25rem;">← Back to Home</button>
+      <div class="detail-hero-card" style="align-items:center;">
+        <div class="author-avatar" style="background:${aut.color}; width:110px; height:110px; margin:0; flex-shrink:0;">
           ${aut.image ? `<img src="${sanitizeUrl(aut.image)}" alt="${escapeHtml(aut.name)}" onerror="this.style.display='none'" />` : ''}
           <span class="author-initials">${escapeHtml(aut.initials)}</span>
         </div>
-        <div class="detail-info-area">
-          <div style="font-size:0.75rem; font-weight:800; color:var(--accent); text-transform:uppercase;">${escapeHtml(aut.era)}</div>
-          <h1 style="font-family:var(--heading-font); font-size:2.2rem; font-weight:800;">${escapeHtml(aut.name)}</h1>
-          <p class="detail-description" style="margin-top:0.6rem;">${escapeHtml(aut.bio)}</p>
-          <button class="btn-primary btn-sm" onclick="HelixApp.searchQuery('${escapeHtml(aut.name)}')">🔍 Search All Works Online</button>
+        <div>
+          <div class="welcome-eyebrow">${escapeHtml(aut.era)}</div>
+          <h1 class="section-heading-lg">${escapeHtml(aut.name)}</h1>
+          <p style="font-size:0.94rem; color:var(--text2); margin:0.65rem 0 1rem;">${escapeHtml(aut.bio)}</p>
+          <button class="btn-primary btn-sm" onclick="HelixApp.searchQuery('${escapeHtml(aut.name)}')">Search Global Editions</button>
         </div>
       </div>
-      <h3 style="font-family:var(--heading-font); font-size:1.35rem; font-weight:800; margin-bottom:1rem;">Available in Helix Catalog (${works.length})</h3>
-      <div class="results-grid">${works.length ? works.map(App.renderBookCard).join('') : '<p style="color:var(--text3);">No local works found — click Search All Works Online above.</p>'}</div>
+      <h3 class="section-heading" style="margin-bottom:1rem;">Works in Catalog (${works.length})</h3>
+      <div class="books-grid">${works.length ? works.map(App.renderBookCard).join('') : '<p style="color:var(--text3);">No local catalog entries — use Search Global Editions above.</p>'}</div>
     `;
     App.navigate('author');
   };
 
-  // ── My Library Sanctuary ──
+  // ── MY LIBRARY, CONTINUE READING, FAVORITES, COLLECTIONS, ACTIVITY, SETTINGS ──
   App.switchLibTab = function (tab) {
     App.activeLibTab = tab;
-    document.querySelectorAll('#library-page .filter-chip').forEach((btn) => btn.classList.remove('active'));
-    const activeBtn = document.getElementById(`lib-tab-${tab}`);
-    if (activeBtn) activeBtn.classList.add('active');
-    document.querySelectorAll('.lib-content-section').forEach((sec) => (sec.style.display = 'none'));
-    const activeSec = document.getElementById(`lib-section-${tab}`);
-    if (activeSec) activeSec.style.display = 'block';
+    document.querySelectorAll('#library-page .filter-chip').forEach((b) => b.classList.remove('active'));
+    const btn = document.getElementById(`lib-tab-${tab}`);
+    if (btn) btn.classList.add('active');
+    document.querySelectorAll('.lib-content-section').forEach((s) => (s.style.display = 'none'));
+    const sec = document.getElementById(`lib-section-${tab}`);
+    if (sec) sec.style.display = 'block';
     App.renderLibraryPage();
   };
 
@@ -723,7 +1025,8 @@
 
     const readingEl = document.getElementById('lib-section-reading');
     if (readingEl) {
-      const list = App.state.reading.map((id) => App.findBookById(id)).filter(Boolean);
+      const ids = Array.from(new Set([...(App.state.reading || []), ...(App.state.libraryBooks || [])]));
+      const list = ids.map((id) => App.findBookById(id)).filter(Boolean);
       readingEl.innerHTML = list.length
         ? list
             .map(
@@ -732,33 +1035,29 @@
             <div style="flex:1; min-width:0;">
               <strong style="cursor:pointer;" onclick="HelixApp.openBookDetails('${escapeHtml(b.id)}')">${escapeHtml(b.title)}</strong>
               <span style="font-size:0.8rem; color:var(--text3); margin-left:0.4rem;">by ${escapeHtml(b.author)}</span>
-              <div class="progress-bar-track"><div class="progress-bar-fill" style="width:${App.state.progress[b.id] || 0}%"></div></div>
-              <div style="font-size:0.74rem; color:var(--text3); margin-top:0.2rem;">${App.state.progress[b.id] || 0}% complete</div>
+              <div class="progress-track" style="max-width:320px;"><div class="progress-fill" style="width:${App.state.progress[b.id] || 0}%"></div></div>
+              <div style="font-size:0.74rem; color:var(--text3);">${App.state.progress[b.id] || 0}% complete</div>
             </div>
             <div style="display:flex; gap:0.5rem;">
-              <button class="btn-primary btn-sm" onclick="HelixReader.openBook('${escapeHtml(b.id)}')">📖 Read</button>
+              <button class="btn-primary btn-sm" onclick="HelixReader.openBook('${escapeHtml(b.id)}')">Read</button>
               <button class="btn-secondary btn-sm" onclick="HelixApp.openBookDetails('${escapeHtml(b.id)}')">Details</button>
             </div>
           </div>`
             )
             .join('')
-        : '<p style="text-align:center; padding:3rem 0; color:var(--text3);">No active books yet. Open any book to start reading!</p>';
+        : '<p style="text-align:center; padding:3rem 0; color:var(--text3);">Your library is empty. Add or open a book to get started.</p>';
     }
 
     const favEl = document.getElementById('lib-section-favorites');
     if (favEl) {
-      const favs = App.state.favorites.map((id) => App.findBookById(id)).filter(Boolean);
-      favEl.innerHTML = favs.length
-        ? `<div class="results-grid">${favs.map(App.renderBookCard).join('')}</div>`
-        : '<p style="text-align:center; padding:3rem 0; color:var(--text3);">No favorite books saved yet.</p>';
+      const favs = (App.state.favorites || []).map((id) => App.findBookById(id)).filter(Boolean);
+      favEl.innerHTML = favs.length ? `<div class="books-grid">${favs.map(App.renderBookCard).join('')}</div>` : '<p style="text-align:center; padding:3rem 0; color:var(--text3);">No favorite books yet.</p>';
     }
 
     const compEl = document.getElementById('lib-section-completed');
     if (compEl) {
-      const done = App.state.completed.map((id) => App.findBookById(id)).filter(Boolean);
-      compEl.innerHTML = done.length
-        ? `<div class="results-grid">${done.map(App.renderBookCard).join('')}</div>`
-        : '<p style="text-align:center; padding:3rem 0; color:var(--text3);">Completed books will appear here.</p>';
+      const done = (App.state.completed || []).map((id) => App.findBookById(id)).filter(Boolean);
+      compEl.innerHTML = done.length ? `<div class="books-grid">${done.map(App.renderBookCard).join('')}</div>` : '<p style="text-align:center; padding:3rem 0; color:var(--text3);">No completed books yet.</p>';
     }
 
     const customEl = document.getElementById('lib-section-custom');
@@ -769,26 +1068,57 @@
               (b) => `
           <div class="record-card">
             <div style="flex:1;">
-              <strong>📝 ${escapeHtml(b.title)}</strong>
-              <div style="font-size:0.8rem; color:var(--text3);">by ${escapeHtml(b.author)} · ${escapeHtml(b.topic)} · ${escapeHtml(b.pages)} pages</div>
-              <p style="font-size:0.84rem; color:var(--text2); margin-top:0.35rem; font-style:italic;">"${escapeHtml(b.excerpt)}"</p>
+              <strong>${escapeHtml(b.title)}</strong>
+              <div style="font-size:0.8rem; color:var(--text3);">by ${escapeHtml(b.author)} · ${escapeHtml(b.pages)} pages</div>
             </div>
             <div style="display:flex; gap:0.5rem;">
-              <button class="btn-primary btn-sm" onclick="HelixReader.openBook('${escapeHtml(b.id)}')">📖 Read</button>
+              <button class="btn-primary btn-sm" onclick="HelixReader.openBook('${escapeHtml(b.id)}')">Read</button>
               <button class="btn-secondary btn-sm" style="color:var(--coral);" onclick="HelixApp.deleteImportedBook('${escapeHtml(b.id)}')">Delete</button>
             </div>
           </div>`
             )
             .join('')
-        : `<div style="text-align:center; padding:3rem 0; color:var(--text3);">
-             <p style="margin-bottom:1rem;">No imported ebooks or documents yet.</p>
-             <button class="btn-primary" onclick="HelixApp.navigate('importer')">📥 Import EPUB, TXT, MD, or HTML</button>
-           </div>`;
+        : '<p style="text-align:center; padding:3rem 0; color:var(--text3);">No imported books yet. Visit Import Books to add EPUB, TXT, MD, or HTML files.</p>';
+    }
+
+    const hlEl = document.getElementById('lib-section-highlights');
+    if (hlEl) {
+      const hls = App.state.highlights || [];
+      const notes = App.state.notes || [];
+      if (hls.length === 0 && notes.length === 0) {
+        hlEl.innerHTML = '<p style="text-align:center; padding:3rem 0; color:var(--text3);">Select text inside the reader to save highlights and notes.</p>';
+      } else {
+        hlEl.innerHTML =
+          hls
+            .map(
+              (h, i) => `
+            <div class="record-card">
+              <div>
+                <div style="font-size:0.74rem; color:var(--text3); font-weight:700;">${escapeHtml(h.book)} · ${escapeHtml(h.color)}</div>
+                <p style="font-family:var(--reader-font); font-style:italic; margin-top:0.2rem;">"${escapeHtml(h.text)}"</p>
+              </div>
+              <button class="record-del" onclick="HelixApp.state.highlights.splice(${i},1); HelixApp.saveCurrentState(); HelixApp.renderLibraryPage();">✕</button>
+            </div>`
+            )
+            .join('') +
+          notes
+            .map(
+              (n, i) => `
+            <div class="record-card">
+              <div>
+                <div style="font-size:0.74rem; color:var(--accent); font-weight:700;">Note · ${escapeHtml(n.book)}</div>
+                <p style="margin-top:0.2rem;">${escapeHtml(n.note)}</p>
+              </div>
+              <button class="record-del" onclick="HelixApp.state.notes.splice(${i},1); HelixApp.saveCurrentState(); HelixApp.renderLibraryPage();">✕</button>
+            </div>`
+            )
+            .join('');
+      }
     }
 
     const vocabEl = document.getElementById('lib-section-vocab');
     if (vocabEl) {
-      vocabEl.innerHTML = App.state.vocab.length
+      vocabEl.innerHTML = (App.state.vocab || []).length
         ? App.state.vocab
             .map(
               (v, i) => `
@@ -798,80 +1128,226 @@
               <span style="font-size:0.75rem; color:var(--text3); margin-left:0.4rem;">${escapeHtml(v.book)}</span>
               <p style="font-size:0.86rem; color:var(--text2); margin-top:0.2rem;">${escapeHtml(v.def)}</p>
             </div>
-            <button class="record-del" onclick="HelixApp.deleteVocab(${i})">✕</button>
+            <button class="record-del" onclick="HelixApp.state.vocab.splice(${i},1); HelixApp.saveCurrentState(); HelixApp.renderLibraryPage();">✕</button>
           </div>`
             )
             .join('')
-        : '<p style="text-align:center; padding:3rem 0; color:var(--text3);">Saved vocabulary words appear here.</p>';
-    }
-
-    const hlEl = document.getElementById('lib-section-highlights');
-    if (hlEl) {
-      const hls = App.state.highlights || [];
-      const notes = App.state.notes || [];
-      let html = '';
-      if (hls.length === 0 && notes.length === 0) {
-        html = '<p style="text-align:center; padding:3rem 0; color:var(--text3);">Select passages inside the Reader to create highlights and margin notes.</p>';
-      } else {
-        html += hls
-          .map(
-            (h, i) => `
-          <div class="record-card">
-            <div>
-              <div style="font-size:0.74rem; color:var(--text3); font-weight:700;">${escapeHtml(h.book)} · ${escapeHtml(h.color)} highlight</div>
-              <p style="font-family:var(--reader-font); font-style:italic; margin-top:0.25rem;">"${escapeHtml(h.text)}"</p>
-            </div>
-            <button class="record-del" onclick="HelixApp.deleteHighlight(${i})">✕</button>
-          </div>`
-          )
-          .join('');
-        html += notes
-          .map(
-            (n, i) => `
-          <div class="record-card">
-            <div>
-              <div style="font-size:0.74rem; color:var(--accent); font-weight:700;">📝 Note · ${escapeHtml(n.book)}</div>
-              ${n.quote ? `<p style="font-size:0.8rem; color:var(--text3); font-style:italic;">"${escapeHtml(n.quote)}"</p>` : ''}
-              <p style="font-size:0.88rem; margin-top:0.2rem;">${escapeHtml(n.note)}</p>
-            </div>
-            <button class="record-del" onclick="HelixApp.deleteNote(${i})">✕</button>
-          </div>`
-          )
-          .join('');
-      }
-      hlEl.innerHTML = html;
+        : '<p style="text-align:center; padding:3rem 0; color:var(--text3);">No saved vocabulary words yet.</p>';
     }
 
     const badgesEl = document.getElementById('badges-unlocked-grid');
     if (badgesEl) {
-      badgesEl.innerHTML = ALL_BADGES.map((b) => {
-        const unlocked = App.state.badges.includes(b.id);
-        return `
-          <div class="badge-card ${unlocked ? 'unlocked' : ''}">
-            <div class="badge-icon">${b.icon}</div>
-            <div class="badge-title">${escapeHtml(b.title)}</div>
-            <div class="badge-desc">${escapeHtml(b.desc)}</div>
-          </div>`;
-      }).join('');
+      badgesEl.innerHTML = ALL_BADGES.map(
+        (b) => `
+        <div class="badge-card ${(App.state.badges || []).includes(b.id) ? 'unlocked' : ''}">
+          <div class="badge-icon">${b.icon}</div>
+          <div class="badge-title">${escapeHtml(b.title)}</div>
+          <div class="badge-desc">${escapeHtml(b.desc)}</div>
+        </div>`
+      ).join('');
     }
   };
 
-  App.deleteVocab = function (idx) {
-    App.state.vocab.splice(idx, 1);
-    App.saveCurrentState();
-    App.renderLibraryPage();
+  App.renderContinuePage = function () {
+    const target = document.getElementById('continue-list-target');
+    if (!target) return;
+    const books = (App.state.reading || []).map((id) => App.findBookById(id)).filter(Boolean);
+    target.innerHTML = books.length
+      ? `<div class="books-grid">${books.map(App.renderBookCard).join('')}</div>`
+      : `<div class="editorial-card" style="text-align:center; padding:3rem 1.5rem;">
+           <h3 class="section-heading" style="margin-bottom:0.4rem;">No books in progress</h3>
+           <p style="font-size:0.88rem; color:var(--text2); margin-bottom:1rem;">Open any book from Browse or Home to begin reading.</p>
+           <button class="btn-primary" onclick="HelixApp.navigate('browse')">Browse Catalog</button>
+         </div>`;
   };
 
-  App.deleteHighlight = function (idx) {
-    App.state.highlights.splice(idx, 1);
-    App.saveCurrentState();
-    App.renderLibraryPage();
+  App.renderFavoritesPage = function () {
+    const target = document.getElementById('favorites-list-target');
+    if (!target) return;
+    const books = (App.state.favorites || []).map((id) => App.findBookById(id)).filter(Boolean);
+    target.innerHTML = books.length
+      ? `<div class="books-grid">${books.map(App.renderBookCard).join('')}</div>`
+      : `<div class="editorial-card" style="text-align:center; padding:3rem 1.5rem;">
+           <h3 class="section-heading" style="margin-bottom:0.4rem;">No favorite books yet</h3>
+           <p style="font-size:0.88rem; color:var(--text2); margin-bottom:1rem;">Click the heart icon on any book card to save it here.</p>
+           <button class="btn-primary" onclick="HelixApp.navigate('browse')">Discover Books</button>
+         </div>`;
   };
 
-  App.deleteNote = function (idx) {
-    App.state.notes.splice(idx, 1);
+  // ── COLLECTIONS PAGE ──
+  App.createCollection = function () {
+    const inp = document.getElementById('new-collection-name');
+    if (!inp) return;
+    const name = inp.value.trim();
+    if (!name) return;
+    if (!App.state.collections) App.state.collections = [];
+    App.state.collections.unshift({ id: `col-${Date.now()}`, name, bookIds: [] });
+    inp.value = '';
     App.saveCurrentState();
-    App.renderLibraryPage();
+    App.renderCollectionsPage();
+    App.showNotification(`Created collection "${name}"`);
+  };
+
+  App.addBookToCollection = function (colId, bookId) {
+    const col = (App.state.collections || []).find((c) => c.id === colId);
+    if (!col) return;
+    if (!col.bookIds.includes(bookId)) {
+      col.bookIds.unshift(bookId);
+      App.saveCurrentState();
+      App.showNotification(`Added to "${col.name}"`);
+    } else {
+      App.showNotification(`Already in "${col.name}"`);
+    }
+  };
+
+  App.deleteCollection = function (colId) {
+    App.state.collections = (App.state.collections || []).filter((c) => c.id !== colId);
+    App.saveCurrentState();
+    App.renderCollectionsPage();
+  };
+
+  App.renderCollectionsPage = function () {
+    const target = document.getElementById('collections-list-target');
+    if (!target) return;
+    const cols = App.state.collections || [];
+    const customHtml = cols
+      .map((col) => {
+        const books = (col.bookIds || []).map((id) => App.findBookById(id)).filter(Boolean);
+        return `
+          <div class="editorial-card" style="margin-bottom:1.25rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.9rem;">
+              <div>
+                <h3 class="section-heading">${escapeHtml(col.name)}</h3>
+                <span style="font-size:0.8rem; color:var(--text3);">${books.length} book${books.length !== 1 ? 's' : ''}</span>
+              </div>
+              <button class="btn-secondary btn-sm" style="color:var(--coral);" onclick="HelixApp.deleteCollection('${escapeHtml(col.id)}')">Delete</button>
+            </div>
+            ${books.length ? `<div class="shelf-row">${books.map(App.renderBookCard).join('')}</div>` : '<p style="font-size:0.85rem; color:var(--text3);">Use "+ Collection..." on any Book Details page to add titles here.</p>'}
+          </div>`;
+      })
+      .join('');
+
+    // Curated Editorial Collections
+    const all = App.masterBooks;
+    const stoic = all.filter((b) => b.topic === 'Philosophy').slice(0, 8);
+    const pd = all.filter((b) => b.public_domain).slice(0, 8);
+
+    target.innerHTML = `
+      ${customHtml}
+      <div class="editorial-card" style="margin-bottom:1.25rem;">
+        <div class="welcome-eyebrow">Curated Shelf</div>
+        <h3 class="section-heading" style="margin-bottom:1rem;">Public Domain Essentials</h3>
+        <div class="shelf-row">${pd.map(App.renderBookCard).join('')}</div>
+      </div>
+      <div class="editorial-card">
+        <div class="welcome-eyebrow">Curated Shelf</div>
+        <h3 class="section-heading" style="margin-bottom:1rem;">Philosophy &amp; Ethics</h3>
+        <div class="shelf-row">${stoic.map(App.renderBookCard).join('')}</div>
+      </div>
+    `;
+  };
+
+  // ── READING ACTIVITY PAGE ──
+  App.renderActivityPage = function () {
+    const target = document.getElementById('activity-content-target');
+    if (!target) return;
+    const completed = (App.state.completed || []).length;
+    const goal = App.state.readingGoal || 12;
+    const pct = Math.min(100, Math.round((completed / goal) * 100));
+    const reading = (App.state.reading || []).length;
+    const highlights = (App.state.highlights || []).length;
+    const notes = (App.state.notes || []).length;
+    const vocab = (App.state.vocab || []).length;
+    const logs = global.HelixStorage.getLocalTelemetry();
+
+    target.innerHTML = `
+      <div class="stats-grid">
+        <div class="stat-tile"><div class="stat-tile-val">${reading}</div><div class="stat-tile-lbl">Books Opened</div></div>
+        <div class="stat-tile"><div class="stat-tile-val">${completed} / ${goal}</div><div class="stat-tile-lbl">Reading Challenge (${pct}%)</div></div>
+        <div class="stat-tile"><div class="stat-tile-val">${highlights + notes}</div><div class="stat-tile-lbl">Highlights &amp; Notes</div></div>
+        <div class="stat-tile"><div class="stat-tile-val">${vocab}</div><div class="stat-tile-lbl">Vocabulary Saved</div></div>
+      </div>
+
+      <div class="editorial-card" style="margin-bottom:1.5rem;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
+          <div>
+            <h3 class="section-heading">Annual Reading Goal</h3>
+            <p style="font-size:0.85rem; color:var(--text2);">Adjust your personal target below. Counts reflect only books you mark complete locally.</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:0.5rem;">
+            <button class="btn-secondary btn-sm" onclick="HelixApp.updateReadingGoal(-1)">−</button>
+            <strong style="min-width:65px; text-align:center;">${goal} books</strong>
+            <button class="btn-secondary btn-sm" onclick="HelixApp.updateReadingGoal(1)">+</button>
+          </div>
+        </div>
+        <div class="progress-track" style="margin-top:1rem;"><div class="progress-fill" style="width:${pct}%"></div></div>
+      </div>
+
+      <div class="editorial-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+          <h3 class="section-heading">Recent Local Sessions</h3>
+          <a class="btn-secondary btn-sm" href="monitor.html">Open Full Monitor</a>
+        </div>
+        ${
+          logs.length
+            ? logs
+                .slice(0, 8)
+                .map(
+                  (l) => `
+              <div class="record-card" style="margin-bottom:0.5rem;">
+                <div><strong>${escapeHtml(l.user)}</strong> <span class="status-tag">${escapeHtml(l.method)}</span></div>
+                <span style="font-size:0.78rem; color:var(--text3);">${escapeHtml(new Date(l.time).toLocaleString())}</span>
+              </div>`
+                )
+                .join('')
+            : '<p style="font-size:0.86rem; color:var(--text3);">No local sign-in events recorded yet.</p>'
+        }
+      </div>
+    `;
+  };
+
+  // ── SETTINGS PAGE ──
+  App.renderSettingsPage = function () {
+    const target = document.getElementById('settings-content-target');
+    if (!target) return;
+    const theme = App.state.theme || 'ivory';
+
+    target.innerHTML = `
+      <div class="editorial-card" style="margin-bottom:1.25rem;">
+        <h3 class="section-heading" style="margin-bottom:0.35rem;">Appearance</h3>
+        <p style="font-size:0.85rem; color:var(--text2); margin-bottom:1rem;">Choose an editorial reading palette for the library interface.</p>
+        <div style="display:flex; gap:0.65rem; flex-wrap:wrap;">
+          <button class="${theme === 'ivory' ? 'btn-primary' : 'btn-secondary'}" onclick="HelixApp.applyTheme('ivory')">Warm Ivory (Light)</button>
+          <button class="${theme === 'charcoal' ? 'btn-primary' : 'btn-secondary'}" onclick="HelixApp.applyTheme('charcoal')">Deep Charcoal (Dark)</button>
+          <button class="${theme === 'sepia' ? 'btn-primary' : 'btn-secondary'}" onclick="HelixApp.applyTheme('sepia')">Classic Sepia</button>
+        </div>
+      </div>
+
+      <div class="editorial-card" style="margin-bottom:1.25rem;">
+        <h3 class="section-heading" style="margin-bottom:0.35rem;">Reading Interests</h3>
+        <p style="font-size:0.85rem; color:var(--text2); margin-bottom:0.85rem;">Selected genres tailor your Recommended Books shelf on Home.</p>
+        <div class="filters-row">
+          ${AVAILABLE_INTERESTS.map((t) => {
+            const active = (App.state.interests || []).includes(t);
+            return `<button class="filter-chip ${active ? 'active' : ''}" onclick="HelixApp.toggleInterest('${t}'); HelixApp.renderSettingsPage();">${t}</button>`;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="editorial-card">
+        <h3 class="section-heading" style="margin-bottom:0.35rem;">Account &amp; Data Portability</h3>
+        <p style="font-size:0.85rem; color:var(--text2); margin-bottom:1rem;">Signed in locally as <strong>${escapeHtml(App.currentUser)}</strong>. All books, highlights, notes, and progress stay on your device.</p>
+        <div style="display:flex; gap:0.65rem; flex-wrap:wrap;">
+          <button class="btn-primary btn-sm" onclick="HelixAuth.exportLibraryBackup()">Export Library Backup (.json)</button>
+          <label class="btn-secondary btn-sm" style="cursor:pointer;">
+            Restore Backup
+            <input type="file" accept=".json" style="display:none;" onchange="if(this.files[0]) HelixAuth.importLibraryBackup(this.files[0]); this.value='';" />
+          </label>
+          <button class="btn-secondary btn-sm" onclick="HelixApp.navigate('auth')">Switch / Create Account</button>
+          <button class="btn-secondary btn-sm" onclick="HelixApp.clearRecentSearches(); HelixApp.showNotification('Search history cleared.');">Clear Search History</button>
+        </div>
+      </div>
+    `;
   };
 
   App.deleteImportedBook = async function (bookId) {
@@ -886,7 +1362,6 @@
     App.showNotification('Deleted imported book.');
   };
 
-  // ── Importer Handlers ──
   App.handleFileImport = async function (file) {
     if (!file) return;
     const statusEl = document.getElementById('import-file-status');
@@ -899,11 +1374,11 @@
       if (!App.state.reading.includes(book.id)) App.state.reading.unshift(book.id);
       App.addXP(100);
       App.saveCurrentState();
-      if (statusEl) statusEl.textContent = `✅ Imported "${book.title}" (${book.chapters.length} chapters)`;
-      App.showNotification(`📥 Imported "${book.title}" (+100 XP)`);
+      if (statusEl) statusEl.textContent = `Imported "${book.title}" (${book.chapters.length} chapters)`;
+      App.showNotification(`Imported "${book.title}" (+100 XP)`);
       global.HelixReader.openBook(book.id);
     } catch (e) {
-      if (statusEl) statusEl.textContent = `❌ ${e.message}`;
+      if (statusEl) statusEl.textContent = e.message;
       App.showNotification(e.message);
     }
   };
@@ -928,18 +1403,16 @@
     document.getElementById('import-title').value = '';
     document.getElementById('import-author').value = '';
     document.getElementById('import-content').value = '';
-    App.showNotification(`📥 Saved "${title}" (+100 XP)`);
+    App.showNotification(`Saved "${title}" (+100 XP)`);
     global.HelixReader.openBook(book.id);
   };
 
-  // ── Boot & Event Listeners ──
   async function init() {
     App.currentUser = global.HelixAuth.getActiveUsername();
     App.state = global.HelixStorage.loadLocalState(App.currentUser);
-    App.applyTheme(App.state.theme || 'old-money');
+    App.applyTheme(App.state.theme || 'ivory');
     App.updateNavProfile();
 
-    // Setup Dropzone
     const dropzone = document.getElementById('ebook-dropzone');
     const fileInput = document.getElementById('ebook-file-input');
     if (dropzone && fileInput) {
@@ -952,9 +1425,7 @@
       dropzone.addEventListener('drop', (e) => {
         e.preventDefault();
         dropzone.classList.remove('dragover');
-        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-          App.handleFileImport(e.dataTransfer.files[0]);
-        }
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) App.handleFileImport(e.dataTransfer.files[0]);
       });
       fileInput.addEventListener('change', (e) => {
         if (e.target.files && e.target.files[0]) {
@@ -964,7 +1435,6 @@
       });
     }
 
-    // Rotate Auth Quotes
     setInterval(() => {
       App.quoteIdx = (App.quoteIdx + 1) % AUTH_QUOTES.length;
       const qTxt = document.getElementById('auth-quote-text');
@@ -975,15 +1445,13 @@
       }
     }, 6500);
 
-    // Close dropdowns on outside click
-    window.addEventListener('click', () => {
-      const tdd = document.getElementById('theme-dropdown');
-      const pdd = document.getElementById('profile-dropdown');
-      if (tdd) tdd.classList.remove('show');
-      if (pdd) pdd.classList.remove('show');
+    window.addEventListener('click', (e) => {
+      const dd = document.getElementById('profile-dropdown');
+      if (dd) dd.classList.remove('show');
+      const sug = document.getElementById('header-suggestions');
+      if (sug && !e.target.closest('.header-search-wrap')) sug.classList.remove('show');
     });
 
-    // Load catalog + custom IndexedDB books
     const [catalogBooks, customBooks] = await Promise.all([
       global.HelixCatalog.loadCatalog(),
       global.HelixStorage.getAllCustomBooks()
@@ -991,10 +1459,10 @@
     App.masterBooks = catalogBooks;
     App.customBooks = customBooks;
     App.checkBadgesUnlock();
+    App.updateSidebarCounts();
     App.navigate('home');
   }
 
   document.addEventListener('DOMContentLoaded', init);
-
   global.HelixApp = App;
 })(window);

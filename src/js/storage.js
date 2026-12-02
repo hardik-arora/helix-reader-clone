@@ -136,10 +136,22 @@
 
   function createEmptyUserState() {
     return {
-      theme: 'old-money',
+      theme: 'ivory',
+      libraryBooks: [],
       favorites: [],
       completed: [],
       reading: [],
+      recentBooks: [],
+      recentSearches: [],
+      interests: ['Fiction', 'Philosophy', 'Science'],
+      readingGoal: 12,
+      collections: [
+        {
+          id: 'col-weekend',
+          name: 'Weekend Reading',
+          bookIds: []
+        }
+      ],
       progress: {},
       chapterIndex: {},
       bookmarks: {},
@@ -174,9 +186,15 @@
     const key = username ? `helix_v2_state_${username.toLowerCase()}` : 'helix_v2_guest_state';
     const serializable = {
       theme: stateObj.theme,
+      libraryBooks: stateObj.libraryBooks,
       favorites: stateObj.favorites,
       completed: stateObj.completed,
       reading: stateObj.reading,
+      recentBooks: stateObj.recentBooks,
+      recentSearches: stateObj.recentSearches,
+      interests: stateObj.interests,
+      readingGoal: stateObj.readingGoal,
+      collections: stateObj.collections,
       progress: stateObj.progress,
       chapterIndex: stateObj.chapterIndex,
       bookmarks: stateObj.bookmarks,

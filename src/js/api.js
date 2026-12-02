@@ -8,14 +8,18 @@
 
   const { sanitizeUrl, getFallbackCoverSvg } = global.HelixSecurity;
 
-  function resolveCoverUrl(book) {
+  function resolveCoverUrl(book, size = 'M') {
     if (!book) return getFallbackCoverSvg('Helix Reader', '', 'General');
+    let primary = book.cover_url || book.cover || '';
+    if (primary && size === 'M' && primary.includes('covers.openlibrary.org') && primary.includes('-L.jpg')) {
+      primary = primary.replace('-L.jpg', '-M.jpg');
+    }
     const candidates = [
-      book.cover_url,
-      book.cover,
-      book.cover_id ? `https://covers.openlibrary.org/b/id/${book.cover_id}-L.jpg?default=false` : '',
-      book.isbn ? `https://covers.openlibrary.org/b/isbn/${book.isbn}-L.jpg?default=false` : '',
-      book.olid ? `https://covers.openlibrary.org/b/olid/${book.olid}-L.jpg?default=false` : ''
+      primary,
+      book.cover_id ? `https://covers.openlibrary.org/b/id/${book.cover_id}-${size}.jpg?default=false` : '',
+      book.isbn ? `https://books.google.com/books/content?vid=isbn${encodeURIComponent(book.isbn)}&printsec=frontcover&img=1&zoom=1` : '',
+      book.isbn ? `https://covers.openlibrary.org/b/isbn/${book.isbn}-${size}.jpg?default=false` : '',
+      book.olid ? `https://covers.openlibrary.org/b/olid/${book.olid}-${size}.jpg?default=false` : ''
     ];
     for (const url of candidates) {
       const safe = sanitizeUrl(url);
@@ -24,8 +28,21 @@
     return getFallbackCoverSvg(book.title, book.author, book.topic);
   }
 
-  function handleCoverImageError(imgEl, isbn, title, author, topic) {
+  function onCoverLoad(imgEl) {
     if (!imgEl) return;
+    if (imgEl.naturalWidth && imgEl.naturalWidth > 12) {
+      imgEl.classList.add('loaded');
+    } else {
+      onCoverError(imgEl);
+    }
+  }
+
+  function onCoverError(imgEl) {
+    if (!imgEl) return;
+    const isbn = imgEl.dataset.isbn || '';
+    const title = imgEl.dataset.title || '';
+    const author = imgEl.dataset.author || '';
+    const topic = imgEl.dataset.topic || 'General';
     if (isbn && !imgEl.dataset.triedGoogle) {
       imgEl.dataset.triedGoogle = 'true';
       imgEl.src = `https://books.google.com/books/content?vid=isbn${encodeURIComponent(isbn)}&printsec=frontcover&img=1&zoom=1`;
@@ -33,6 +50,7 @@
     }
     imgEl.onerror = null;
     imgEl.src = getFallbackCoverSvg(title, author, topic);
+    imgEl.classList.add('loaded');
   }
 
   function withTimeoutSignal(parentSignal, ms) {
@@ -598,14 +616,59 @@
     }
   }
 
+  async function downloadLegalBook(book) {
+    if (!book || (!book.public_domain && !book.isCustom)) {
+      return { ok: false, message: 'Download is only available for public-domain or personal imported books.' };
+    }
+    // Check if local chapters exist in book or IndexedDB
+    if (book.chapters && book.chapters.length > 0) {
+      triggerTextDownload(book.title, book.author, book.chapters);
+      return { ok: true, method: 'local-txt' };
+    }
+    const cached = await global.HelixStorage.getBookText(book.id);
+    if (cached && cached.chapters && cached.chapters.length > 0) {
+      triggerTextDownload(book.title, book.author, cached.chapters);
+      return { ok: true, method: 'cached-txt' };
+    }
+    if (book.gutenberg_id) {
+      window.open(`https://www.gutenberg.org/ebooks/${book.gutenberg_id}.epub.noimages`, '_blank', 'noopener,noreferrer');
+      return { ok: true, method: 'gutenberg-epub' };
+    }
+    // Attempt live fetch and download
+    const payload = await fetchLegalFullText(book);
+    if (payload && payload.isFullText && payload.chapters.length > 0) {
+      triggerTextDownload(book.title, book.author, payload.chapters);
+      return { ok: true, method: 'fetched-txt' };
+    }
+    return { ok: false, message: 'Open the book in the reader or use the external source link to download.' };
+  }
+
+  function triggerTextDownload(title, author, chapters) {
+    const lines = [`${title}`, `by ${author}`, 'Exported from Helix Reader (Public Domain / Personal Library)', '='.repeat(50), ''];
+    for (const ch of chapters) {
+      if (!Array.isArray(ch.paragraphs)) continue;
+      lines.push(ch.title, '-'.repeat(Math.min(40, ch.title.length)), '');
+      lines.push(...ch.paragraphs.map((p) => p + '\n'));
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(title || 'book').replace(/[^a-z0-9]+/gi, '_').toLowerCase()}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   global.HelixAPI = {
     resolveCoverUrl,
-    handleCoverImageError,
+    onCoverLoad,
+    onCoverError,
     searchGlobalCatalog,
     parseChaptersFromPlainText,
     fetchLegalFullText,
     ensureChapterLoaded,
     buildLegalLinks,
+    downloadLegalBook,
     lookupDictionaryWord,
     fetchWikipediaSummary
   };

@@ -151,6 +151,11 @@
     const pagesNum = parseInt(raw.pages || raw.page_count, 10);
     const ratingNum = parseFloat(raw.rating);
 
+    const isPublicDomain = Boolean(raw.public_domain || raw.gutenberg_id || raw.wikisource_title || (!isNaN(yearNum) && yearNum < 1928));
+    const formats = Array.isArray(raw.availableFormats) ? [...raw.availableFormats] : ['In-App Reader'];
+    if (raw.format && !formats.includes(raw.format)) formats.push(raw.format);
+    if (raw.gutenberg_id && !formats.includes('EPUB')) formats.push('EPUB', 'Plain Text');
+
     return {
       id: raw.id || raw.resource_id || `cat-${index + 1}`,
       title,
@@ -161,19 +166,21 @@
       year: !isNaN(yearNum) ? yearNum : 1900,
       language: raw.language || raw.lang || 'English',
       pages: !isNaN(pagesNum) && pagesNum > 0 ? pagesNum : 240,
-      rating: !isNaN(ratingNum) ? Number(ratingNum.toFixed(1)) : 4.6,
       isbn: String(raw.isbn || '').trim(),
       olid: String(raw.olid || '').trim(),
       gutenberg_id: raw.gutenberg_id || null,
       wikisource_title: raw.wikisource_title || '',
       archive_id: raw.archive_id || '',
-      public_domain: Boolean(raw.public_domain || raw.gutenberg_id || raw.wikisource_title || (!isNaN(yearNum) && yearNum < 1928)),
+      public_domain: isPublicDomain,
+      availableFormats: formats,
+      copyright: isPublicDomain ? 'Public Domain' : 'Copyrighted (Preview / Borrow Only)',
       cover_url: raw.cover_url || raw.cover || '',
       summary: String(raw.summary || raw.description || '').trim(),
       excerpt: String(raw.excerpt || '').trim(),
       keywords,
       dictionary: dict,
-      source: raw.source || ''
+      source: raw.source || (raw.wikisource_title ? 'Wikisource' : (raw.gutenberg_id ? 'Project Gutenberg' : 'Curated Catalog')),
+      addedOrder: index
     };
   }
 

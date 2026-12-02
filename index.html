@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="no-referrer" />
-  <title>Helix Reader — Digital Library &amp; Immersive Ebook Platform</title>
-  <meta name="description" content="Discover books, view real covers, read legally available full-text classics, import EPUB/TXT/MD/HTML ebooks, and study with highlights, notes, dictionary, and audio narration." />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📚</text></svg>" />
+  <title>Helix Reader — A thousand worlds await.</title>
+  <meta name="description" content="Helix Reader: An editorial digital library and reading studio. Discover classics, read verified public-domain full texts, import personal ebooks, and curate your shelves." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📖</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..700;1,400..700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Outfit:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=EB+Garamond:ital,wght@0,400..700;1,400..700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="src/css/themes.css" />
   <link rel="stylesheet" href="src/css/styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js" defer></script>
@@ -24,636 +24,765 @@
   <script src="src/js/auth.js" defer></script>
   <script src="src/js/app.js" defer></script>
 </head>
-<body class="old-money-theme">
+<body class="ivory-theme">
+
+<div class="app-shell">
+  <!-- ════════════════════════════════════════
+       DESKTOP EDITORIAL SIDEBAR
+       ════════════════════════════════════════ -->
+  <aside class="app-sidebar" id="app-sidebar" aria-label="Primary Navigation">
+    <div class="sidebar-brand" onclick="HelixApp.navigate('home')">
+      <div class="sidebar-brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M6 2h11a2 2 0 0 1 2 2v16a1 1 0 0 1-1.5.86L12 17.5l-5.5 3.36A1 1 0 0 1 5 20V4a2 2 0 0 1 1-2zm0 2v14.15l5.5-3.36a1 1 0 0 1 1 0L17 18.15V4H6z"/></svg>
+      </div>
+      <div>
+        <div class="sidebar-brand-title">Helix Reader</div>
+        <div class="sidebar-brand-tagline">A thousand worlds await.</div>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav-group">
+      <div class="sidebar-section-label">Library</div>
+      <button class="sidebar-item active" id="sb-home" onclick="HelixApp.navigate('home')">
+        <span class="sidebar-item-icon">🏛️</span><span>Home</span>
+      </button>
+      <button class="sidebar-item" id="sb-discover" onclick="HelixApp.navigate('discover')">
+        <span class="sidebar-item-icon">🧭</span><span>Discover</span>
+      </button>
+      <button class="sidebar-item" id="sb-browse" onclick="HelixApp.navigate('browse')">
+        <span class="sidebar-item-icon">🔍</span><span>Browse Books</span>
+      </button>
+
+      <div class="sidebar-section-label">Your Shelves</div>
+      <button class="sidebar-item" id="sb-library" onclick="HelixApp.navigate('library')">
+        <span class="sidebar-item-icon">📚</span><span>My Library</span>
+        <span class="sidebar-item-count" id="sb-count-library">0</span>
+      </button>
+      <button class="sidebar-item" id="sb-continue" onclick="HelixApp.navigate('continue')">
+        <span class="sidebar-item-icon">📖</span><span>Continue Reading</span>
+        <span class="sidebar-item-count" id="sb-count-continue">0</span>
+      </button>
+      <button class="sidebar-item" id="sb-favorites" onclick="HelixApp.navigate('favorites')">
+        <span class="sidebar-item-icon">♡</span><span>Favorites</span>
+        <span class="sidebar-item-count" id="sb-count-favorites">0</span>
+      </button>
+      <button class="sidebar-item" id="sb-collections" onclick="HelixApp.navigate('collections')">
+        <span class="sidebar-item-icon">🗂️</span><span>Collections</span>
+        <span class="sidebar-item-count" id="sb-count-collections">1</span>
+      </button>
+
+      <div class="sidebar-section-label">Workspace</div>
+      <button class="sidebar-item" id="sb-activity" onclick="HelixApp.navigate('activity')">
+        <span class="sidebar-item-icon">📊</span><span>Reading Activity</span>
+      </button>
+      <button class="sidebar-item" id="sb-importer" onclick="HelixApp.navigate('importer')">
+        <span class="sidebar-item-icon">📥</span><span>Import Books</span>
+      </button>
+      <button class="sidebar-item" id="sb-tools" onclick="HelixApp.navigate('tools')">
+        <span class="sidebar-item-icon">🪶</span><span>Study Tools</span>
+      </button>
+      <button class="sidebar-item" id="sb-settings" onclick="HelixApp.navigate('settings')">
+        <span class="sidebar-item-icon">⚙️</span><span>Settings</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <button class="btn-secondary btn-sm" style="width:100%;" onclick="HelixCopilot.toggleCopilot()">⚡ Reading Assistant</button>
+    </div>
+  </aside>
+
+  <!-- ════════════════════════════════════════
+       MAIN WORKSPACE COLUMN
+       ════════════════════════════════════════ -->
+  <div class="app-main">
+    <header class="top-header" id="top-header">
+      <div class="mobile-brand-mini" onclick="HelixApp.navigate('home')">
+        <span>📖</span><span>Helix Reader</span>
+      </div>
+
+      <div class="header-search-wrap">
+        <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+        <input type="text" id="header-search-input" class="header-search-input" placeholder="Search title, author, genre, or ISBN..." autocomplete="off" oninput="HelixApp.handleHeaderSearch(this.value)" onfocus="HelixApp.renderSearchSuggestions(this.value)" />
+        <div class="search-suggestions-box" id="header-suggestions"></div>
+      </div>
+
+      <div class="header-actions">
+        <button class="icon-btn" id="quick-theme-btn" onclick="HelixApp.toggleLightDark()" title="Toggle Ivory / Charcoal Mode" aria-label="Toggle Light or Dark Mode">🌙</button>
+        <button class="icon-btn" onclick="HelixApp.navigate('importer')" title="Import Book" aria-label="Import Book">📥</button>
+
+        <div class="profile-dropdown-wrap">
+          <button class="profile-chip-btn" onclick="HelixApp.toggleProfileDropdown(event)" aria-label="Account Menu">
+            <span class="profile-avatar-dot" id="header-avatar">G</span>
+            <span id="header-username">Guest Reader</span>
+          </button>
+          <div class="profile-dropdown" id="profile-dropdown" onclick="event.stopPropagation()">
+            <div style="padding-bottom:0.6rem; margin-bottom:0.6rem; border-bottom:1px solid var(--border);">
+              <div style="font-weight:700; font-size:0.9rem;" id="profile-name">Guest Reader</div>
+              <div style="font-size:0.76rem; color:var(--accent2); font-weight:700;" id="profile-xp">0 XP</div>
+            </div>
+            <button class="dropdown-action-btn" onclick="HelixApp.navigate('settings')">⚙️ Settings &amp; Preferences</button>
+            <button class="dropdown-action-btn" onclick="HelixApp.navigate('auth')">🔑 Switch / Create Account</button>
+            <button class="dropdown-action-btn" onclick="HelixAuth.exportLibraryBackup()">📦 Export Backup (.json)</button>
+            <a class="dropdown-action-btn" href="monitor.html">📊 Local Activity Monitor</a>
+            <button class="dropdown-action-btn danger" onclick="HelixAuth.logoutUser()">🚪 Sign Out</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ════════════════════════════════════════
+         HOME PAGE
+         ════════════════════════════════════════ -->
+    <main id="home-page" class="page active">
+      <div class="page-container">
+        <div id="home-welcome-target"></div>
+
+        <div class="home-top-grid" id="home-top-grid"></div>
+
+        <section class="featured-carousel" aria-label="Featured Books">
+          <div id="featured-slides-target"></div>
+          <button class="slider-arrow prev" onclick="HelixApp.navigateSlide(-1)" aria-label="Previous featured book">‹</button>
+          <button class="slider-arrow next" onclick="HelixApp.navigateSlide(1)" aria-label="Next featured book">›</button>
+          <div class="slider-dots" id="slider-dots-target"></div>
+        </section>
+
+        <section class="shelf-section">
+          <div class="section-header">
+            <h2 class="section-heading">Literary Classics</h2>
+            <div class="section-controls">
+              <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-classics', -1)" aria-label="Scroll left">‹</button>
+              <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-classics', 1)" aria-label="Scroll right">›</button>
+              <button class="section-link" onclick="HelixApp.activeSearchAvailability='fulltext'; HelixApp.navigate('browse');">View all →</button>
+            </div>
+          </div>
+          <div class="shelf-row" id="home-shelf-classics"></div>
+        </section>
+
+        <section class="shelf-section">
+          <div class="section-header">
+            <h2 class="section-heading">Recently Added</h2>
+            <div class="section-controls">
+              <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-recent-added', -1)" aria-label="Scroll left">‹</button>
+              <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-recent-added', 1)" aria-label="Scroll right">›</button>
+              <button class="section-link" onclick="HelixApp.activeSearchSort='newest'; HelixApp.navigate('browse');">Browse →</button>
+            </div>
+          </div>
+          <div class="shelf-row" id="home-shelf-recent-added"></div>
+        </section>
+
+        <section class="shelf-section">
+          <div class="section-header" style="flex-wrap:wrap;">
+            <div>
+              <h2 class="section-heading">Recommended For You</h2>
+              <p style="font-size:0.82rem; color:var(--text3);">Tailored from your selected interests and local reading history</p>
+            </div>
+            <div class="filters-row" id="home-interests-pills" style="margin-top:0;"></div>
+          </div>
+          <div class="shelf-row" id="home-shelf-recommended"></div>
+        </section>
+
+        <section class="shelf-section" id="home-recent-opened-section" style="display:none;">
+          <div class="section-header">
+            <h2 class="section-heading">Recently Opened</h2>
+          </div>
+          <div class="shelf-row" id="home-shelf-recent-opened"></div>
+        </section>
+
+        <section class="shelf-section">
+          <div class="section-header">
+            <h2 class="section-heading">Explore by Genre</h2>
+            <button class="section-link" onclick="HelixApp.navigate('discover')">Discover more →</button>
+          </div>
+          <div class="genre-grid" id="home-genre-grid"></div>
+        </section>
+
+        <section class="shelf-section">
+          <div class="section-header">
+            <h2 class="section-heading">Featured Authors</h2>
+          </div>
+          <div class="shelf-row" id="home-author-shelf"></div>
+        </section>
+      </div>
+    </main>
+
+    <!-- ════════════════════════════════════════
+         DISCOVER PAGE
+         ════════════════════════════════════════ -->
+    <section id="discover-page" class="page">
+      <div class="page-container">
+        <div class="welcome-banner">
+          <div>
+            <div class="welcome-eyebrow">Curated Editorial Shelves</div>
+            <h1 class="section-heading-lg">Discover</h1>
+            <p class="welcome-sub">Explore world fiction, philosophy, science, history, and literary study tools.</p>
+          </div>
+          <button class="btn-secondary btn-sm" onclick="HelixApp.navigate('tools')">🪶 Open Study Tools</button>
+        </div>
+
+        <section class="shelf-section">
+          <div class="section-header">
+            <h2 class="section-heading">World Fiction &amp; Literature</h2>
+            <button class="section-link" onclick="HelixApp.browseByGenre('Fiction')">See all →</button>
+          </div>
+          <div class="shelf-row" id="disc-shelf-fiction"></div>
+        </section>
+
+        <section class="shelf-section">
+          <div class="section-header">
+            <h2 class="section-heading">Philosophy &amp; Stoicism</h2>
+            <button class="section-link" onclick="HelixApp.browseByGenre('Philosophy')">See all →</button>
+          </div>
+          <div class="shelf-row" id="disc-shelf-philosophy"></div>
+        </section>
+
+        <section class="shelf-section">
+          <div class="section-header">
+            <h2 class="section-heading">Science &amp; Technology</h2>
+            <button class="section-link" onclick="HelixApp.browseByGenre('Science')">See all →</button>
+          </div>
+          <div class="shelf-row" id="disc-shelf-science"></div>
+        </section>
+
+        <section class="shelf-section">
+          <div class="section-header">
+            <h2 class="section-heading">History &amp; Biography</h2>
+            <button class="section-link" onclick="HelixApp.browseByGenre('History')">See all →</button>
+          </div>
+          <div class="shelf-row" id="disc-shelf-history"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ════════════════════════════════════════
+         BROWSE BOOKS & SEARCH PAGE
+         ════════════════════════════════════════ -->
+    <section id="browse-page" class="page">
+      <div class="page-container">
+        <div style="margin-bottom:1.5rem;">
+          <div class="welcome-eyebrow">Catalog &amp; Open Registries</div>
+          <h1 class="section-heading-lg" id="browse-heading">Browse Books</h1>
+
+          <div class="search-controls-bar">
+            <input type="text" id="browse-search-input" class="header-search-input" style="border-radius:var(--radius-sm); padding-left:0.9rem;" placeholder="Search by title, author, genre, or ISBN..." oninput="HelixApp.handleHeaderSearch(this.value)" />
+            <select id="browse-lang-select" class="editorial-select" aria-label="Filter by language" onchange="HelixApp.activeSearchLanguage=this.value; HelixApp.renderBrowsePage();"></select>
+            <select class="editorial-select" aria-label="Filter by availability" onchange="HelixApp.activeSearchAvailability=this.value; HelixApp.renderBrowsePage();">
+              <option value="All">All Editions</option>
+              <option value="fulltext">Full Text Available</option>
+              <option value="imported">Imported Books</option>
+              <option value="preview">Preview / External</option>
+            </select>
+            <select class="editorial-select" aria-label="Sort results" onchange="HelixApp.activeSearchSort=this.value; HelixApp.renderBrowsePage();">
+              <option value="relevance">Sort: Relevance</option>
+              <option value="title">Sort: Title (A–Z)</option>
+              <option value="author">Sort: Author (A–Z)</option>
+              <option value="oldest">Sort: Classic First</option>
+              <option value="newest">Sort: Newest First</option>
+            </select>
+          </div>
+
+          <div class="filters-row" id="browse-recent-searches"></div>
+          <div class="filters-row" id="browse-genre-chips"></div>
+          <div id="browse-global-status" style="display:none; font-size:0.84rem; color:var(--accent); margin-top:0.75rem; font-weight:600;"></div>
+        </div>
+
+        <div class="books-grid" id="browse-results-grid"></div>
+      </div>
+    </section>
+
+    <!-- ════════════════════════════════════════
+         MY LIBRARY PAGE
+         ════════════════════════════════════════ -->
+    <section id="library-page" class="page">
+      <div class="page-container">
+        <div class="welcome-banner">
+          <div>
+            <div class="welcome-eyebrow">Personal Collection</div>
+            <h1 class="section-heading-lg">My Library</h1>
+          </div>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <button class="btn-primary btn-sm" onclick="HelixApp.navigate('importer')">Import Book</button>
+            <button class="btn-secondary btn-sm" onclick="HelixAuth.exportLibraryBackup()">Export Backup</button>
+          </div>
+        </div>
+
+        <div class="filters-row" style="margin-bottom:1.5rem; padding-bottom:0.85rem; border-bottom:1px solid var(--border);">
+          <button class="filter-chip active" id="lib-tab-reading" onclick="HelixApp.switchLibTab('reading')">Saved &amp; Reading</button>
+          <button class="filter-chip" id="lib-tab-favorites" onclick="HelixApp.switchLibTab('favorites')">Favorites</button>
+          <button class="filter-chip" id="lib-tab-completed" onclick="HelixApp.switchLibTab('completed')">Completed</button>
+          <button class="filter-chip" id="lib-tab-custom" onclick="HelixApp.switchLibTab('custom')">Imported (<span id="custom-count-badge">0</span>)</button>
+          <button class="filter-chip" id="lib-tab-highlights" onclick="HelixApp.switchLibTab('highlights')">Highlights &amp; Notes</button>
+          <button class="filter-chip" id="lib-tab-vocab" onclick="HelixApp.switchLibTab('vocab')">Vocabulary</button>
+          <button class="filter-chip" id="lib-tab-badges" onclick="HelixApp.switchLibTab('badges')">Achievements</button>
+        </div>
+
+        <div class="lib-content-section" id="lib-section-reading"></div>
+        <div class="lib-content-section" id="lib-section-favorites" style="display:none;"></div>
+        <div class="lib-content-section" id="lib-section-completed" style="display:none;"></div>
+        <div class="lib-content-section" id="lib-section-custom" style="display:none;"></div>
+        <div class="lib-content-section" id="lib-section-highlights" style="display:none;"></div>
+        <div class="lib-content-section" id="lib-section-vocab" style="display:none;"></div>
+        <div class="lib-content-section" id="lib-section-badges" style="display:none;">
+          <div class="rewards-grid" id="badges-unlocked-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ════════════════════════════════════════
+         CONTINUE READING PAGE
+         ════════════════════════════════════════ -->
+    <section id="continue-page" class="page">
+      <div class="page-container">
+        <div class="welcome-banner">
+          <div>
+            <div class="welcome-eyebrow">Active Progress</div>
+            <h1 class="section-heading-lg">Continue Reading</h1>
+            <p class="welcome-sub">Books you have opened inside Helix Reader, ordered by most recent.</p>
+          </div>
+        </div>
+        <div id="continue-list-target"></div>
+      </div>
+    </section>
+
+    <!-- ════════════════════════════════════════
+         FAVORITES PAGE
+         ════════════════════════════════════════ -->
+    <section id="favorites-page" class="page">
+      <div class="page-container">
+        <div class="welcome-banner">
+          <div>
+            <div class="welcome-eyebrow">Saved Titles</div>
+            <h1 class="section-heading-lg">Favorites</h1>
+          </div>
+        </div>
+        <div id="favorites-list-target"></div>
+      </div>
+    </section>
+
+    <!-- ════════════════════════════════════════
+         COLLECTIONS PAGE
+         ════════════════════════════════════════ -->
+    <section id="collections-page" class="page">
+      <div class="page-container">
+        <div class="welcome-banner">
+          <div>
+            <div class="welcome-eyebrow">Reading Lists</div>
+            <h1 class="section-heading-lg">Collections</h1>
+            <p class="welcome-sub">Organize books into personal reading lists alongside curated editorial shelves.</p>
+          </div>
+          <div style="display:flex; gap:0.5rem;">
+            <input type="text" id="new-collection-name" placeholder="New collection name..." style="padding:0.52rem 0.85rem; border-radius:var(--radius-sm); border:1px solid var(--border); background:var(--surface);" onkeydown="if(event.key==='Enter') HelixApp.createCollection()" />
+            <button class="btn-primary btn-sm" onclick="HelixApp.createCollection()">Create</button>
+          </div>
+        </div>
+        <div id="collections-list-target"></div>
+      </div>
+    </section>
+
+    <!-- ════════════════════════════════════════
+         READING ACTIVITY PAGE
+         ════════════════════════════════════════ -->
+    <section id="activity-page" class="page">
+      <div class="page-container">
+        <div class="welcome-banner">
+          <div>
+            <div class="welcome-eyebrow">Local Analytics</div>
+            <h1 class="section-heading-lg">Reading Activity</h1>
+            <p class="welcome-sub">Honest statistics derived strictly from your local reading sessions, highlights, and completed books.</p>
+          </div>
+        </div>
+        <div id="activity-content-target"></div>
+      </div>
+    </section>
+
+    <!-- ════════════════════════════════════════
+         IMPORT BOOKS PAGE
+         ════════════════════════════════════════ -->
+    <section id="importer-page" class="page">
+      <div class="page-container">
+        <div class="import-card">
+          <div class="welcome-eyebrow">Private Local Storage</div>
+          <h1 class="section-heading-lg" style="margin-bottom:0.35rem;">Import Books</h1>
+          <p style="font-size:0.88rem; color:var(--text2); margin-bottom:1.4rem;">Import DRM-free .EPUB, .TXT, .MD, or .HTML files directly in your browser. Files never leave your device.</p>
+
+          <div class="dropzone" id="ebook-dropzone">
+            <div style="font-size:2rem; margin-bottom:0.4rem;">📚</div>
+            <div style="font-weight:700;">Drop an .EPUB, .TXT, .MD, or .HTML file here</div>
+            <div style="font-size:0.8rem; color:var(--text3); margin-top:0.2rem;">or click to select a file from your computer</div>
+            <input type="file" id="ebook-file-input" accept=".epub,.txt,.md,.markdown,.html,.htm" style="display:none;" />
+            <div id="import-file-status" style="margin-top:0.75rem; font-size:0.84rem; font-weight:700; color:var(--accent);"></div>
+          </div>
+
+          <div style="text-align:center; font-size:0.74rem; font-weight:700; color:var(--text3); text-transform:uppercase; margin:1.25rem 0;">— Or Paste Text Manually —</div>
+
+          <div class="form-group">
+            <label for="import-title">Book Title</label>
+            <input type="text" id="import-title" placeholder="e.g. Collected Essays" />
+          </div>
+          <div class="form-group">
+            <label for="import-author">Author</label>
+            <input type="text" id="import-author" placeholder="e.g. Author Name" />
+          </div>
+          <div class="form-group">
+            <label for="import-category">Genre</label>
+            <select id="import-category">
+              <option value="Fiction">Fiction</option>
+              <option value="Philosophy">Philosophy</option>
+              <option value="Science">Science</option>
+              <option value="History">History</option>
+              <option value="Biography">Biography</option>
+              <option value="Technology">Technology</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="import-content">Text Content</label>
+            <textarea id="import-content" rows="7" placeholder="Paste text here..."></textarea>
+          </div>
+          <button class="btn-primary" style="width:100%;" onclick="HelixApp.submitPastedBook()">Save &amp; Open in Reader</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ════════════════════════════════════════
+         SETTINGS PAGE
+         ════════════════════════════════════════ -->
+    <section id="settings-page" class="page">
+      <div class="page-container">
+        <div class="welcome-banner">
+          <div>
+            <div class="welcome-eyebrow">Preferences</div>
+            <h1 class="section-heading-lg">Settings</h1>
+          </div>
+        </div>
+        <div id="settings-content-target"></div>
+      </div>
+    </section>
+
+    <!-- ════════════════════════════════════════
+         STUDY TOOLS PAGE
+         ════════════════════════════════════════ -->
+    <section id="tools-page" class="page">
+      <div class="page-container">
+        <div class="welcome-banner">
+          <div>
+            <div class="welcome-eyebrow">Editorial Companion</div>
+            <h1 class="section-heading-lg">Study Tools</h1>
+            <p class="welcome-sub">Analyze readability, summarize titles, look up definitions, and explore author biographies.</p>
+          </div>
+        </div>
+
+        <div class="tools-grid">
+          <div class="tool-card">
+            <h3 class="section-heading" style="margin-bottom:0.3rem;">Book Summarizer &amp; Readability</h3>
+            <p style="font-size:0.82rem; color:var(--text3); margin-bottom:1rem;">Enter any book title for an overview and Flesch-Kincaid score.</p>
+            <div style="display:flex; gap:0.5rem;">
+              <input type="text" id="summarizer-input" placeholder="e.g. Pride and Prejudice" style="flex:1; padding:0.56rem 0.85rem; border-radius:var(--radius-sm); border:1px solid var(--border); background:var(--bg2);" onkeydown="if(event.key==='Enter') HelixTools.executeAISummary()" />
+              <button class="btn-primary btn-sm" onclick="HelixTools.executeAISummary()">Analyze</button>
+            </div>
+            <div id="summarizer-loading" style="display:none; padding:1.75rem 0; text-align:center;"><div class="spinner"></div>Analyzing...</div>
+            <div id="summarizer-result" style="display:none;"></div>
+          </div>
+
+          <div class="tool-card">
+            <h3 class="section-heading" style="margin-bottom:0.3rem;">Lexical Dictionary</h3>
+            <p style="font-size:0.82rem; color:var(--text3); margin-bottom:1rem;">Look up definitions, phonetics, and audio pronunciation.</p>
+            <div style="display:flex; gap:0.5rem; margin-bottom:0.75rem;">
+              <input type="text" id="dictionary-search-input" placeholder="e.g. Serendipity" style="flex:1; padding:0.56rem 0.85rem; border-radius:var(--radius-sm); border:1px solid var(--border); background:var(--bg2);" onkeydown="if(event.key==='Enter') HelixTools.executeDictionarySearch()" />
+              <button class="btn-primary btn-sm" onclick="HelixTools.executeDictionarySearch()">Define</button>
+            </div>
+            <div class="filters-row" style="margin-top:0;">
+              <button class="filter-chip" onclick="HelixTools.executeDictionarySearch('Serendipity')">Serendipity</button>
+              <button class="filter-chip" onclick="HelixTools.executeDictionarySearch('Ephemeral')">Ephemeral</button>
+              <button class="filter-chip" onclick="HelixTools.executeDictionarySearch('Stoicism')">Stoicism</button>
+            </div>
+            <div id="dictionary-loading" style="display:none; padding:1.75rem 0; text-align:center;"><div class="spinner"></div>Searching...</div>
+            <div id="dictionary-result" style="display:none;"></div>
+          </div>
+
+          <div class="tool-card">
+            <h3 class="section-heading" style="margin-bottom:0.3rem;">Author Explorer</h3>
+            <p style="font-size:0.82rem; color:var(--text3); margin-bottom:1rem;">Look up author biographies and catalog works.</p>
+            <div style="display:flex; gap:0.5rem;">
+              <input type="text" id="author-search-input" placeholder="e.g. Jane Austen" style="flex:1; padding:0.56rem 0.85rem; border-radius:var(--radius-sm); border:1px solid var(--border); background:var(--bg2);" onkeydown="if(event.key==='Enter') HelixTools.executeAuthorSearch()" />
+              <button class="btn-primary btn-sm" onclick="HelixTools.executeAuthorSearch()">Explore</button>
+            </div>
+            <div id="author-loading" style="display:none; padding:1.75rem 0; text-align:center;"><div class="spinner"></div>Fetching biography...</div>
+            <div id="author-result" style="display:none;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ════════════════════════════════════════
+         BOOK DETAILS & AUTHOR PROFILE PAGES
+         ════════════════════════════════════════ -->
+    <section id="book-page" class="page">
+      <div class="page-container" id="book-detail-target"></div>
+    </section>
+
+    <section id="author-page" class="page">
+      <div class="page-container" id="author-target"></div>
+    </section>
+
+    <!-- ════════════════════════════════════════
+         IMMERSIVE READER STUDIO PAGE
+         ════════════════════════════════════════ -->
+    <section id="reader-page" class="page">
+      <div id="reader-shell" class="reader-shell">
+        <div class="reader-nav">
+          <div class="reader-nav-left">
+            <button class="reader-btn" onclick="HelixReader.closeReader()" title="Back">← Back</button>
+            <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-toc-drawer')" title="Table of Contents">☰ Chapters</button>
+            <div class="reader-nav-title" id="reader-book-title">—</div>
+          </div>
+
+          <div class="reader-nav-progress">
+            <div class="bar-bg"><div class="bar-fill" id="reader-scroll-bar"></div></div>
+            <span class="progress-txt" id="reader-progress-txt">0%</span>
+          </div>
+
+          <div class="reader-controls">
+            <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-search-drawer')" title="Search in book">🔍</button>
+            <button class="reader-btn" id="reader-bookmark-btn" onclick="HelixReader.toggleBookmark()" title="Bookmark chapter">🔖</button>
+            <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-notes-drawer')" title="Bookmarks &amp; Notes">📝</button>
+            <button class="reader-btn" onclick="HelixReader.toggleAudioBar()" title="Narration &amp; Soundscapes">🔊</button>
+            <button class="reader-btn" onclick="HelixReader.toggleFontConfig()" title="Typography &amp; Surface">Aa</button>
+            <button class="reader-btn" onclick="HelixTools.openCitationModal()" title="Cite">📜</button>
+            <button class="reader-btn" id="reader-easy-mode-btn" onclick="HelixReader.toggleEasyMode()" title="Focus Mode">👁️</button>
+          </div>
+        </div>
+
+        <aside class="reader-drawer" id="reader-toc-drawer">
+          <div class="reader-drawer-header"><span>Table of Contents</span><button onclick="HelixReader.closeAllDrawers()">✕</button></div>
+          <div class="reader-drawer-body" id="reader-toc-list"></div>
+        </aside>
+
+        <aside class="reader-drawer right" id="reader-notes-drawer">
+          <div class="reader-drawer-header"><span>Bookmarks &amp; Notes</span><button onclick="HelixReader.closeAllDrawers()">✕</button></div>
+          <div class="reader-drawer-body" id="reader-notes-list"></div>
+        </aside>
+
+        <aside class="reader-drawer right" id="reader-search-drawer">
+          <div class="reader-drawer-header"><span>Search Inside Book</span><button onclick="HelixReader.closeAllDrawers()">✕</button></div>
+          <div class="reader-drawer-body">
+            <div style="display:flex; gap:0.4rem; margin-bottom:1rem;">
+              <input type="text" id="reader-search-input" placeholder="Search chapters..." style="flex:1; padding:0.5rem 0.7rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2);" onkeydown="if(event.key==='Enter') HelixReader.runInBookSearch()" />
+              <button class="btn-primary btn-sm" onclick="HelixReader.runInBookSearch()">Go</button>
+            </div>
+            <div id="reader-search-results"></div>
+          </div>
+        </aside>
+
+        <div class="font-config-panel" id="font-config-panel">
+          <div>
+            <span class="config-label">Reader Surface</span>
+            <div class="reader-theme-swatches">
+              <button class="reader-theme-swatch" data-reader-surface="match" onclick="HelixReader.setSurface('match')">App Theme</button>
+              <button class="reader-theme-swatch" data-reader-surface="ivory" style="background:#faf7f2; color:#1e1b18;" onclick="HelixReader.setSurface('ivory')">Ivory</button>
+              <button class="reader-theme-swatch" data-reader-surface="paper" style="background:#fff; color:#1c1e21;" onclick="HelixReader.setSurface('paper')">Paper</button>
+              <button class="reader-theme-swatch" data-reader-surface="sepia" style="background:#f2e9d5; color:#3a2e1b;" onclick="HelixReader.setSurface('sepia')">Sepia</button>
+              <button class="reader-theme-swatch" data-reader-surface="sage" style="background:#e7efe9; color:#1c2b21;" onclick="HelixReader.setSurface('sage')">Sage</button>
+              <button class="reader-theme-swatch" data-reader-surface="charcoal" style="background:#141312; color:#ebe4d8;" onclick="HelixReader.setSurface('charcoal')">Charcoal</button>
+            </div>
+          </div>
+          <div>
+            <span class="config-label">Layout Mode</span>
+            <div class="btn-group">
+              <button class="btn-group-btn" data-reader-mode="scroll" onclick="HelixReader.setMode('scroll')">Continuous Scroll</button>
+              <button class="btn-group-btn" data-reader-mode="paginated" onclick="HelixReader.setMode('paginated')">Paginated</button>
+            </div>
+          </div>
+          <div>
+            <span class="config-label">Typeface</span>
+            <div class="btn-group">
+              <button class="btn-group-btn" data-reader-font="lora" onclick="HelixReader.setFontFamily('lora')">Lora</button>
+              <button class="btn-group-btn" data-reader-font="garamond" onclick="HelixReader.setFontFamily('garamond')">Garamond</button>
+              <button class="btn-group-btn" data-reader-font="inter" onclick="HelixReader.setFontFamily('inter')">Sans</button>
+              <button class="btn-group-btn" data-reader-font="mono" onclick="HelixReader.setFontFamily('mono')">Mono</button>
+            </div>
+          </div>
+          <div>
+            <span class="config-label">Font Size: <span id="font-size-val">19px</span></span>
+            <input type="range" min="14" max="30" value="19" step="1" style="width:100%; margin-top:0.3rem; accent-color:var(--accent);" oninput="HelixReader.setFontSize(this.value)" />
+          </div>
+          <div>
+            <span class="config-label">Line Spacing</span>
+            <div class="btn-group">
+              <button class="btn-group-btn" data-reader-spacing="1.45" onclick="HelixReader.setLineHeight(1.45)">Compact</button>
+              <button class="btn-group-btn" data-reader-spacing="1.85" onclick="HelixReader.setLineHeight(1.85)">Balanced</button>
+              <button class="btn-group-btn" data-reader-spacing="2.3" onclick="HelixReader.setLineHeight(2.3)">Spacious</button>
+            </div>
+          </div>
+          <div>
+            <span class="config-label">Column Width &amp; Alignment</span>
+            <div class="btn-group">
+              <button class="btn-group-btn" data-reader-width="580" onclick="HelixReader.setMaxWidth(580)">Narrow</button>
+              <button class="btn-group-btn" data-reader-width="720" onclick="HelixReader.setMaxWidth(720)">Medium</button>
+              <button class="btn-group-btn" data-reader-width="900" onclick="HelixReader.setMaxWidth(900)">Wide</button>
+            </div>
+            <div class="btn-group">
+              <button class="btn-group-btn" data-reader-align="left" onclick="HelixReader.setTextAlign('left')">Left</button>
+              <button class="btn-group-btn" data-reader-align="justify" onclick="HelixReader.setTextAlign('justify')">Justify</button>
+            </div>
+          </div>
+          <div>
+            <span class="config-label">Focus &amp; Accessibility</span>
+            <div class="btn-group">
+              <button class="btn-group-btn" id="profile-std" onclick="HelixReader.setDyslexic(false)">Standard</button>
+              <button class="btn-group-btn" id="profile-dys" onclick="HelixReader.setDyslexic(true)">Dyslexic Spacing</button>
+            </div>
+            <div class="btn-group">
+              <button class="btn-group-btn" id="btn-bionic-mode" onclick="HelixReader.toggleBionic()">Bionic Text</button>
+              <button class="btn-group-btn" id="btn-focus-ruler" onclick="HelixReader.toggleRuler()">Reading Ruler</button>
+            </div>
+            <div style="margin-top:0.45rem;">
+              <span class="config-label">Ruler Height: <span id="ruler-height-val-panel">48px</span></span>
+              <input type="range" min="24" max="120" value="48" step="4" style="width:100%; margin-top:0.25rem; accent-color:var(--accent);" oninput="HelixReader.setRulerHeight(this.value)" />
+            </div>
+          </div>
+        </div>
+
+        <div class="audio-controls-bar" id="audio-controls-bar">
+          <button class="audio-btn" id="audio-play-btn" onclick="HelixReader.startAudio()" title="Play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+          <button class="audio-btn" id="audio-pause-btn" onclick="HelixReader.pauseAudio()" title="Pause" style="display:none;"><svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg></button>
+          <button class="audio-btn" onclick="HelixReader.stopAudio()" title="Stop"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg></button>
+          <select id="audio-voice-select" onchange="HelixReader.changeAudioVoice(this.value)" aria-label="Voice">
+            <option value="female">Female Voice</option>
+            <option value="male">Male Voice</option>
+          </select>
+          <select id="audio-speed-select" onchange="HelixReader.changeAudioSpeed(this.value)" aria-label="Speed">
+            <option value="0.85">0.85x</option>
+            <option value="1" selected>1.0x</option>
+            <option value="1.25">1.25x</option>
+            <option value="1.5">1.5x</option>
+          </select>
+          <select id="audio-soundscape-select" onchange="HelixReader.changeSoundscape(this.value)" aria-label="Ambience">
+            <option value="none" selected>No Ambience</option>
+            <option value="rain">Rain</option>
+            <option value="cafe">Cafe</option>
+            <option value="fire">Fireplace</option>
+            <option value="cosmic">Ambient</option>
+          </select>
+          <input type="range" id="soundscape-volume" min="0" max="1" step="0.05" value="0.3" style="width:55px; accent-color:var(--accent);" oninput="HelixReader.setSoundscapeVolume(this.value)" aria-label="Volume" />
+        </div>
+
+        <div class="focus-ruler-overlay" id="focus-ruler-overlay"></div>
+
+        <div class="reader-workspace">
+          <article class="reader-viewport">
+            <header class="reader-chapter-header">
+              <div class="welcome-eyebrow">Helix Reader Studio</div>
+              <h1 class="reader-title-header" id="reader-display-title">—</h1>
+              <div class="reader-chapter-meta" id="reader-chapter-subtitle"></div>
+            </header>
+            <div class="reader-content-text" id="reader-content-text" onmouseup="HelixReader.handleSelection()" ontouchend="HelixReader.handleSelection()"></div>
+            <div id="reader-external-notice" style="display:none; margin-top:2rem; padding:1rem; border-radius:8px; border:1px solid var(--r-border, var(--border)); background:var(--r-bg, var(--bg2));"></div>
+            <div class="reader-pager-bar" id="reader-pager-bar"></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ════════════════════════════════════════
+         AUTHENTICATION PAGE
+         ════════════════════════════════════════ -->
+    <section id="auth-page" class="page">
+      <div class="auth-brand-side">
+        <div class="auth-brand-content">
+          <div style="font-family:var(--heading-font); font-size:2rem; font-weight:700; margin-bottom:0.25rem;">Helix Reader</div>
+          <div style="font-size:0.9rem; color:var(--accent2); font-style:italic; margin-bottom:1.5rem;">A thousand worlds await.</div>
+          <h1 class="section-heading-lg">A Quiet Sanctuary for Serious Reading</h1>
+          <p style="color:var(--text2); margin-top:0.75rem;">Access curated classics, read legal public-domain full texts, import personal EPUBs, and organize your personal shelves locally.</p>
+          <div class="auth-quote-card">
+            <p id="auth-quote-text">"A room without books is like a body without a soul."</p>
+            <span id="auth-quote-author">— Marcus Tullius Cicero</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="auth-form-side">
+        <div class="auth-card">
+          <h2 class="section-heading" style="text-align:center;">Sign In to Helix Reader</h2>
+          <p style="font-size:0.83rem; color:var(--text3); text-align:center; margin-top:0.25rem;">Encrypted local profile with JSON backup portability</p>
+
+          <div class="auth-tabs">
+            <div class="auth-tab-btn active" id="auth-tab-login" onclick="HelixAuth.switchAuthTab('login')">Sign In</div>
+            <div class="auth-tab-btn" id="auth-tab-register" onclick="HelixAuth.switchAuthTab('register')">Create Account</div>
+          </div>
+
+          <form id="auth-login-form" class="auth-form-wrap" onsubmit="HelixAuth.handleAuthSubmit(event, 'login')">
+            <div class="form-group">
+              <label for="login-username">Username or Email</label>
+              <input type="text" id="login-username" required autocomplete="username" />
+            </div>
+            <div class="form-group">
+              <label for="login-password">Password</label>
+              <div style="position:relative; display:flex; align-items:center;">
+                <input type="password" id="login-password" required autocomplete="current-password" style="padding-right:2.4rem;" />
+                <button type="button" onclick="HelixAuth.togglePasswordVisibility('login-password', this)" style="position:absolute; right:0.7rem;">👁️</button>
+              </div>
+            </div>
+            <button type="submit" class="btn-primary" style="width:100%;">Sign In</button>
+          </form>
+
+          <form id="auth-register-form" class="auth-form-wrap" style="display:none;" onsubmit="HelixAuth.handleAuthSubmit(event, 'register')">
+            <div class="form-group">
+              <label for="register-username">Username</label>
+              <input type="text" id="register-username" required autocomplete="username" />
+            </div>
+            <div class="form-group">
+              <label for="register-email">Email</label>
+              <input type="email" id="register-email" required autocomplete="email" />
+            </div>
+            <div class="form-group">
+              <label for="register-password">Password (min 6 chars)</label>
+              <input type="password" id="register-password" required autocomplete="new-password" />
+            </div>
+            <div class="form-group">
+              <label for="register-confirm-password">Confirm Password</label>
+              <input type="password" id="register-confirm-password" required autocomplete="new-password" />
+            </div>
+            <button type="submit" class="btn-primary" style="width:100%;">Create Account</button>
+          </form>
+
+          <div class="auth-guest-btn" onclick="HelixAuth.continueAsGuest()">Continue as Guest Reader →</div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
 
 <!-- ════════════════════════════════════════
-     TOP NAVIGATION BAR
+     MOBILE BOTTOM NAVIGATION + MORE SHEET
      ════════════════════════════════════════ -->
-<nav class="top-nav" id="main-top-nav">
-  <div class="nav-logo" onclick="HelixApp.navigate('home')">
-    <svg viewBox="0 0 24 24" width="26" height="26" fill="var(--accent)"><path d="M12 3L1 9l11 6 9-4.91V17h2V9L12 3z"/><path d="M12 21.5c-3.1 0-5.7-1.8-7-4.5l-1.7.9c1.6 3.4 5 5.6 8.7 5.6s7.1-2.2 8.7-5.6l-1.7-.9c-1.3 2.7-3.9 4.5-7 4.5z"/></svg>
-    <span>Helix Reader</span>
-    <span class="nav-logo-badge">v2</span>
-  </div>
-
-  <div class="nav-search">
-    <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-    <input type="text" id="global-search-input" placeholder="Search books, authors, Gutenberg &amp; Open Library..." oninput="HelixApp.handleSearchInput(this.value)" />
-  </div>
-
-  <div class="nav-links">
-    <button class="nav-btn active" id="nav-home" onclick="HelixApp.navigate('home')">Discover</button>
-    <button class="nav-btn" id="nav-search" onclick="HelixApp.navigate('search')">Browse</button>
-    <button class="nav-btn" id="nav-library" onclick="HelixApp.navigate('library')">My Library</button>
-    <button class="nav-btn" id="nav-importer" onclick="HelixApp.navigate('importer')">Import Ebook</button>
-    <button class="nav-btn" id="nav-tools" onclick="HelixApp.navigate('tools')">Study Tools</button>
-  </div>
-
-  <div class="nav-actions">
-    <button class="copilot-nav-btn" onclick="HelixCopilot.toggleCopilot()" title="Open Helix Copilot">⚡ Copilot</button>
-
-    <div class="theme-dropdown-wrap">
-      <button class="icon-btn" onclick="HelixApp.toggleThemeDropdown(event)" title="Switch Theme" aria-label="Switch Theme">
-        <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>
-      </button>
-      <div class="theme-dropdown" id="theme-dropdown" onclick="event.stopPropagation()">
-        <div style="font-size:0.75rem; font-weight:800; color:var(--text3); text-transform:uppercase; margin-bottom:0.5rem;">Reading Themes</div>
-        <div class="theme-dropdown-container">
-          <button class="theme-slider-arrow left" onclick="HelixApp.slideThemes('left', 'desktop-theme-slider', event)">‹</button>
-          <div class="theme-slider-container" id="desktop-theme-slider">
-            <div class="theme-slide-card" data-theme="old-money" onclick="HelixApp.applyTheme('old-money')"><span class="theme-card-emoji">📜</span><span class="theme-card-label">Ivory</span><div class="theme-card-colors"><span style="background:#fcfaf6"></span><span style="background:#9c7a49"></span></div></div>
-            <div class="theme-slide-card" data-theme="sepia" onclick="HelixApp.applyTheme('sepia')"><span class="theme-card-emoji">☕</span><span class="theme-card-label">Sepia</span><div class="theme-card-colors"><span style="background:#f4edd8"></span><span style="background:#8b6508"></span></div></div>
-            <div class="theme-slide-card" data-theme="light" onclick="HelixApp.applyTheme('light')"><span class="theme-card-emoji">☀️</span><span class="theme-card-label">Light</span><div class="theme-card-colors"><span style="background:#ffffff"></span><span style="background:#4f46e5"></span></div></div>
-            <div class="theme-slide-card" data-theme="dark" onclick="HelixApp.applyTheme('dark')"><span class="theme-card-emoji">🌙</span><span class="theme-card-label">Charcoal</span><div class="theme-card-colors"><span style="background:#0b0d12"></span><span style="background:#6366f1"></span></div></div>
-            <div class="theme-slide-card" data-theme="mahogany" onclick="HelixApp.applyTheme('mahogany')"><span class="theme-card-emoji">🍷</span><span class="theme-card-label">Mahogany</span><div class="theme-card-colors"><span style="background:#150f0c"></span><span style="background:#e5c192"></span></div></div>
-            <div class="theme-slide-card" data-theme="midnight" onclick="HelixApp.applyTheme('midnight')"><span class="theme-card-emoji">🌌</span><span class="theme-card-label">Cosmic</span><div class="theme-card-colors"><span style="background:#070d19"></span><span style="background:#38bdf8"></span></div></div>
-            <div class="theme-slide-card" data-theme="emerald" onclick="HelixApp.applyTheme('emerald')"><span class="theme-card-emoji">🌲</span><span class="theme-card-label">Emerald</span><div class="theme-card-colors"><span style="background:#04120d"></span><span style="background:#34d399"></span></div></div>
-            <div class="theme-slide-card" data-theme="amethyst" onclick="HelixApp.applyTheme('amethyst')"><span class="theme-card-emoji">🍇</span><span class="theme-card-label">Amethyst</span><div class="theme-card-colors"><span style="background:#0d0814"></span><span style="background:#c084fc"></span></div></div>
-            <div class="theme-slide-card" data-theme="matcha" onclick="HelixApp.applyTheme('matcha')"><span class="theme-card-emoji">🍵</span><span class="theme-card-label">Matcha</span><div class="theme-card-colors"><span style="background:#f5f6f3"></span><span style="background:#6b824a"></span></div></div>
-            <div class="theme-slide-card" data-theme="nordic-frost" onclick="HelixApp.applyTheme('nordic-frost')"><span class="theme-card-emoji">❄️</span><span class="theme-card-label">Frost</span><div class="theme-card-colors"><span style="background:#eef5f8"></span><span style="background:#2b678c"></span></div></div>
-            <div class="theme-slide-card" data-theme="cappuccino" onclick="HelixApp.applyTheme('cappuccino')"><span class="theme-card-emoji">🥐</span><span class="theme-card-label">Coffee</span><div class="theme-card-colors"><span style="background:#f7f4eb"></span><span style="background:#6b4d36"></span></div></div>
-            <div class="theme-slide-card" data-theme="sakura" onclick="HelixApp.applyTheme('sakura')"><span class="theme-card-emoji">🌸</span><span class="theme-card-label">Sakura</span><div class="theme-card-colors"><span style="background:#fff0f3"></span><span style="background:#ff4d6d"></span></div></div>
-            <div class="theme-slide-card" data-theme="solarized" onclick="HelixApp.applyTheme('solarized')"><span class="theme-card-emoji">🌊</span><span class="theme-card-label">Solar</span><div class="theme-card-colors"><span style="background:#002b36"></span><span style="background:#2aa198"></span></div></div>
-            <div class="theme-slide-card" data-theme="eclipse" onclick="HelixApp.applyTheme('eclipse')"><span class="theme-card-emoji">🌑</span><span class="theme-card-label">OLED</span><div class="theme-card-colors"><span style="background:#000000"></span><span style="background:#ffffff"></span></div></div>
-            <div class="theme-slide-card" data-theme="cyberpunk" onclick="HelixApp.applyTheme('cyberpunk')"><span class="theme-card-emoji">⚡</span><span class="theme-card-label">Cyber</span><div class="theme-card-colors"><span style="background:#07020d"></span><span style="background:#00f0ff"></span></div></div>
-            <div class="theme-slide-card" data-theme="jadedynasty" onclick="HelixApp.applyTheme('jadedynasty')"><span class="theme-card-emoji">🐉</span><span class="theme-card-label">Jade</span><div class="theme-card-colors"><span style="background:#0a2916"></span><span style="background:#00ffbb"></span></div></div>
-            <div class="theme-slide-card" data-theme="nebula" onclick="HelixApp.applyTheme('nebula')"><span class="theme-card-emoji">🌠</span><span class="theme-card-label">Nebula</span><div class="theme-card-colors"><span style="background:#1c0e35"></span><span style="background:#ff007f"></span></div></div>
-          </div>
-          <button class="theme-slider-arrow right" onclick="HelixApp.slideThemes('right', 'desktop-theme-slider', event)">›</button>
-        </div>
-      </div>
-    </div>
-
-    <div class="profile-dropdown-wrap">
-      <button class="profile-btn" onclick="HelixApp.toggleProfileDropdown(event)" aria-label="Account Menu">
-        <span id="profile-avatar">G</span>
-      </button>
-      <div class="profile-dropdown" id="profile-dropdown" onclick="event.stopPropagation()">
-        <div class="profile-info">
-          <div class="profile-name" id="profile-name">Guest Reader</div>
-          <div class="profile-xp" id="profile-xp">0 XP</div>
-          <div class="profile-provider" id="profile-provider">🍃 Guest Local Session</div>
-        </div>
-        <button class="dropdown-action-btn" onclick="HelixApp.navigate('auth')">🔑 Switch / Create Account</button>
-        <button class="dropdown-action-btn" onclick="HelixAuth.exportLibraryBackup()">📦 Export Library Backup</button>
-        <a class="dropdown-action-btn" href="monitor.html">📊 Local Activity Monitor</a>
-        <button class="dropdown-action-btn danger" onclick="HelixAuth.logoutUser()">🚪 Sign Out</button>
-      </div>
-    </div>
-  </div>
+<nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
+  <button class="mobile-nav-item active" id="mb-home" onclick="HelixApp.navigate('home')"><span>🏛️</span><span>Home</span></button>
+  <button class="mobile-nav-item" id="mb-discover" onclick="HelixApp.navigate('discover')"><span>🧭</span><span>Discover</span></button>
+  <button class="mobile-nav-item" id="mb-browse" onclick="HelixApp.navigate('browse')"><span>🔍</span><span>Browse</span></button>
+  <button class="mobile-nav-item" id="mb-library" onclick="HelixApp.navigate('library')"><span>📚</span><span>Library</span></button>
+  <button class="mobile-nav-item" onclick="HelixApp.openMobileMoreSheet()"><span>☰</span><span>More</span></button>
 </nav>
 
-<!-- ════════════════════════════════════════
-     AUTHENTICATION PAGE
-     ════════════════════════════════════════ -->
-<div id="auth-page" class="page">
-  <div class="auth-brand-side">
-    <div class="auth-brand-content">
-      <div class="auth-brand-logo">
-        <svg viewBox="0 0 24 24" width="38" height="38" fill="var(--accent)"><path d="M12 3L1 9l11 6 9-4.91V17h2V9L12 3z"/><path d="M12 21.5c-3.1 0-5.7-1.8-7-4.5l-1.7.9c1.6 3.4 5 5.6 8.7 5.6s7.1-2.2 8.7-5.6l-1.7-.9c-1.3 2.7-3.9 4.5-7 4.5z"/></svg>
-        <span>Helix Reader</span>
-      </div>
-      <h1 class="auth-brand-headline">Your Personal Digital Reading Sanctuary</h1>
-      <p class="auth-brand-tagline">Discover world literature, read legally available full-text classics inside a distraction-free Kindle-grade studio, import your own EPUB/TXT/Markdown books, and track notes &amp; vocabulary.</p>
-      <div class="auth-quote-card">
-        <p id="auth-quote-text">"A room without books is like a body without a soul."</p>
-        <span id="auth-quote-author">— Marcus Tullius Cicero</span>
-      </div>
+<div class="modal-overlay" id="mobile-more-modal" onclick="HelixApp.closeMobileMoreSheet()">
+  <div class="modal-card" onclick="event.stopPropagation()">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+      <h3 class="section-heading">All Sections</h3>
+      <button onclick="HelixApp.closeMobileMoreSheet()">✕</button>
     </div>
-  </div>
-
-  <div class="auth-form-side">
-    <div class="auth-card">
-      <div class="auth-mobile-logo">
-        <span style="font-family:var(--heading-font); font-size:1.6rem; font-weight:800;">📚 Helix Reader</span>
-      </div>
-      <h2 style="font-family:var(--heading-font); font-size:1.7rem; font-weight:800; text-align:center;">Welcome Back</h2>
-      <p style="font-size:0.84rem; color:var(--text3); text-align:center; margin-top:0.25rem;">Local-first profile with encrypted credentials &amp; portable backups</p>
-
-      <div class="auth-tabs">
-        <div class="auth-tab-btn active" id="auth-tab-login" onclick="HelixAuth.switchAuthTab('login')">Sign In</div>
-        <div class="auth-tab-btn" id="auth-tab-register" onclick="HelixAuth.switchAuthTab('register')">Create Account</div>
-      </div>
-
-      <form id="auth-login-form" class="auth-form-wrap" onsubmit="HelixAuth.handleAuthSubmit(event, 'login')">
-        <div class="form-group">
-          <label for="login-username">Username or Email</label>
-          <input type="text" id="login-username" required autocomplete="username" placeholder="Enter username or email" />
-        </div>
-        <div class="form-group">
-          <label for="login-password">Password</label>
-          <div style="position:relative; display:flex; align-items:center;">
-            <input type="password" id="login-password" required autocomplete="current-password" placeholder="Enter password" style="padding-right:2.5rem;" />
-            <button type="button" onclick="HelixAuth.togglePasswordVisibility('login-password', this)" style="position:absolute; right:0.75rem;">👁️</button>
-          </div>
-        </div>
-        <button type="submit" class="btn-primary" style="width:100%;">Sign In</button>
-      </form>
-
-      <form id="auth-register-form" class="auth-form-wrap" style="display:none;" onsubmit="HelixAuth.handleAuthSubmit(event, 'register')">
-        <div class="form-group">
-          <label for="register-username">Username</label>
-          <input type="text" id="register-username" required autocomplete="username" placeholder="Choose a username" />
-        </div>
-        <div class="form-group">
-          <label for="register-email">Email</label>
-          <input type="email" id="register-email" required autocomplete="email" placeholder="you@example.com" />
-        </div>
-        <div class="form-group">
-          <label for="register-password">Password (min 6 chars)</label>
-          <div style="position:relative; display:flex; align-items:center;">
-            <input type="password" id="register-password" required autocomplete="new-password" placeholder="Create password" style="padding-right:2.5rem;" />
-            <button type="button" onclick="HelixAuth.togglePasswordVisibility('register-password', this)" style="position:absolute; right:0.75rem;">👁️</button>
-          </div>
-        </div>
-        <div class="form-group">
-          <label for="register-confirm-password">Confirm Password</label>
-          <input type="password" id="register-confirm-password" required autocomplete="new-password" placeholder="Confirm password" />
-        </div>
-        <button type="submit" class="btn-primary" style="width:100%;">Create Account</button>
-      </form>
-
-      <div class="auth-guest-btn" onclick="HelixAuth.continueAsGuest()">Continue as Guest Reader →</div>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.6rem;">
+      <button class="btn-secondary" onclick="HelixApp.navigate('continue')">📖 Continue Reading</button>
+      <button class="btn-secondary" onclick="HelixApp.navigate('favorites')">♡ Favorites</button>
+      <button class="btn-secondary" onclick="HelixApp.navigate('collections')">🗂️ Collections</button>
+      <button class="btn-secondary" onclick="HelixApp.navigate('activity')">📊 Reading Activity</button>
+      <button class="btn-secondary" onclick="HelixApp.navigate('importer')">📥 Import Books</button>
+      <button class="btn-secondary" onclick="HelixApp.navigate('tools')">🪶 Study Tools</button>
+      <button class="btn-secondary" onclick="HelixApp.navigate('settings')">⚙️ Settings</button>
+      <button class="btn-secondary" onclick="HelixApp.closeMobileMoreSheet(); HelixCopilot.toggleCopilot();">⚡ Assistant</button>
     </div>
   </div>
 </div>
 
 <!-- ════════════════════════════════════════
-     DISCOVER / HOME PAGE
-     ════════════════════════════════════════ -->
-<div id="home-page" class="page active page-wrap">
-  <div class="container">
-    <div id="continue-reading-target"></div>
-
-    <div class="featured-hero">
-      <div class="featured-slides" id="featured-slides-target"></div>
-      <button class="slider-arrow prev" onclick="HelixApp.navigateSlide(-1)" aria-label="Previous slide">‹</button>
-      <button class="slider-arrow next" onclick="HelixApp.navigateSlide(1)" aria-label="Next slide">›</button>
-      <div class="slider-dots" id="slider-dots-target"></div>
-    </div>
-
-    <div class="shelf-wrap">
-      <div class="section-header">
-        <div class="section-title">📖 Public Domain Full Texts</div>
-        <div class="section-controls">
-          <button class="shelf-scroll-btn" onclick="HelixApp.scrollShelf('shelf-public-domain', -1)" aria-label="Scroll left">‹</button>
-          <button class="shelf-scroll-btn" onclick="HelixApp.scrollShelf('shelf-public-domain', 1)" aria-label="Scroll right">›</button>
-          <span class="section-more" onclick="HelixApp.filterByTopic('Public Domain')">See all →</span>
-        </div>
-      </div>
-      <div class="shelf" id="shelf-public-domain"></div>
-    </div>
-
-    <div class="shelf-wrap">
-      <div class="section-header">
-        <div class="section-title">🌍 World Fiction &amp; Literature</div>
-        <div class="section-controls">
-          <button class="shelf-scroll-btn" onclick="HelixApp.scrollShelf('shelf-fiction', -1)" aria-label="Scroll left">‹</button>
-          <button class="shelf-scroll-btn" onclick="HelixApp.scrollShelf('shelf-fiction', 1)" aria-label="Scroll right">›</button>
-          <span class="section-more" onclick="HelixApp.filterByTopic('Fiction')">See all →</span>
-        </div>
-      </div>
-      <div class="shelf" id="shelf-fiction"></div>
-    </div>
-
-    <div class="shelf-wrap">
-      <div class="section-header">
-        <div class="section-title">🔬 Science &amp; Technology</div>
-        <div class="section-controls">
-          <button class="shelf-scroll-btn" onclick="HelixApp.scrollShelf('shelf-science', -1)" aria-label="Scroll left">‹</button>
-          <button class="shelf-scroll-btn" onclick="HelixApp.scrollShelf('shelf-science', 1)" aria-label="Scroll right">›</button>
-          <span class="section-more" onclick="HelixApp.filterByTopic('Science')">See all →</span>
-        </div>
-      </div>
-      <div class="shelf" id="shelf-science"></div>
-    </div>
-
-    <div class="shelf-wrap">
-      <div class="section-header">
-        <div class="section-title">💭 Great Minds &amp; Philosophy</div>
-        <div class="section-controls">
-          <button class="shelf-scroll-btn" onclick="HelixApp.scrollShelf('shelf-philosophy', -1)" aria-label="Scroll left">‹</button>
-          <button class="shelf-scroll-btn" onclick="HelixApp.scrollShelf('shelf-philosophy', 1)" aria-label="Scroll right">›</button>
-          <span class="section-more" onclick="HelixApp.filterByTopic('Philosophy')">See all →</span>
-        </div>
-      </div>
-      <div class="shelf" id="shelf-philosophy"></div>
-    </div>
-
-    <div class="shelf-wrap">
-      <div class="section-header">
-        <div class="section-title">🏛️ History &amp; Biography</div>
-        <div class="section-controls">
-          <button class="shelf-scroll-btn" onclick="HelixApp.scrollShelf('shelf-history', -1)" aria-label="Scroll left">‹</button>
-          <button class="shelf-scroll-btn" onclick="HelixApp.scrollShelf('shelf-history', 1)" aria-label="Scroll right">›</button>
-          <span class="section-more" onclick="HelixApp.filterByTopic('History')">See all →</span>
-        </div>
-      </div>
-      <div class="shelf" id="shelf-history"></div>
-    </div>
-
-    <div class="shelf-wrap">
-      <div class="section-header">
-        <div class="section-title">✍️ Authors Spotlight</div>
-      </div>
-      <div class="shelf" id="shelf-authors"></div>
-    </div>
-
-    <div class="shelf-wrap" style="margin-top:2.5rem; padding-top:1.75rem; border-top:1px solid var(--border);">
-      <div class="section-header">
-        <div class="section-title" style="font-size:1.25rem;">📊 Personal Reading Insights</div>
-      </div>
-      <div class="dashboard-panel">
-        <div class="dash-stat-item"><div class="dash-stat-icon">🔥</div><div><span class="dash-stat-val" id="dash-streak">1 Day</span><span class="dash-stat-lbl">Activity Streak</span></div></div>
-        <div class="dash-stat-item"><div class="dash-stat-icon">📚</div><div><span class="dash-stat-val" id="dash-read">0</span><span class="dash-stat-lbl">Completed</span></div></div>
-        <div class="dash-stat-item"><div class="dash-stat-icon">⭐</div><div><span class="dash-stat-val" id="dash-xp">0 XP</span><span class="dash-stat-lbl">Knowledge Points</span></div></div>
-        <div class="dash-stat-item"><div class="dash-stat-icon">🏆</div><div><span class="dash-stat-val" id="dash-badges">0 / 6</span><span class="dash-stat-lbl">Achievements</span></div></div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ════════════════════════════════════════
-     BROWSE & LIVE SEARCH PAGE
-     ════════════════════════════════════════ -->
-<div id="search-page" class="page page-wrap">
-  <div class="container">
-    <div class="search-page-header">
-      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:1rem;">
-        <div>
-          <h2 id="search-heading-text" style="font-family:var(--heading-font); font-size:1.9rem; font-weight:800;">Browse Library</h2>
-          <p style="font-size:0.85rem; color:var(--text3);">Curated classics + live search across Project Gutenberg (Gutendex) &amp; Open Library</p>
-        </div>
-        <select aria-label="Sort results" onchange="HelixApp.setSearchSort(this.value)" style="background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:0.5rem 0.85rem; font-size:0.85rem;">
-          <option value="relevance">Sort: Relevance</option>
-          <option value="title">Sort: Title A–Z</option>
-          <option value="oldest">Sort: Classic First</option>
-          <option value="newest">Sort: Newest First</option>
-        </select>
-      </div>
-
-      <div class="search-input-wrap">
-        <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-        <input type="text" id="page-search-input" placeholder="Search any book title, author, or topic..." oninput="HelixApp.handleSearchInput(this.value)" />
-      </div>
-
-      <div class="filters-row" id="categories-filter-row"></div>
-      <div class="filters-row" id="continents-filter-row"></div>
-      <div id="global-search-indicator" style="display:none; font-size:0.84rem; color:var(--accent); margin-top:0.7rem; font-weight:600;"></div>
-    </div>
-
-    <div class="results-grid" id="search-results-grid"></div>
-  </div>
-</div>
-
-<!-- ════════════════════════════════════════
-     BOOK DETAIL PAGE
-     ════════════════════════════════════════ -->
-<div id="book-page" class="page page-wrap">
-  <div class="container" id="book-detail-target"></div>
-</div>
-
-<!-- ════════════════════════════════════════
-     AUTHOR PROFILE PAGE
-     ════════════════════════════════════════ -->
-<div id="author-page" class="page page-wrap">
-  <div class="container" id="author-target"></div>
-</div>
-
-<!-- ════════════════════════════════════════
-     IMMERSIVE READER STUDIO
-     ════════════════════════════════════════ -->
-<div id="reader-page" class="page">
-  <div id="reader-shell" class="reader-shell">
-    <div class="reader-nav">
-      <div class="reader-nav-left">
-        <button class="reader-btn" onclick="HelixReader.closeReader()" title="Back to book details">← Back</button>
-        <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-toc-drawer')" title="Table of Contents">☰ Chapters</button>
-        <div class="reader-nav-title" id="reader-book-title">—</div>
-      </div>
-
-      <div class="reader-nav-progress">
-        <div class="bar-bg"><div class="bar-fill" id="reader-scroll-bar"></div></div>
-        <span class="progress-txt" id="reader-progress-txt">0%</span>
-      </div>
-
-      <div class="reader-controls">
-        <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-search-drawer')" title="Search in book">🔍</button>
-        <button class="reader-btn" id="reader-bookmark-btn" onclick="HelixReader.toggleBookmark()" title="Bookmark chapter">🔖</button>
-        <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-notes-drawer')" title="Bookmarks, Highlights &amp; Notes">📝</button>
-        <button class="reader-btn" onclick="HelixReader.toggleAudioBar()" title="Listen Aloud &amp; Soundscapes">🔊</button>
-        <button class="reader-btn" onclick="HelixReader.toggleFontConfig()" title="Typography &amp; Surface Settings">Aa</button>
-        <button class="reader-btn" onclick="HelixTools.openCitationModal()" title="Academic Citations">📜</button>
-        <button class="reader-btn" id="reader-easy-mode-btn" onclick="HelixReader.toggleEasyMode()" title="Single-Segment Focus Mode">👁️</button>
-      </div>
-    </div>
-
-    <!-- Left Drawer: Table of Contents -->
-    <aside class="reader-drawer" id="reader-toc-drawer">
-      <div class="reader-drawer-header">
-        <span>Table of Contents</span>
-        <button onclick="HelixReader.closeAllDrawers()">✕</button>
-      </div>
-      <div class="reader-drawer-body" id="reader-toc-list"></div>
-    </aside>
-
-    <!-- Right Drawer: Bookmarks, Highlights & Notes -->
-    <aside class="reader-drawer right" id="reader-notes-drawer">
-      <div class="reader-drawer-header">
-        <span>Bookmarks &amp; Notes</span>
-        <button onclick="HelixReader.closeAllDrawers()">✕</button>
-      </div>
-      <div class="reader-drawer-body" id="reader-notes-list"></div>
-    </aside>
-
-    <!-- Right Drawer: In-Book Search -->
-    <aside class="reader-drawer right" id="reader-search-drawer">
-      <div class="reader-drawer-header">
-        <span>Search Inside Book</span>
-        <button onclick="HelixReader.closeAllDrawers()">✕</button>
-      </div>
-      <div class="reader-drawer-body">
-        <div style="display:flex; gap:0.4rem; margin-bottom:1rem;">
-          <input type="text" id="reader-search-input" placeholder="Search loaded chapters..." style="flex:1; padding:0.5rem 0.7rem; border-radius:8px; border:1px solid var(--border); background:var(--bg2);" onkeydown="if(event.key==='Enter') HelixReader.runInBookSearch()" />
-          <button class="btn-primary btn-sm" onclick="HelixReader.runInBookSearch()">Go</button>
-        </div>
-        <div id="reader-search-results"></div>
-      </div>
-    </aside>
-
-    <!-- Typography & Surface Studio Popover -->
-    <div class="font-config-panel" id="font-config-panel">
-      <div>
-        <span class="config-label">Reader Paper Surface</span>
-        <div class="reader-theme-swatches">
-          <button class="reader-theme-swatch" data-reader-surface="match" onclick="HelixReader.setSurface('match')">App Theme</button>
-          <button class="reader-theme-swatch" data-reader-surface="paper" style="background:#fff; color:#1c1e21;" onclick="HelixReader.setSurface('paper')">Paper</button>
-          <button class="reader-theme-swatch" data-reader-surface="sepia" style="background:#f4ecd8; color:#3d311c;" onclick="HelixReader.setSurface('sepia')">Sepia</button>
-          <button class="reader-theme-swatch" data-reader-surface="parchment" style="background:#faf6ee; color:#2a241e;" onclick="HelixReader.setSurface('parchment')">Ivory</button>
-          <button class="reader-theme-swatch" data-reader-surface="sage" style="background:#e7efe8; color:#1e2d22;" onclick="HelixReader.setSurface('sage')">Sage</button>
-          <button class="reader-theme-swatch" data-reader-surface="slate" style="background:#151922; color:#e2e6ef;" onclick="HelixReader.setSurface('slate')">Night</button>
-        </div>
-      </div>
-
-      <div>
-        <span class="config-label">Reading Layout Mode</span>
-        <div class="btn-group">
-          <button class="btn-group-btn" data-reader-mode="scroll" onclick="HelixReader.setMode('scroll')">Continuous Scroll</button>
-          <button class="btn-group-btn" data-reader-mode="paginated" onclick="HelixReader.setMode('paginated')">Paginated Pages</button>
-        </div>
-      </div>
-
-      <div>
-        <span class="config-label">Typeface</span>
-        <div class="btn-group">
-          <button class="btn-group-btn" data-reader-font="lora" onclick="HelixReader.setFontFamily('lora')">Lora</button>
-          <button class="btn-group-btn" data-reader-font="garamond" onclick="HelixReader.setFontFamily('garamond')">Garamond</button>
-          <button class="btn-group-btn" data-reader-font="inter" onclick="HelixReader.setFontFamily('inter')">Sans</button>
-          <button class="btn-group-btn" data-reader-font="mono" onclick="HelixReader.setFontFamily('mono')">Mono</button>
-        </div>
-      </div>
-
-      <div>
-        <span class="config-label">Font Size: <span id="font-size-val">19px</span></span>
-        <input type="range" min="14" max="30" value="19" step="1" style="width:100%; margin-top:0.35rem; accent-color:var(--accent);" oninput="HelixReader.setFontSize(this.value)" />
-      </div>
-
-      <div>
-        <span class="config-label">Line Spacing</span>
-        <div class="btn-group">
-          <button class="btn-group-btn" data-reader-spacing="1.45" onclick="HelixReader.setLineHeight(1.45)">Compact</button>
-          <button class="btn-group-btn" data-reader-spacing="1.85" onclick="HelixReader.setLineHeight(1.85)">Balanced</button>
-          <button class="btn-group-btn" data-reader-spacing="2.3" onclick="HelixReader.setLineHeight(2.3)">Spacious</button>
-        </div>
-      </div>
-
-      <div>
-        <span class="config-label">Column Width &amp; Alignment</span>
-        <div class="btn-group">
-          <button class="btn-group-btn" data-reader-width="580" onclick="HelixReader.setMaxWidth(580)">Narrow</button>
-          <button class="btn-group-btn" data-reader-width="720" onclick="HelixReader.setMaxWidth(720)">Medium</button>
-          <button class="btn-group-btn" data-reader-width="900" onclick="HelixReader.setMaxWidth(900)">Wide</button>
-        </div>
-        <div class="btn-group">
-          <button class="btn-group-btn" data-reader-align="left" onclick="HelixReader.setTextAlign('left')">Left</button>
-          <button class="btn-group-btn" data-reader-align="justify" onclick="HelixReader.setTextAlign('justify')">Justify</button>
-        </div>
-      </div>
-
-      <div>
-        <span class="config-label">Accessibility &amp; Focus Tools</span>
-        <div class="btn-group">
-          <button class="btn-group-btn" id="profile-std" onclick="HelixReader.setDyslexic(false)">Standard</button>
-          <button class="btn-group-btn" id="profile-dys" onclick="HelixReader.setDyslexic(true)">Dyslexic Spacing</button>
-        </div>
-        <div class="btn-group">
-          <button class="btn-group-btn" id="btn-bionic-mode" onclick="HelixReader.toggleBionic()">⚡ Bionic Text</button>
-          <button class="btn-group-btn" id="btn-focus-ruler" onclick="HelixReader.toggleRuler()">📏 Reading Ruler</button>
-        </div>
-        <div style="margin-top:0.5rem;">
-          <span class="config-label">Ruler Height: <span id="ruler-height-val-panel">48px</span></span>
-          <input type="range" min="24" max="120" value="48" step="4" style="width:100%; margin-top:0.25rem; accent-color:var(--accent);" oninput="HelixReader.setRulerHeight(this.value)" />
-        </div>
-      </div>
-    </div>
-
-    <!-- Floating Audio / TTS & Soundscape Bar -->
-    <div class="audio-controls-bar" id="audio-controls-bar">
-      <button class="audio-btn" id="audio-play-btn" onclick="HelixReader.startAudio()" title="Play Narration">
-        <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-      </button>
-      <button class="audio-btn" id="audio-pause-btn" onclick="HelixReader.pauseAudio()" title="Pause Narration" style="display:none;">
-        <svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
-      </button>
-      <button class="audio-btn" onclick="HelixReader.stopAudio()" title="Stop Narration">
-        <svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>
-      </button>
-      <select id="audio-voice-select" onchange="HelixReader.changeAudioVoice(this.value)" aria-label="Voice">
-        <option value="female">Female Voice</option>
-        <option value="male">Male Voice</option>
-      </select>
-      <select id="audio-speed-select" onchange="HelixReader.changeAudioSpeed(this.value)" aria-label="Narration Speed">
-        <option value="0.85">0.85x</option>
-        <option value="1" selected>1.0x</option>
-        <option value="1.25">1.25x</option>
-        <option value="1.5">1.5x</option>
-        <option value="1.75">1.75x</option>
-      </select>
-      <select id="audio-soundscape-select" onchange="HelixReader.changeSoundscape(this.value)" aria-label="Ambient Soundscape">
-        <option value="none" selected>🔇 No Ambience</option>
-        <option value="rain">🌧️ Rain</option>
-        <option value="cafe">☕ Cafe</option>
-        <option value="fire">🔥 Fireplace</option>
-        <option value="cosmic">🚀 Cosmic</option>
-      </select>
-      <input type="range" id="soundscape-volume" min="0" max="1" step="0.05" value="0.3" style="width:55px; accent-color:var(--accent);" oninput="HelixReader.setSoundscapeVolume(this.value)" aria-label="Ambience Volume" />
-    </div>
-
-    <div class="focus-ruler-overlay" id="focus-ruler-overlay"></div>
-
-    <div class="reader-workspace">
-      <article class="reader-viewport">
-        <header class="reader-chapter-header">
-          <div class="reader-book-eyebrow">Helix Reader Studio</div>
-          <h1 class="reader-title-header" id="reader-display-title">—</h1>
-          <div class="reader-chapter-meta" id="reader-chapter-subtitle"></div>
-        </header>
-
-        <div class="reader-content-text" id="reader-content-text" onmouseup="HelixReader.handleSelection()" ontouchend="HelixReader.handleSelection()"></div>
-
-        <div id="reader-external-notice" style="display:none; margin-top:2rem; padding:1rem 1.2rem; border-radius:10px; border:1px solid var(--r-border, var(--border)); background:var(--r-bg, var(--bg2));"></div>
-
-        <div class="reader-pager-bar" id="reader-pager-bar"></div>
-      </article>
-    </div>
-  </div>
-</div>
-
-<!-- ════════════════════════════════════════
-     MY LIBRARY SANCTUARY PAGE
-     ════════════════════════════════════════ -->
-<div id="library-page" class="page page-wrap">
-  <div class="container">
-    <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:1rem; margin-bottom:1.5rem;">
-      <div>
-        <h2 style="font-family:var(--heading-font); font-size:2rem; font-weight:800;">Your Reading Sanctuary</h2>
-        <p style="font-size:0.86rem; color:var(--text3);">Manage active reads, imported ebooks, highlights, notes, vocabulary, and backups</p>
-      </div>
-      <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">
-        <button class="btn-primary btn-sm" onclick="HelixApp.navigate('importer')">📥 Import Ebook</button>
-        <button class="btn-secondary btn-sm" onclick="HelixAuth.exportLibraryBackup()">📦 Export Backup</button>
-        <label class="btn-secondary btn-sm" style="cursor:pointer;">
-          📂 Restore Backup
-          <input type="file" accept=".json" style="display:none;" onchange="if(this.files[0]) HelixAuth.importLibraryBackup(this.files[0]); this.value='';" />
-        </label>
-      </div>
-    </div>
-
-    <div class="filters-row" style="margin-bottom:1.75rem; border-bottom:1px solid var(--border); padding-bottom:0.85rem;">
-      <button class="filter-chip active" id="lib-tab-reading" onclick="HelixApp.switchLibTab('reading')">📖 Active Reading</button>
-      <button class="filter-chip" id="lib-tab-favorites" onclick="HelixApp.switchLibTab('favorites')">❤️ Favorites</button>
-      <button class="filter-chip" id="lib-tab-completed" onclick="HelixApp.switchLibTab('completed')">✅ Completed</button>
-      <button class="filter-chip" id="lib-tab-custom" onclick="HelixApp.switchLibTab('custom')">📥 Imported (<span id="custom-count-badge">0</span>)</button>
-      <button class="filter-chip" id="lib-tab-highlights" onclick="HelixApp.switchLibTab('highlights')">🖊️ Highlights &amp; Notes</button>
-      <button class="filter-chip" id="lib-tab-vocab" onclick="HelixApp.switchLibTab('vocab')">🎒 Vocabulary</button>
-      <button class="filter-chip" id="lib-tab-badges" onclick="HelixApp.switchLibTab('badges')">🏆 Achievements</button>
-    </div>
-
-    <div class="lib-content-section" id="lib-section-reading"></div>
-    <div class="lib-content-section" id="lib-section-favorites" style="display:none;"></div>
-    <div class="lib-content-section" id="lib-section-completed" style="display:none;"></div>
-    <div class="lib-content-section" id="lib-section-custom" style="display:none;"></div>
-    <div class="lib-content-section" id="lib-section-highlights" style="display:none;"></div>
-    <div class="lib-content-section" id="lib-section-vocab" style="display:none;"></div>
-    <div class="lib-content-section" id="lib-section-badges" style="display:none;">
-      <div class="rewards-grid" id="badges-unlocked-grid"></div>
-    </div>
-  </div>
-</div>
-
-<!-- ════════════════════════════════════════
-     PERSONAL EBOOK IMPORTER PAGE
-     ════════════════════════════════════════ -->
-<div id="importer-page" class="page page-wrap">
-  <div class="container">
-    <div class="import-card">
-      <button class="btn-secondary btn-sm" onclick="HelixApp.navigate('library')" style="margin-bottom:1.25rem;">← Back to Library</button>
-      <h2 style="font-family:var(--heading-font); font-size:1.75rem; font-weight:800; margin-bottom:0.35rem;">Import Personal Ebooks &amp; Documents</h2>
-      <p style="font-size:0.86rem; color:var(--text3); margin-bottom:1.5rem;">Files are parsed 100% locally in your browser and saved privately in IndexedDB.</p>
-
-      <div class="dropzone" id="ebook-dropzone">
-        <div style="font-size:2.2rem; margin-bottom:0.5rem;">📚</div>
-        <div style="font-weight:700; font-size:0.98rem;">Drop an .EPUB, .TXT, .MD, or .HTML file here</div>
-        <div style="font-size:0.8rem; color:var(--text3); margin-top:0.25rem;">or click to browse your device (chapters auto-detected)</div>
-        <input type="file" id="ebook-file-input" accept=".epub,.txt,.md,.markdown,.html,.htm" style="display:none;" />
-        <div id="import-file-status" style="margin-top:0.75rem; font-size:0.84rem; font-weight:700; color:var(--accent);"></div>
-      </div>
-
-      <div style="text-align:center; font-size:0.76rem; font-weight:800; color:var(--text3); text-transform:uppercase; margin:1.25rem 0;">— Or Paste Text Manually —</div>
-
-      <div class="form-group">
-        <label for="import-title">Title</label>
-        <input type="text" id="import-title" placeholder="e.g. Research Notes or Short Story" />
-      </div>
-      <div class="form-group">
-        <label for="import-author">Author</label>
-        <input type="text" id="import-author" placeholder="e.g. Your Name" />
-      </div>
-      <div class="form-group">
-        <label for="import-category">Category</label>
-        <select id="import-category">
-          <option value="Fiction">Fiction</option>
-          <option value="Philosophy">Philosophy</option>
-          <option value="Science">Science</option>
-          <option value="History">History</option>
-          <option value="Biography">Biography</option>
-          <option value="Technology">Technology</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label for="import-content">Text Content</label>
-        <textarea id="import-content" rows="8" placeholder="Paste chapters or text here..."></textarea>
-      </div>
-      <button class="btn-primary" style="width:100%;" onclick="HelixApp.submitPastedBook()">📥 Save &amp; Open in Reader</button>
-    </div>
-  </div>
-</div>
-
-<!-- ════════════════════════════════════════
-     STUDY TOOLS PAGE
-     ════════════════════════════════════════ -->
-<div id="tools-page" class="page page-wrap">
-  <div class="container">
-    <div style="margin-bottom:1.75rem; padding-bottom:1rem; border-bottom:1px solid var(--border);">
-      <h2 style="font-family:var(--heading-font); font-size:2rem; font-weight:800;">Study Assistant &amp; Lexical Tools</h2>
-      <p style="font-size:0.88rem; color:var(--text3);">Summarize any book, analyze readability, explore author biographies, and build vocabulary.</p>
-    </div>
-
-    <div class="tools-grid">
-      <div class="tool-card">
-        <h3 style="font-family:var(--heading-font); font-size:1.3rem; font-weight:800; margin-bottom:0.35rem;">🤖 Book Summarizer &amp; Readability</h3>
-        <p style="font-size:0.82rem; color:var(--text3); margin-bottom:1rem;">Enter any book title for an overview and Flesch-Kincaid readability score.</p>
-        <div style="display:flex; gap:0.5rem;">
-          <input type="text" id="summarizer-input" placeholder="e.g. Pride and Prejudice or Sapiens" style="flex:1; padding:0.6rem 0.85rem; border-radius:8px; border:1px solid var(--border); background:var(--bg2);" onkeydown="if(event.key==='Enter') HelixTools.executeAISummary()" />
-          <button class="btn-primary btn-sm" onclick="HelixTools.executeAISummary()">Analyze</button>
-        </div>
-        <div id="summarizer-loading" style="display:none; padding:2rem 0; text-align:center;"><div class="spinner"></div>Analyzing archives...</div>
-        <div id="summarizer-result" style="display:none;"></div>
-      </div>
-
-      <div class="tool-card">
-        <h3 style="font-family:var(--heading-font); font-size:1.3rem; font-weight:800; margin-bottom:0.35rem;">📖 Lexical Dictionary</h3>
-        <p style="font-size:0.82rem; color:var(--text3); margin-bottom:1rem;">Look up definitions, phonetics, and audio pronunciations.</p>
-        <div style="display:flex; gap:0.5rem; margin-bottom:0.75rem;">
-          <input type="text" id="dictionary-search-input" placeholder="e.g. Serendipity, Ephemeral..." style="flex:1; padding:0.6rem 0.85rem; border-radius:8px; border:1px solid var(--border); background:var(--bg2);" onkeydown="if(event.key==='Enter') HelixTools.executeDictionarySearch()" />
-          <button class="btn-primary btn-sm" onclick="HelixTools.executeDictionarySearch()">Define</button>
-        </div>
-        <div class="filters-row" style="margin-top:0;">
-          <button class="filter-chip" onclick="HelixTools.executeDictionarySearch('Serendipity')">Serendipity</button>
-          <button class="filter-chip" onclick="HelixTools.executeDictionarySearch('Ephemeral')">Ephemeral</button>
-          <button class="filter-chip" onclick="HelixTools.executeDictionarySearch('Perspicacity')">Perspicacity</button>
-          <button class="filter-chip" onclick="HelixTools.executeDictionarySearch('Magnanimous')">Magnanimous</button>
-        </div>
-        <div id="dictionary-loading" style="display:none; padding:2rem 0; text-align:center;"><div class="spinner"></div>Looking up word...</div>
-        <div id="dictionary-result" style="display:none;"></div>
-      </div>
-
-      <div class="tool-card">
-        <h3 style="font-family:var(--heading-font); font-size:1.3rem; font-weight:800; margin-bottom:0.35rem;">✍️ Author Spotlight Explorer</h3>
-        <p style="font-size:0.82rem; color:var(--text3); margin-bottom:1rem;">Explore biographies and discover works in the global catalog.</p>
-        <div style="display:flex; gap:0.5rem;">
-          <input type="text" id="author-search-input" placeholder="e.g. Jane Austen or Rabindranath Tagore" style="flex:1; padding:0.6rem 0.85rem; border-radius:8px; border:1px solid var(--border); background:var(--bg2);" onkeydown="if(event.key==='Enter') HelixTools.executeAuthorSearch()" />
-          <button class="btn-primary btn-sm" onclick="HelixTools.executeAuthorSearch()">Explore</button>
-        </div>
-        <div id="author-loading" style="display:none; padding:2rem 0; text-align:center;"><div class="spinner"></div>Fetching biography...</div>
-        <div id="author-result" style="display:none;"></div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ════════════════════════════════════════
-     POPUPS, DRAWERS & MODALS
+     POPUPS, MODALS & COPILOT
      ════════════════════════════════════════ -->
 <div class="highlight-toolbar" id="text-highlight-toolbar">
   <button class="hl-color-btn" style="background:#fde047;" title="Yellow" onclick="HelixReader.applyHighlight('yellow')"></button>
@@ -672,51 +801,30 @@
   <div class="dict-meta" id="dict-popup-meta">noun</div>
   <div class="dict-meaning" id="dict-popup-meaning">Definition</div>
   <div class="dict-actions">
-    <button class="btn-primary btn-sm" onclick="HelixReader.savePopupVocab()">🎒 Save Vocab</button>
-    <button class="btn-secondary btn-sm" onclick="HelixReader.speakPopupWord()">🔊 Speak</button>
-  </div>
-</div>
-
-<div class="modal-overlay" id="mobile-theme-overlay" onclick="HelixApp.closeMobileThemeSheet()">
-  <div class="modal-card" onclick="event.stopPropagation()">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-      <h3 style="font-family:var(--heading-font); font-size:1.3rem;">Select Theme</h3>
-      <button onclick="HelixApp.closeMobileThemeSheet()">✕</button>
-    </div>
-    <div class="theme-slider-container" id="mobile-theme-slider" style="flex-wrap:wrap; justify-content:center;">
-      <div class="theme-slide-card" data-theme="old-money" onclick="HelixApp.applyTheme('old-money')"><span class="theme-card-emoji">📜</span><span class="theme-card-label">Ivory</span></div>
-      <div class="theme-slide-card" data-theme="sepia" onclick="HelixApp.applyTheme('sepia')"><span class="theme-card-emoji">☕</span><span class="theme-card-label">Sepia</span></div>
-      <div class="theme-slide-card" data-theme="light" onclick="HelixApp.applyTheme('light')"><span class="theme-card-emoji">☀️</span><span class="theme-card-label">Light</span></div>
-      <div class="theme-slide-card" data-theme="dark" onclick="HelixApp.applyTheme('dark')"><span class="theme-card-emoji">🌙</span><span class="theme-card-label">Charcoal</span></div>
-      <div class="theme-slide-card" data-theme="mahogany" onclick="HelixApp.applyTheme('mahogany')"><span class="theme-card-emoji">🍷</span><span class="theme-card-label">Mahogany</span></div>
-      <div class="theme-slide-card" data-theme="midnight" onclick="HelixApp.applyTheme('midnight')"><span class="theme-card-emoji">🌌</span><span class="theme-card-label">Cosmic</span></div>
-      <div class="theme-slide-card" data-theme="emerald" onclick="HelixApp.applyTheme('emerald')"><span class="theme-card-emoji">🌲</span><span class="theme-card-label">Emerald</span></div>
-      <div class="theme-slide-card" data-theme="matcha" onclick="HelixApp.applyTheme('matcha')"><span class="theme-card-emoji">🍵</span><span class="theme-card-label">Matcha</span></div>
-      <div class="theme-slide-card" data-theme="eclipse" onclick="HelixApp.applyTheme('eclipse')"><span class="theme-card-emoji">🌑</span><span class="theme-card-label">OLED</span></div>
-      <div class="theme-slide-card" data-theme="cyberpunk" onclick="HelixApp.applyTheme('cyberpunk')"><span class="theme-card-emoji">⚡</span><span class="theme-card-label">Cyber</span></div>
-    </div>
+    <button class="btn-primary btn-sm" onclick="HelixReader.savePopupVocab()">Save Vocab</button>
+    <button class="btn-secondary btn-sm" onclick="HelixReader.speakPopupWord()">Speak</button>
   </div>
 </div>
 
 <div class="modal-overlay" id="citation-modal" onclick="HelixTools.closeCitationModal()">
   <div class="modal-card" onclick="event.stopPropagation()">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-      <h3 style="font-family:var(--heading-font); font-size:1.35rem;">📜 Academic Citations</h3>
+      <h3 class="section-heading">Academic Citations</h3>
       <button onclick="HelixTools.closeCitationModal()">✕</button>
     </div>
     <div style="display:flex; flex-direction:column; gap:0.85rem;">
       <div class="record-card" style="flex-direction:column; align-items:flex-start; margin:0;">
-        <strong style="font-size:0.76rem; color:var(--accent);">APA</strong>
+        <strong style="font-size:0.74rem; color:var(--accent);">APA</strong>
         <p id="cit-apa" style="font-size:0.84rem;"></p>
         <button class="btn-secondary btn-sm" onclick="HelixTools.copyCitation('apa')">Copy APA</button>
       </div>
       <div class="record-card" style="flex-direction:column; align-items:flex-start; margin:0;">
-        <strong style="font-size:0.76rem; color:var(--accent);">MLA</strong>
+        <strong style="font-size:0.74rem; color:var(--accent);">MLA</strong>
         <p id="cit-mla" style="font-size:0.84rem;"></p>
         <button class="btn-secondary btn-sm" onclick="HelixTools.copyCitation('mla')">Copy MLA</button>
       </div>
       <div class="record-card" style="flex-direction:column; align-items:flex-start; margin:0;">
-        <strong style="font-size:0.76rem; color:var(--accent);">Chicago</strong>
+        <strong style="font-size:0.74rem; color:var(--accent);">Chicago</strong>
         <p id="cit-chicago" style="font-size:0.84rem;"></p>
         <button class="btn-secondary btn-sm" onclick="HelixTools.copyCitation('chicago')">Copy Chicago</button>
       </div>
@@ -724,26 +832,27 @@
   </div>
 </div>
 
-<aside class="copilot-sheet" id="helix-copilot-drawer">
+<aside class="modal-card" id="helix-copilot-drawer" style="display:none; position:fixed; bottom:1.25rem; right:1.25rem; width:370px; max-width:calc(100vw - 2rem); z-index:280; flex-direction:column; gap:0.75rem;">
   <div style="display:flex; justify-content:space-between; align-items:center;">
-    <strong>⚡ Helix Copilot</strong>
+    <strong>⚡ Reading Assistant</strong>
     <button onclick="HelixCopilot.toggleCopilot()">✕</button>
   </div>
-  <div id="copilot-query-box" style="display:none; font-size:0.8rem; color:var(--text3);">
-    <span id="copilot-query-text"></span>
-  </div>
-  <div id="copilot-response-text" style="font-size:0.88rem; background:var(--bg2); padding:0.75rem; border-radius:10px; border:1px solid var(--border);">
+  <div id="copilot-query-box" style="display:none; font-size:0.8rem; color:var(--text3);"><span id="copilot-query-text"></span></div>
+  <div id="copilot-response-text" style="font-size:0.86rem; background:var(--bg2); padding:0.75rem; border-radius:8px; border:1px solid var(--border);">
     Ask to open a book ("open Frankenstein"), switch themes ("sepia mode"), define a word ("define stoicism"), or navigate ("library").
   </div>
-  <pre id="copilot-json-box" style="display:none; font-size:0.74rem; background:var(--bg); padding:0.6rem; border-radius:8px; overflow:auto;"><code id="copilot-json-text"></code></pre>
-  <div style="display:flex; gap:0.45rem;">
-    <input type="text" id="copilot-input" placeholder="Type command or question..." style="flex:1; padding:0.55rem 0.75rem; border-radius:8px; border:1px solid var(--border); background:var(--bg2);" onkeydown="if(event.key==='Enter') { HelixCopilot.processInput(this.value); this.value=''; }" />
-    <button class="btn-secondary btn-sm" id="copilot-mic-btn" onclick="HelixCopilot.toggleVoiceInput()" title="Voice command">🎙️</button>
+  <pre id="copilot-json-box" style="display:none; font-size:0.74rem; background:var(--bg2); padding:0.55rem; border-radius:6px; overflow:auto;"><code id="copilot-json-text"></code></pre>
+  <div style="display:flex; gap:0.4rem;">
+    <input type="text" id="copilot-input" placeholder="Ask or command..." style="flex:1; padding:0.52rem 0.7rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2);" onkeydown="if(event.key==='Enter') { HelixCopilot.processInput(this.value); this.value=''; }" />
+    <button class="btn-secondary btn-sm" id="copilot-mic-btn" onclick="HelixCopilot.toggleVoiceInput()">🎙️</button>
     <button class="btn-primary btn-sm" onclick="const inp=document.getElementById('copilot-input'); HelixCopilot.processInput(inp.value); inp.value='';">Send</button>
   </div>
 </aside>
 
-<div class="toast" id="toast-notify">Action successful!</div>
+<div class="toast" id="toast-notify">Saved</div>
 
+<style>
+  #helix-copilot-drawer.show { display: flex !important; }
+</style>
 </body>
 </html>

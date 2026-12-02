@@ -58,9 +58,11 @@
 
     shell.classList.remove(
       'reader-surface-paper',
+      'reader-surface-ivory',
       'reader-surface-sepia',
       'reader-surface-parchment',
       'reader-surface-sage',
+      'reader-surface-charcoal',
       'reader-surface-slate',
       'reader-surface-oled'
     );
@@ -209,12 +211,18 @@
     if (!st.reading.includes(bookId)) {
       st.reading.unshift(bookId);
     }
+    if (!st.libraryBooks) st.libraryBooks = [];
+    if (!st.libraryBooks.includes(bookId)) st.libraryBooks.unshift(bookId);
+    if (!st.recentBooks) st.recentBooks = [];
+    st.recentBooks = [bookId, ...st.recentBooks.filter((id) => id !== bookId)].slice(0, 12);
+
     activeChapterIdx = st.chapterIndex[bookId] || 0;
     activePageIdx = 0;
     easyActiveIdx = 0;
     app.saveCurrentState();
 
     // Navigate directly to reader page
+    document.body.classList.add('in-reader');
     app.showReaderView();
     applyReaderPreferences();
 
@@ -428,6 +436,7 @@
   function closeReader() {
     stopAudio();
     closeAllDrawers();
+    document.body.classList.remove('in-reader');
     const app = getApp();
     if (activeBook) {
       app.openBookDetails(activeBook.id);
