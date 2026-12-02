@@ -133,16 +133,38 @@
     surface: 'match',
     fontFamily: 'lora',
     fontSize: 19,
+    fontWeight: 400,
     lineHeight: 1.85,
+    paraSpacing: 1.25,
+    pageMargin: 'balanced',
     maxWidth: 720,
     textAlign: 'left',
     mode: 'scroll',
+    direction: 'auto',
+    dropCaps: false,
+    pageTurnAnim: true,
+    autoHideNav: false,
+    customBgColor: '',
     dyslexic: false,
     bionic: false,
     ruler: false,
     rulerHeight: 48,
     easyMode: false
   };
+
+  function loadReaderPrefs() {
+    try {
+      const raw = safeStore.getItem('helix_v2_reader_prefs');
+      if (raw) return { ...defaultReaderPrefs, ...JSON.parse(raw) };
+    } catch (_) {}
+    return { ...defaultReaderPrefs };
+  }
+
+  function saveReaderPrefs(prefs) {
+    try {
+      safeStore.setItem('helix_v2_reader_prefs', JSON.stringify({ ...defaultReaderPrefs, ...(prefs || {}) }));
+    } catch (_) {}
+  }
 
   function createEmptyUserState() {
     return {
@@ -168,11 +190,12 @@
       bookmarks: {},
       highlights: [],
       notes: [],
+      characterNotes: {},
       vocab: [],
       xp: 0,
       badges: [],
       covers: {},
-      readerPrefs: { ...defaultReaderPrefs }
+      readerPrefs: loadReaderPrefs()
     };
   }
 
@@ -180,13 +203,15 @@
     const key = username ? `helix_v2_state_${username.toLowerCase()}` : 'helix_v2_guest_state';
     const raw = safeStore.getItem(key);
     const base = createEmptyUserState();
-    if (!raw) return base;
+    const indepPrefs = loadReaderPrefs();
+    if (!raw) return { ...base, readerPrefs: indepPrefs };
     try {
       const parsed = JSON.parse(raw);
       return {
         ...base,
         ...parsed,
-        readerPrefs: { ...defaultReaderPrefs, ...(parsed.readerPrefs || {}) }
+        characterNotes: parsed.characterNotes || {},
+        readerPrefs: { ...defaultReaderPrefs, ...(parsed.readerPrefs || {}), ...indepPrefs }
       };
     } catch (_) {
       return base;
@@ -195,6 +220,7 @@
 
   function saveLocalState(username, stateObj) {
     const key = username ? `helix_v2_state_${username.toLowerCase()}` : 'helix_v2_guest_state';
+    if (stateObj.readerPrefs) saveReaderPrefs(stateObj.readerPrefs);
     const serializable = {
       theme: stateObj.theme,
       libraryBooks: stateObj.libraryBooks,
@@ -212,6 +238,7 @@
       bookmarks: stateObj.bookmarks,
       highlights: stateObj.highlights,
       notes: stateObj.notes,
+      characterNotes: stateObj.characterNotes || {},
       vocab: stateObj.vocab,
       xp: stateObj.xp,
       badges: stateObj.badges,
@@ -349,6 +376,8 @@
   global.HelixStorage = {
     safeStore,
     defaultReaderPrefs,
+    loadReaderPrefs,
+    saveReaderPrefs,
     createEmptyUserState,
     loadLocalState,
     saveLocalState,

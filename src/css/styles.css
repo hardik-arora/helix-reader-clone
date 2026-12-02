@@ -1020,6 +1020,16 @@ textarea:focus-visible,
   gap: 0.75rem;
   background: var(--r-page, var(--surface));
   border-bottom: 1px solid var(--r-border, var(--border));
+  transition: opacity 0.28s ease, transform 0.28s ease;
+}
+.reader-shell.nav-autohidden .reader-nav {
+  opacity: 0.08;
+  transform: translateY(-6px);
+}
+.reader-shell.nav-autohidden .reader-nav:hover,
+.reader-shell.nav-autohidden .reader-nav:focus-within {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .reader-nav-left, .reader-controls { display: flex; align-items: center; gap: 0.35rem; }
@@ -1056,8 +1066,37 @@ textarea:focus-visible,
   background: var(--r-page, var(--surface));
   border: 1px solid var(--r-border, var(--border));
   border-radius: var(--radius-lg);
-  padding: 2.5rem clamp(1.25rem, 4vw, 3.25rem);
+  padding: 2.5rem var(--reader-page-pad, clamp(1.25rem, 4vw, 3.25rem));
   box-shadow: var(--shadow);
+  transition: max-width 0.22s ease, background-color 0.22s ease;
+}
+
+.reader-viewport.is-double-spread {
+  max-width: min(1160px, 95vw);
+}
+
+.reader-double-columns {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2.25rem;
+}
+
+@media (min-width: 980px) {
+  .reader-viewport.is-double-spread .reader-double-columns {
+    grid-template-columns: 1fr 1fr;
+    gap: 3.5rem;
+    position: relative;
+  }
+  .reader-viewport.is-double-spread .reader-double-columns::after {
+    content: '';
+    position: absolute;
+    top: 0.5rem;
+    bottom: 0.5rem;
+    left: 50%;
+    width: 1px;
+    background: var(--r-border, var(--border));
+    opacity: 0.7;
+  }
 }
 
 .reader-chapter-header {
@@ -1085,12 +1124,43 @@ textarea:focus-visible,
 .reader-content-text {
   font-family: var(--reader-active-font, var(--reader-font));
   font-size: 19px;
+  font-weight: var(--reader-font-weight, 400);
   line-height: 1.85;
   color: var(--r-text, var(--text));
 }
-.reader-content-text p { margin-bottom: 1.25em; }
-.dyslexic-font { font-family: 'Inter', Verdana, sans-serif !important; letter-spacing: 0.06em !important; word-spacing: 0.14em !important; }
+.reader-content-text p { margin-bottom: var(--reader-para-gap, 1.25em); }
+.reader-content-text.reader-drop-caps p:first-of-type::first-letter {
+  font-family: var(--heading-font);
+  float: left;
+  font-size: 3.4em;
+  line-height: 0.85;
+  padding-right: 0.14em;
+  padding-top: 0.05em;
+  font-weight: 700;
+  color: var(--r-accent, var(--accent));
+}
+.reader-content-text.page-turn-anim {
+  animation: pageTurnFade 0.24s ease;
+}
+@keyframes pageTurnFade {
+  from { opacity: 0.35; transform: translateX(6px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.dyslexic-font { font-family: 'Atkinson Hyperlegible', 'Inter', Verdana, sans-serif !important; letter-spacing: 0.055em !important; word-spacing: 0.14em !important; }
+.speaking-para { background: rgba(166, 131, 75, 0.11); border-radius: 6px; padding: 0.25rem 0.4rem; margin-left: -0.4rem; margin-right: -0.4rem; transition: background 0.2s ease; }
 .speaking-word { background: var(--gold-soft); border-radius: 3px; padding: 0 2px; }
+.study-gen-badge {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 0.18rem 0.5rem;
+  border-radius: 99px;
+  background: var(--gold-soft);
+  color: var(--accent2);
+  margin-bottom: 0.5rem;
+}
 
 mark.helix-hl { border-radius: 3px; padding: 0.05em 0.14em; color: inherit; }
 mark.helix-hl-yellow { background: rgba(234, 179, 8, 0.34); }
@@ -1491,9 +1561,15 @@ mark.helix-hl-pink   { background: rgba(236, 72, 153, 0.3); }
   .books-grid { grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 1rem; }
   .book-card { width: 150px; }
   .search-controls-bar { grid-template-columns: 1fr; }
-  .reader-nav-title { max-width: 120px; }
+  .reader-nav { height: auto; min-height: 54px; flex-wrap: wrap; padding: 0.45rem 0.75rem; gap: 0.4rem; }
+  .reader-nav-left { min-width: 0; max-width: 100%; }
+  .reader-nav-title { max-width: 140px; font-size: 0.92rem; }
   .reader-nav-progress { display: none; }
-  .reader-viewport { padding: 1.4rem 1rem; }
+  .reader-controls { width: 100%; justify-content: space-between; overflow-x: auto; scrollbar-width: none; gap: 0.2rem; }
+  .reader-controls::-webkit-scrollbar { display: none; }
+  .reader-btn { height: 32px; min-width: 30px; padding: 0 0.4rem; font-size: 0.78rem; flex-shrink: 0; }
+  .reader-workspace { padding: 1rem 0.7rem 4.5rem; }
+  .reader-viewport { max-width: 100%; padding: 1.35rem 1rem; }
   .record-card { flex-direction: column; align-items: flex-start; }
   .toast { bottom: 4.8rem; }
 }

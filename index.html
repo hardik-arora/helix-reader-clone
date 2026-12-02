@@ -9,7 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📖</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=EB+Garamond:ital,wght@0,400..700;1,400..700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=EB+Garamond:ital,wght@0,400..700;1,400..700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="src/css/themes.css" />
   <link rel="stylesheet" href="src/css/styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js" defer></script>
@@ -550,6 +550,7 @@
             <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-search-drawer')" title="Search in book">🔍</button>
             <button class="reader-btn" id="reader-bookmark-btn" onclick="HelixReader.toggleBookmark()" title="Bookmark chapter">🔖</button>
             <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-notes-drawer')" title="Bookmarks &amp; Notes">📝</button>
+            <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-assist-drawer')" title="Reading Companion (Summary, Vocab, Characters, Quiz)">✨</button>
             <button class="reader-btn" onclick="HelixReader.toggleAudioBar()" title="Narration &amp; Soundscapes">🔊</button>
             <button class="reader-btn" onclick="HelixReader.toggleFontConfig()" title="Typography &amp; Surface">Aa</button>
             <button class="reader-btn" onclick="HelixTools.openCitationModal()" title="Cite">📜</button>
@@ -568,6 +569,11 @@
           <div class="reader-drawer-body" id="reader-notes-list"></div>
         </aside>
 
+        <aside class="reader-drawer right" id="reader-assist-drawer">
+          <div class="reader-drawer-header"><span>Study Companion</span><button onclick="HelixReader.closeAllDrawers()">✕</button></div>
+          <div class="reader-drawer-body" id="reader-assist-body"></div>
+        </aside>
+
         <aside class="reader-drawer right" id="reader-search-drawer">
           <div class="reader-drawer-header"><span>Search Inside Book</span><button onclick="HelixReader.closeAllDrawers()">✕</button></div>
           <div class="reader-drawer-body">
@@ -581,50 +587,79 @@
 
         <div class="font-config-panel" id="font-config-panel">
           <div>
-            <span class="config-label">Reader Surface</span>
+            <span class="config-label">Reading Theme</span>
             <div class="reader-theme-swatches">
-              <button class="reader-theme-swatch" data-reader-surface="match" onclick="HelixReader.setSurface('match')">App Theme</button>
-              <button class="reader-theme-swatch" data-reader-surface="ivory" style="background:#faf7f2; color:#1e1b18;" onclick="HelixReader.setSurface('ivory')">Ivory</button>
-              <button class="reader-theme-swatch" data-reader-surface="paper" style="background:#fff; color:#1c1e21;" onclick="HelixReader.setSurface('paper')">Paper</button>
-              <button class="reader-theme-swatch" data-reader-surface="sepia" style="background:#f2e9d5; color:#3a2e1b;" onclick="HelixReader.setSurface('sepia')">Sepia</button>
-              <button class="reader-theme-swatch" data-reader-surface="sage" style="background:#e7efe9; color:#1c2b21;" onclick="HelixReader.setSurface('sage')">Sage</button>
-              <button class="reader-theme-swatch" data-reader-surface="charcoal" style="background:#141312; color:#ebe4d8;" onclick="HelixReader.setSurface('charcoal')">Charcoal</button>
+              <button class="reader-theme-swatch" data-reader-surface="paper" style="background:#ffffff; color:#1c1e21;" onclick="HelixReader.setSurface('paper')">Paper White</button>
+              <button class="reader-theme-swatch" data-reader-surface="sepia" style="background:#f2e9d5; color:#3a2e1b;" onclick="HelixReader.setSurface('sepia')">Warm Sepia</button>
+              <button class="reader-theme-swatch" data-reader-surface="grey" style="background:#e5e7eb; color:#1f2328;" onclick="HelixReader.setSurface('grey')">Soft Grey</button>
+              <button class="reader-theme-swatch" data-reader-surface="forest" style="background:#0f2119; color:#e6f0ea;" onclick="HelixReader.setSurface('forest')">Forest Green</button>
+              <button class="reader-theme-swatch" data-reader-surface="midnight" style="background:#0d1117; color:#e6edf3;" onclick="HelixReader.setSurface('midnight')">Midnight Black</button>
+              <button class="reader-theme-swatch" data-reader-surface="oled" style="background:#000000; color:#dad6ce;" onclick="HelixReader.setSurface('oled')">OLED Black</button>
+              <button class="reader-theme-swatch" data-reader-surface="highcontrast" style="background:#000000; color:#ffe600; border-color:#ffffff;" onclick="HelixReader.setSurface('highcontrast')">High Contrast</button>
+              <button class="reader-theme-swatch" data-reader-surface="match" onclick="HelixReader.setSurface('match')">App Default</button>
+            </div>
+            <div style="display:flex; align-items:center; gap:0.5rem; margin-top:0.45rem;">
+              <label for="reader-custom-bg-input" style="font-size:0.72rem; color:var(--text3);">Custom Tint:</label>
+              <input type="color" id="reader-custom-bg-input" value="#faf7f2" onchange="HelixReader.setCustomBgColor(this.value)" style="width:28px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px;" />
+              <button class="btn-secondary btn-sm" style="padding:0.15rem 0.45rem; font-size:0.7rem;" onclick="HelixReader.setCustomBgColor('')">Reset</button>
             </div>
           </div>
           <div>
-            <span class="config-label">Layout Mode</span>
+            <span class="config-label">Page Layout &amp; Direction</span>
             <div class="btn-group">
-              <button class="btn-group-btn" data-reader-mode="scroll" onclick="HelixReader.setMode('scroll')">Continuous Scroll</button>
-              <button class="btn-group-btn" data-reader-mode="paginated" onclick="HelixReader.setMode('paginated')">Paginated</button>
+              <button class="btn-group-btn" data-reader-mode="paginated" onclick="HelixReader.setMode('paginated')">Single Page</button>
+              <button class="btn-group-btn" data-reader-mode="double" onclick="HelixReader.setMode('double')">Double Spread</button>
+              <button class="btn-group-btn" data-reader-mode="scroll" onclick="HelixReader.setMode('scroll')">Continuous</button>
+            </div>
+            <div class="btn-group">
+              <button class="btn-group-btn" data-reader-dir="auto" onclick="HelixReader.setDirection('auto')">Dir: Auto</button>
+              <button class="btn-group-btn" data-reader-dir="ltr" onclick="HelixReader.setDirection('ltr')">LTR</button>
+              <button class="btn-group-btn" data-reader-dir="rtl" onclick="HelixReader.setDirection('rtl')">RTL</button>
             </div>
           </div>
           <div>
-            <span class="config-label">Typeface</span>
-            <div class="btn-group">
-              <button class="btn-group-btn" data-reader-font="lora" onclick="HelixReader.setFontFamily('lora')">Lora</button>
+            <span class="config-label">Typeface &amp; Weight</span>
+            <div class="btn-group" style="flex-wrap:wrap;">
+              <button class="btn-group-btn" data-reader-font="lora" onclick="HelixReader.setFontFamily('lora')">Lora Serif</button>
               <button class="btn-group-btn" data-reader-font="garamond" onclick="HelixReader.setFontFamily('garamond')">Garamond</button>
+              <button class="btn-group-btn" data-reader-font="atkinson" onclick="HelixReader.setFontFamily('atkinson')">Atkinson</button>
               <button class="btn-group-btn" data-reader-font="inter" onclick="HelixReader.setFontFamily('inter')">Sans</button>
               <button class="btn-group-btn" data-reader-font="mono" onclick="HelixReader.setFontFamily('mono')">Mono</button>
+            </div>
+            <div class="btn-group">
+              <button class="btn-group-btn" data-reader-weight="400" onclick="HelixReader.setFontWeight(400)">Regular</button>
+              <button class="btn-group-btn" data-reader-weight="500" onclick="HelixReader.setFontWeight(500)">Medium</button>
+              <button class="btn-group-btn" data-reader-weight="600" onclick="HelixReader.setFontWeight(600)">SemiBold</button>
             </div>
           </div>
           <div>
             <span class="config-label">Font Size: <span id="font-size-val">19px</span></span>
-            <input type="range" min="14" max="30" value="19" step="1" style="width:100%; margin-top:0.3rem; accent-color:var(--accent);" oninput="HelixReader.setFontSize(this.value)" />
+            <input type="range" id="reader-fontsize-slider" min="14" max="30" value="19" step="1" style="width:100%; margin-top:0.3rem; accent-color:var(--accent);" oninput="HelixReader.setFontSize(this.value)" />
           </div>
           <div>
-            <span class="config-label">Line Spacing</span>
+            <span class="config-label">Line &amp; Paragraph Spacing</span>
             <div class="btn-group">
-              <button class="btn-group-btn" data-reader-spacing="1.45" onclick="HelixReader.setLineHeight(1.45)">Compact</button>
-              <button class="btn-group-btn" data-reader-spacing="1.85" onclick="HelixReader.setLineHeight(1.85)">Balanced</button>
-              <button class="btn-group-btn" data-reader-spacing="2.3" onclick="HelixReader.setLineHeight(2.3)">Spacious</button>
+              <button class="btn-group-btn" data-reader-spacing="1.45" onclick="HelixReader.setLineHeight(1.45)">Line 1.45</button>
+              <button class="btn-group-btn" data-reader-spacing="1.85" onclick="HelixReader.setLineHeight(1.85)">Line 1.85</button>
+              <button class="btn-group-btn" data-reader-spacing="2.25" onclick="HelixReader.setLineHeight(2.25)">Line 2.25</button>
+            </div>
+            <div class="btn-group">
+              <button class="btn-group-btn" data-reader-paraspacing="0.8" onclick="HelixReader.setParaSpacing(0.8)">Para Tight</button>
+              <button class="btn-group-btn" data-reader-paraspacing="1.25" onclick="HelixReader.setParaSpacing(1.25)">Natural</button>
+              <button class="btn-group-btn" data-reader-paraspacing="1.75" onclick="HelixReader.setParaSpacing(1.75)">Airy</button>
             </div>
           </div>
           <div>
-            <span class="config-label">Column Width &amp; Alignment</span>
+            <span class="config-label">Margins, Width &amp; Alignment</span>
+            <div class="btn-group">
+              <button class="btn-group-btn" data-reader-margin="tight" onclick="HelixReader.setPageMargin('tight')">Margin Tight</button>
+              <button class="btn-group-btn" data-reader-margin="balanced" onclick="HelixReader.setPageMargin('balanced')">Balanced</button>
+              <button class="btn-group-btn" data-reader-margin="generous" onclick="HelixReader.setPageMargin('generous')">Wide</button>
+            </div>
             <div class="btn-group">
               <button class="btn-group-btn" data-reader-width="580" onclick="HelixReader.setMaxWidth(580)">Narrow</button>
               <button class="btn-group-btn" data-reader-width="720" onclick="HelixReader.setMaxWidth(720)">Medium</button>
-              <button class="btn-group-btn" data-reader-width="900" onclick="HelixReader.setMaxWidth(900)">Wide</button>
+              <button class="btn-group-btn" data-reader-width="920" onclick="HelixReader.setMaxWidth(920)">Wide</button>
             </div>
             <div class="btn-group">
               <button class="btn-group-btn" data-reader-align="left" onclick="HelixReader.setTextAlign('left')">Left</button>
@@ -632,7 +667,12 @@
             </div>
           </div>
           <div>
-            <span class="config-label">Focus &amp; Accessibility</span>
+            <span class="config-label">Book Craft &amp; Accessibility</span>
+            <div class="btn-group">
+              <button class="btn-group-btn" id="btn-drop-caps" onclick="HelixReader.toggleDropCaps()">Drop Caps</button>
+              <button class="btn-group-btn" id="btn-page-anim" onclick="HelixReader.togglePageTurnAnim()">Turn Motion</button>
+              <button class="btn-group-btn" id="btn-autohide-nav" onclick="HelixReader.toggleAutoHideNav()">Auto-Hide Bar</button>
+            </div>
             <div class="btn-group">
               <button class="btn-group-btn" id="profile-std" onclick="HelixReader.setDyslexic(false)">Standard</button>
               <button class="btn-group-btn" id="profile-dys" onclick="HelixReader.setDyslexic(true)">Dyslexic Spacing</button>
@@ -649,18 +689,31 @@
         </div>
 
         <div class="audio-controls-bar" id="audio-controls-bar">
+          <button class="audio-btn" onclick="HelixReader.prevAudioParagraph()" title="Previous paragraph">⏮</button>
           <button class="audio-btn" id="audio-play-btn" onclick="HelixReader.startAudio()" title="Play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
           <button class="audio-btn" id="audio-pause-btn" onclick="HelixReader.pauseAudio()" title="Pause" style="display:none;"><svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg></button>
+          <button class="audio-btn" onclick="HelixReader.nextAudioParagraph()" title="Next paragraph">⏭</button>
           <button class="audio-btn" onclick="HelixReader.stopAudio()" title="Stop"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg></button>
-          <select id="audio-voice-select" onchange="HelixReader.changeAudioVoice(this.value)" aria-label="Voice">
-            <option value="female">Female Voice</option>
-            <option value="male">Male Voice</option>
+          <select id="audio-lang-select" onchange="HelixReader.changeAudioLanguage(this.value)" aria-label="Language">
+            <option value="en">Lang: EN</option>
+          </select>
+          <select id="audio-voice-select" onchange="HelixReader.changeAudioVoice(this.value)" aria-label="Voice" style="max-width:165px;">
+            <option value="auto">Auto Voice</option>
           </select>
           <select id="audio-speed-select" onchange="HelixReader.changeAudioSpeed(this.value)" aria-label="Speed">
+            <option value="0.75">0.75x</option>
             <option value="0.85">0.85x</option>
             <option value="1" selected>1.0x</option>
             <option value="1.25">1.25x</option>
             <option value="1.5">1.5x</option>
+            <option value="1.75">1.75x</option>
+          </select>
+          <select id="audio-sleep-select" onchange="HelixReader.setSleepTimer(this.value)" aria-label="Sleep Timer">
+            <option value="0" selected>Sleep: Off</option>
+            <option value="5">5 min</option>
+            <option value="15">15 min</option>
+            <option value="30">30 min</option>
+            <option value="chapter">End of Ch.</option>
           </select>
           <select id="audio-soundscape-select" onchange="HelixReader.changeSoundscape(this.value)" aria-label="Ambience">
             <option value="none" selected>No Ambience</option>
@@ -669,7 +722,7 @@
             <option value="fire">Fireplace</option>
             <option value="cosmic">Ambient</option>
           </select>
-          <input type="range" id="soundscape-volume" min="0" max="1" step="0.05" value="0.3" style="width:55px; accent-color:var(--accent);" oninput="HelixReader.setSoundscapeVolume(this.value)" aria-label="Volume" />
+          <input type="range" id="soundscape-volume" min="0" max="1" step="0.05" value="0.3" style="width:50px; accent-color:var(--accent);" oninput="HelixReader.setSoundscapeVolume(this.value)" aria-label="Volume" />
         </div>
 
         <div class="focus-ruler-overlay" id="focus-ruler-overlay"></div>
@@ -799,13 +852,37 @@
 <!-- ════════════════════════════════════════
      POPUPS, MODALS & COPILOT
      ════════════════════════════════════════ -->
-<div class="highlight-toolbar" id="text-highlight-toolbar">
+<div class="highlight-toolbar" id="text-highlight-toolbar" style="flex-wrap:wrap; max-width:94vw;">
   <button class="hl-color-btn" style="background:#fde047;" title="Yellow" onclick="HelixReader.applyHighlight('yellow')"></button>
   <button class="hl-color-btn" style="background:#4ade80;" title="Green" onclick="HelixReader.applyHighlight('green')"></button>
   <button class="hl-color-btn" style="background:#60a5fa;" title="Blue" onclick="HelixReader.applyHighlight('blue')"></button>
   <button class="hl-color-btn" style="background:#f472b6;" title="Pink" onclick="HelixReader.applyHighlight('pink')"></button>
-  <button class="btn-secondary btn-sm" style="padding:0.2rem 0.55rem;" onclick="HelixReader.addMarginNote()">Note</button>
+  <button class="btn-secondary btn-sm" style="padding:0.2rem 0.5rem;" onclick="HelixReader.addMarginNote()" title="Add Note">Note</button>
+  <button class="btn-secondary btn-sm" style="padding:0.2rem 0.5rem;" onclick="HelixReader.bookmarkSelection()" title="Bookmark Passage">🔖</button>
+  <button class="btn-secondary btn-sm" style="padding:0.2rem 0.5rem;" onclick="HelixReader.searchSelection()" title="Search in Book">🔎</button>
+  <button class="btn-secondary btn-sm" style="padding:0.2rem 0.5rem;" onclick="HelixReader.copySelection()" title="Copy Text">Copy</button>
+  <button class="btn-secondary btn-sm" style="padding:0.2rem 0.5rem;" onclick="HelixReader.translateSelection()" title="Translate Passage">🌐</button>
   <button class="btn-primary btn-sm" style="padding:0.2rem 0.55rem;" onclick="HelixReader.defineSelection()">Define</button>
+</div>
+
+<div class="dict-panel" id="translate-popup-panel" style="left:1.5rem; right:auto;">
+  <div class="dict-header">
+    <div class="dict-word" style="font-size:1.05rem;">Passage Translation</div>
+    <button onclick="document.getElementById('translate-popup-panel').classList.remove('show')">✕</button>
+  </div>
+  <div style="display:flex; gap:0.4rem; margin:0.45rem 0;">
+    <select id="translate-target-lang" class="editorial-select" style="flex:1; padding:0.28rem 0.5rem; font-size:0.78rem;" onchange="HelixReader.translateSelection()">
+      <option value="es">Spanish</option>
+      <option value="fr">French</option>
+      <option value="de">German</option>
+      <option value="hi">Hindi</option>
+      <option value="ar">Arabic</option>
+      <option value="ja">Japanese</option>
+      <option value="pt">Portuguese</option>
+    </select>
+  </div>
+  <div id="translate-popup-result" style="font-size:0.86rem; line-height:1.55; margin-bottom:0.45rem;"></div>
+  <div style="font-size:0.7rem; color:var(--text3);">Machine translation via authorized external service (MyMemory API). Does not alter original text.</div>
 </div>
 
 <div class="dict-panel" id="dict-popup-panel">
