@@ -147,9 +147,114 @@
     return derived.hash === userRecord.passwordHash;
   }
 
+  const ALLOWED_BOOK_TAGS = new Set([
+    'P', 'DIV', 'SPAN', 'BR', 'HR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+    'BLOCKQUOTE', 'PRE', 'CODE', 'EM', 'STRONG', 'I', 'B', 'U', 'S',
+    'SMALL', 'SUP', 'SUB', 'UL', 'OL', 'LI', 'DL', 'DT', 'DD',
+    'FIGURE', 'FIGCAPTION', 'IMG', 'A', 'ASIDE', 'SECTION',
+    'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'CAPTION'
+  ]);
+
+  const DROP_SUBTREE_TAGS = new Set([
+    'SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'APPLET',
+    'FORM', 'INPUT', 'BUTTON', 'TEXTAREA', 'SELECT', 'OPTION',
+    'LINK', 'META', 'BASE', 'NOSCRIPT', 'TEMPLATE', 'SVG'
+  ]);
+
+  function sanitizeBookImageSrc(rawSrc, allowBlob = false) {
+    if (!rawSrc || typeof rawSrc !== 'string') return '';
+    const trimmed = rawSrc.trim();
+    if (!trimmed) return '';
+    if (allowBlob && trimmed.startsWith('blob:')) return trimmed;
+    if (/^data:image\/(png|jpeg|jpg|gif|webp);base64,/i.test(trimmed)) return trimmed;
+    return sanitizeUrl(trimmed);
+  }
+
+  function sanitizeBookHtml(rawHtml, options = {}) {
+    if (!rawHtml || typeof rawHtml !== 'string') return '';
+    const doc = new DOMParser().parseFromString(rawHtml, 'text/html');
+    const body = doc.body;
+    if (!body) return '';
+
+    const walk = (node) => {
+      const children = Array.from(node.childNodes);
+      for (const child of children) {
+        if (child.nodeType === 8) {
+          child.remove();
+          continue;
+        }
+        if (child.nodeType !== 1) continue;
+
+        if (DROP_SUBTREE_TAGS.has(child.tagName)) {
+          child.remove();
+          continue;
+        }
+
+        walk(child);
+
+        if (!ALLOWED_BOOK_TAGS.has(child.tagName)) {
+          // Unwrap unknown/layout tags while keeping safe text children
+          const frag = doc.createDocumentFragment();
+          while (child.firstChild) frag.appendChild(child.firstChild);
+          child.replaceWith(frag);
+          continue;
+        }
+
+        const attrs = Array.from(child.attributes);
+        for (const attr of attrs) {
+          const name = attr.name.toLowerCase();
+          if (name.startsWith('on') || name === 'srcdoc' || name === 'style') {
+            child.removeAttribute(attr.name);
+            continue;
+          }
+          if (child.tagName === 'IMG') {
+            if (name === 'src') {
+              const cleanSrc = sanitizeBookImageSrc(attr.value, Boolean(options.allowBlobImages));
+              if (cleanSrc) child.setAttribute('src', cleanSrc);
+              else child.remove();
+            } else if (!['alt', 'title', 'class'].includes(name)) {
+              child.removeAttribute(attr.name);
+            }
+          } else if (child.tagName === 'A') {
+            if (name === 'href') {
+              const val = attr.value.trim();
+              if (val.startsWith('#')) {
+                child.setAttribute('href', val);
+                child.setAttribute('data-internal-anchor', val.slice(1));
+              } else {
+                const safeHref = sanitizeUrl(val);
+                if (safeHref) {
+                  child.setAttribute('href', safeHref);
+                  child.setAttribute('target', '_blank');
+                  child.setAttribute('rel', 'noopener noreferrer');
+                } else {
+                  child.removeAttribute('href');
+                }
+              }
+            } else if (!['title', 'id', 'class', 'role', 'epub:type'].includes(name)) {
+              child.removeAttribute(attr.name);
+            }
+          } else if (!['id', 'class', 'title', 'role', 'colspan', 'rowspan', 'epub:type'].includes(name)) {
+            child.removeAttribute(attr.name);
+          }
+        }
+
+        if (child.tagName === 'IMG') {
+          child.setAttribute('loading', 'lazy');
+          child.setAttribute('decoding', 'async');
+          if (!child.getAttribute('src')) child.remove();
+        }
+      }
+    };
+
+    walk(body);
+    return body.innerHTML;
+  }
+
   global.HelixSecurity = {
     escapeHtml,
     sanitizeUrl,
+    sanitizeBookHtml,
     getFallbackCoverSvg,
     hashPassword,
     verifyPassword

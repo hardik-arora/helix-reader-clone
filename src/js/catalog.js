@@ -155,14 +155,17 @@
     }
     if (formats.length === 0) formats.push(availabilityStatus === 'externally_borrowable' ? 'Open Library Borrow' : 'Web Preview');
 
-    const copyrightStatus = raw.isCustom
+    const copyrightStatus = raw.copyrightStatus || (raw.isCustom
       ? 'Personal'
-      : (isPublicDomain ? 'Public Domain' : 'Copyrighted');
+      : (isPublicDomain ? 'Public Domain' : 'Copyrighted'));
+    const copyrightScope = raw.copyrightScope || (isPublicDomain
+      ? (pubYear < 1900 ? 'Public Domain Worldwide' : 'Public Domain in US (pre-1928); verify local copyright term')
+      : 'In Copyright');
     const licenceInfo = raw.licenceInfo || (
       raw.isCustom
         ? 'Personal Imported Copy (Local Browser Storage)'
         : (isPublicDomain
-            ? 'Public Domain (Pre-1928 / Open Access Edition)'
+            ? `${copyrightScope} · Open Access Edition`
             : 'In Copyright — Preview or Library Borrow Only')
     );
 
@@ -183,6 +186,7 @@
       id: raw.id || raw.resource_id || `cat-${index + 1}`,
       title,
       author,
+      translator: String(raw.translator || '').trim(),
       description,
       summary: description,
       coverUrl,
@@ -214,7 +218,9 @@
       contentSource,
       source: contentSource,
       copyrightStatus,
+      copyrightScope,
       licenceInfo,
+      fullTextBundle: raw.fullTextBundle || (isPublicDomain && raw.id ? `data/books/${raw.id}.json` : ''),
       readingProgress: 0,
       excerpt: String(raw.excerpt || '').trim(),
       keywords,
@@ -264,7 +270,10 @@
           contentSource: existing.public_domain ? existing.contentSource : (norm.contentSource || existing.contentSource),
           source: existing.public_domain ? existing.source : (norm.source || existing.source),
           copyrightStatus: existing.public_domain ? existing.copyrightStatus : norm.copyrightStatus,
+          copyrightScope: existing.public_domain ? existing.copyrightScope : norm.copyrightScope,
           licenceInfo: existing.public_domain ? existing.licenceInfo : norm.licenceInfo,
+          translator: existing.translator || norm.translator,
+          fullTextBundle: existing.fullTextBundle || norm.fullTextBundle,
           availableFormats: existing.public_domain ? existing.availableFormats : norm.availableFormats,
           excerpt: norm.excerpt || existing.excerpt,
           description: norm.description.length > existing.description.length ? norm.description : existing.description,
@@ -310,8 +319,34 @@
       console.warn('CSV load warning:', e);
     }
 
-    // Return unique instances preserving order
-    return Array.from(new Set(byKey.values()));
+    let manifest = {};
+    try {
+      const manRes = await fetch('data/books/manifest.json');
+      if (manRes.ok) manifest = await manRes.json();
+    } catch (_) {}
+
+    const catalogList = Array.from(new Set(byKey.values()));
+    for (const book of catalogList) {
+      const m = manifest[book.id];
+      if (m && m.verifiedComplete) {
+        book.fullTextBundle = m.file;
+        book.verifiedComplete = true;
+        book.bundledWordCount = m.wordCount || 0;
+        book.bundledChapters = m.chapterCount || 0;
+        book.fullTextAvailable = true;
+        book.availabilityStatus = 'full_text';
+        if (m.copyrightScope) {
+          book.copyrightScope = m.copyrightScope;
+        }
+      } else if (book.public_domain && !book.wikisourceTitle && !book.archiveId) {
+        book.fullTextBundle = '';
+        if (!book.gutenbergId) {
+          book.fullTextAvailable = false;
+          book.availabilityStatus = 'externally_borrowable';
+        }
+      }
+    }
+    return catalogList;
   }
 
   global.HelixCatalog = {

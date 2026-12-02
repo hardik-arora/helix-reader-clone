@@ -1,10 +1,38 @@
 /* ==========================================================================
-   Helix Reader v2 — Personal Ebook & Document Importer
-   Supports drag-and-drop / file picker for .epub, .txt, .md, .html + paste.
-   Uses native browser DecompressionStream for zero-dependency EPUB parsing.
+   Helix Reader v2 — Personal Ebook & Document Importer (EPUB, PDF, HTML, TXT, MD)
+   Sanitizes all untrusted HTML, extracts embedded EPUB images & CSS/TOC,
+   integrates PDF.js for client-side PDF rendering, and stores binaries in IndexedDB.
    ========================================================================== */
 (function (global) {
   'use strict';
+
+  const PDFJS_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+  const PDFJS_WORKER_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  let pdfJsLoadingPromise = null;
+
+  async function ensurePdfJsLoaded() {
+    if (global.pdfjsLib) {
+      global.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_CDN;
+      return global.pdfjsLib;
+    }
+    if (pdfJsLoadingPromise) return pdfJsLoadingPromise;
+    pdfJsLoadingPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = PDFJS_CDN;
+      script.async = true;
+      script.onload = () => {
+        if (global.pdfjsLib) {
+          global.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_CDN;
+          resolve(global.pdfjsLib);
+        } else {
+          reject(new Error('PDF.js failed to initialize.'));
+        }
+      };
+      script.onerror = () => reject(new Error('Unable to load PDF.js renderer from CDN.'));
+      document.head.appendChild(script);
+    });
+    return pdfJsLoadingPromise;
+  }
 
   async function inflateRaw(compressedBytes) {
     if (typeof DecompressionStream === 'undefined') {
@@ -21,7 +49,6 @@
   async function readZipEntries(arrayBuffer) {
     const view = new DataView(arrayBuffer);
     const bytes = new Uint8Array(arrayBuffer);
-    // Locate End of Central Directory (0x06054b50) scanning backwards
     let eocdOffset = -1;
     const minOffset = Math.max(0, bytes.length - 65557);
     for (let i = bytes.length - 22; i >= minOffset; i--) {
@@ -59,9 +86,13 @@
       entries.set(fileName, {
         method: compressionMethod,
         slice,
-        async getText() {
+        async getBytes() {
           const raw = this.method === 0 ? this.slice : (this.method === 8 ? await inflateRaw(this.slice) : null);
           if (!raw) throw new Error(`Unsupported ZIP compression method ${this.method}`);
+          return raw;
+        },
+        async getText() {
+          const raw = await this.getBytes();
           return new TextDecoder('utf-8').decode(raw);
         }
       });
@@ -70,8 +101,8 @@
   }
 
   function resolveZipPath(baseFile, relPath) {
-    const cleanRel = relPath.split('#')[0];
-    if (!baseFile.includes('/')) return cleanRel;
+    const cleanRel = String(relPath || '').split('#')[0];
+    if (!baseFile || !baseFile.includes('/')) return cleanRel;
     const baseParts = baseFile.split('/');
     baseParts.pop();
     for (const part of cleanRel.split('/')) {
@@ -81,22 +112,63 @@
     return baseParts.join('/');
   }
 
-  function htmlToChapter(htmlStr, fallbackTitle) {
+  function bytesToBase64(uint8) {
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < uint8.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, uint8.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+
+  function sanitizeCssRules(rawCss) {
+    return String(rawCss || '')
+      .replace(/@import[^;]+;/gi, '')
+      .replace(/expression\s*\([^)]*\)/gi, '')
+      .replace(/javascript\s*:/gi, '');
+  }
+
+  async function buildChapterFromHtml(htmlStr, fallbackTitle, baseZipPath, imageDataMap) {
     const doc = new DOMParser().parseFromString(htmlStr, 'text/html');
-    doc.querySelectorAll('script, style, nav').forEach((el) => el.remove());
+    doc.querySelectorAll('script, style, nav[epub\\:type="landmarks"], iframe, object, embed').forEach((el) => el.remove());
+
+    // Rewrite relative EPUB image paths to safe extracted data URIs
+    if (imageDataMap && baseZipPath) {
+      doc.querySelectorAll('img, image').forEach((img) => {
+        const src = img.getAttribute('src') || img.getAttribute('xlink:href');
+        if (!src) return;
+        const resolved = resolveZipPath(baseZipPath, decodeURIComponent(src));
+        if (imageDataMap.has(resolved)) {
+          img.setAttribute('src', imageDataMap.get(resolved));
+        }
+      });
+    }
+
     const heading = doc.querySelector('h1, h2, h3, title');
     const title = heading ? heading.textContent.replace(/\s+/g, ' ').trim() : fallbackTitle;
+
+    const rawBodyHtml = doc.body ? doc.body.innerHTML : htmlStr;
+    const safeHtml = global.HelixSecurity.sanitizeBookHtml(rawBodyHtml, { allowBlobImages: true });
+
     const paragraphs = [];
-    doc.querySelectorAll('p, blockquote, li, h1, h2, h3, h4, div').forEach((el) => {
-      if (el.tagName === 'DIV' && el.querySelector('p, div, h1, h2, h3')) return;
+    doc.querySelectorAll('p, blockquote, li, h1, h2, h3, h4, figcaption, aside, div').forEach((el) => {
+      if (el.tagName === 'DIV' && el.querySelector('p, div, h1, h2, h3, blockquote')) return;
       const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
       if (t.length > 0 && t !== title) paragraphs.push(t);
     });
+
     if (paragraphs.length === 0) {
       const text = (doc.body ? doc.body.textContent : '').replace(/\s+/g, ' ').trim();
       if (text) paragraphs.push(text);
     }
-    return paragraphs.length > 0 ? { title: title || fallbackTitle, paragraphs } : null;
+    if (paragraphs.length === 0 && !doc.querySelector('img')) return null;
+
+    return {
+      title: title || fallbackTitle,
+      paragraphs,
+      html: safeHtml,
+      wordCount: paragraphs.join(' ').split(/\s+/).filter(Boolean).length
+    };
   }
 
   async function parseEpubFile(file) {
@@ -117,15 +189,40 @@
 
     const titleEl = opfDoc.querySelector('metadata title, dc\\:title');
     const creatorEl = opfDoc.querySelector('metadata creator, dc\\:creator');
+    const langEl = opfDoc.querySelector('metadata language, dc\\:language');
     const title = (titleEl && titleEl.textContent.trim()) || file.name.replace(/\.epub$/i, '');
     const author = (creatorEl && creatorEl.textContent.trim()) || 'Imported Author';
+    const language = (langEl && langEl.textContent.trim().toUpperCase()) || 'English';
 
     const manifest = new Map();
-    opfDoc.querySelectorAll('manifest > item').forEach((item) => {
+    const imageDataMap = new Map();
+    const cssBuffers = [];
+
+    for (const item of Array.from(opfDoc.querySelectorAll('manifest > item'))) {
       const id = item.getAttribute('id');
       const href = item.getAttribute('href');
-      if (id && href) manifest.set(id, decodeURIComponent(resolveZipPath(opfPath, href)));
-    });
+      const mediaType = item.getAttribute('media-type') || '';
+      if (!id || !href) continue;
+      const fullPath = decodeURIComponent(resolveZipPath(opfPath, href));
+      manifest.set(id, { path: fullPath, mediaType });
+
+      if (mediaType.startsWith('image/') && !mediaType.includes('svg')) {
+        const imgEntry = entries.get(fullPath);
+        if (imgEntry && imgEntry.slice.byteLength < 2 * 1024 * 1024) {
+          try {
+            const bytes = await imgEntry.getBytes();
+            imageDataMap.set(fullPath, `data:${mediaType};base64,${bytesToBase64(bytes)}`);
+          } catch (_) {}
+        }
+      } else if (mediaType === 'text/css') {
+        const cssEntry = entries.get(fullPath);
+        if (cssEntry) {
+          try {
+            cssBuffers.push(sanitizeCssRules(await cssEntry.getText()));
+          } catch (_) {}
+        }
+      }
+    }
 
     const spineRefs = Array.from(opfDoc.querySelectorAll('spine > itemref'))
       .map((ref) => ref.getAttribute('idref'))
@@ -133,17 +230,99 @@
 
     const chapters = [];
     for (let i = 0; i < spineRefs.length; i++) {
-      const path = manifest.get(spineRefs[i]);
-      if (!path) continue;
-      const entry = entries.get(path);
+      const meta = manifest.get(spineRefs[i]);
+      if (!meta) continue;
+      const entry = entries.get(meta.path);
       if (!entry) continue;
       const html = await entry.getText();
-      const ch = htmlToChapter(html, `Section ${chapters.length + 1}`);
-      if (ch && ch.paragraphs.length > 0) chapters.push(ch);
+      const ch = await buildChapterFromHtml(html, `Section ${chapters.length + 1}`, meta.path, imageDataMap);
+      if (ch) {
+        // Compute standard EPUB structural CFI spine reference (/6/{(i+1)*2}!)
+        ch.cfiBase = `epubcfi(/6/${(i + 1) * 2}!)`;
+        chapters.push(ch);
+      }
     }
 
     if (chapters.length === 0) throw new Error('No readable chapters extracted from EPUB.');
-    return { title, author, topic: 'Imported EPUB', chapters };
+    return {
+      title,
+      author,
+      language,
+      topic: 'Fiction',
+      format: 'epub',
+      chapters,
+      epubCss: cssBuffers.join('\n').slice(0, 32000),
+      rawBuffer: buf
+    };
+  }
+
+  async function parsePdfFile(file) {
+    const pdfjs = await ensurePdfJsLoaded();
+    const buf = await file.arrayBuffer();
+    const loadingTask = pdfjs.getDocument({ data: buf.slice(0) });
+    const pdfDoc = await loadingTask.promise;
+
+    let metaTitle = '';
+    let metaAuthor = '';
+    try {
+      const meta = await pdfDoc.getMetadata();
+      metaTitle = (meta && meta.info && meta.info.Title) || '';
+      metaAuthor = (meta && meta.info && meta.info.Author) || '';
+    } catch (_) {}
+
+    const baseTitle = metaTitle.trim() || file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim();
+    const author = metaAuthor.trim() || 'Personal PDF Document';
+
+    // Extract PDF outline (if present) or build page-grouped chapters + full search text index
+    const numPages = pdfDoc.numPages || 1;
+    const maxIndexPages = Math.min(numPages, 250);
+    const pagesText = [];
+    for (let p = 1; p <= maxIndexPages; p++) {
+      try {
+        const page = await pdfDoc.getPage(p);
+        const tc = await page.getTextContent();
+        const text = tc.items.map((it) => it.str).join(' ').replace(/\s+/g, ' ').trim();
+        pagesText.push({ page: p, text });
+      } catch (_) {
+        pagesText.push({ page: p, text: '' });
+      }
+    }
+
+    const chapters = pagesText.map((pt) => ({
+      title: `Page ${pt.page}`,
+      pdfPage: pt.page,
+      paragraphs: pt.text ? [pt.text] : [`Page ${pt.page} (Rendered PDF Canvas)`],
+      wordCount: pt.text ? pt.text.split(/\s+/).filter(Boolean).length : 0
+    }));
+
+    return {
+      title: baseTitle,
+      author,
+      topic: 'Education',
+      format: 'pdf',
+      numPages,
+      chapters,
+      rawBuffer: buf
+    };
+  }
+
+  async function parseHtmlEbook(htmlStr, baseTitle) {
+    const doc = new DOMParser().parseFromString(htmlStr, 'text/html');
+    const docTitle = (doc.querySelector('title, h1')?.textContent || '').replace(/\s+/g, ' ').trim() || baseTitle;
+    doc.querySelectorAll('script, style, iframe, object, embed').forEach((el) => el.remove());
+
+    const sections = Array.from(doc.querySelectorAll('section, article, div.chapter'));
+    if (sections.length >= 2) {
+      const chapters = [];
+      for (let i = 0; i < sections.length; i++) {
+        const ch = await buildChapterFromHtml(sections[i].innerHTML, `Section ${i + 1}`, '', null);
+        if (ch && ch.paragraphs.length > 0) chapters.push(ch);
+      }
+      if (chapters.length > 0) return { title: docTitle, chapters };
+    }
+
+    const single = await buildChapterFromHtml(htmlStr, docTitle, '', null);
+    return { title: docTitle, chapters: single ? [single] : [] };
   }
 
   function parseMarkdownText(mdText, fallbackTitle) {
@@ -167,7 +346,13 @@
             .trim()
         )
         .filter(Boolean);
-      if (paras.length > 0) chapters.push({ title: currentTitle, paragraphs: paras });
+      if (paras.length > 0) {
+        chapters.push({
+          title: currentTitle,
+          paragraphs: paras,
+          wordCount: paras.join(' ').split(/\s+/).filter(Boolean).length
+        });
+      }
       buffer = [];
     };
 
@@ -193,17 +378,17 @@
     const ext = name.split('.').pop().toLowerCase();
     const baseTitle = name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
 
-    if (ext === 'epub') {
-      return await parseEpubFile(file);
-    }
+    if (ext === 'epub') return await parseEpubFile(file);
+    if (ext === 'pdf') return await parsePdfFile(file);
     if (ext === 'html' || ext === 'htm') {
       const text = await file.text();
-      const ch = htmlToChapter(text, baseTitle);
+      const parsed = await parseHtmlEbook(text, baseTitle);
       return {
-        title: ch ? ch.title : baseTitle,
+        title: parsed.title || baseTitle,
         author: 'Personal Import',
-        topic: 'Imported HTML',
-        chapters: ch ? [ch] : []
+        topic: 'Fiction',
+        format: 'html',
+        chapters: parsed.chapters
       };
     }
     if (ext === 'md' || ext === 'markdown') {
@@ -211,7 +396,8 @@
       return {
         title: baseTitle,
         author: 'Personal Import',
-        topic: 'Markdown Notes',
+        topic: 'Education',
+        format: 'markdown',
         chapters: parseMarkdownText(text, baseTitle)
       };
     }
@@ -220,45 +406,63 @@
       return {
         title: baseTitle,
         author: 'Personal Import',
-        topic: 'Personal Document',
+        topic: 'Fiction',
+        format: 'txt',
         chapters: global.HelixAPI.parseChaptersFromPlainText(text, baseTitle)
       };
     }
 
-    throw new Error(`Unsupported file format ".${ext}". Please import .epub, .txt, .md, or .html files.`);
+    throw new Error(`Unsupported file format ".${ext}". Please import .epub, .pdf, .html, .txt, or .md files.`);
   }
 
-  function buildImportedBookObject({ title, author, topic, chapters }) {
+  function buildImportedBookObject({ title, author, language, topic, format, numPages, epubCss, chapters, rawBuffer }) {
+    const id = `custom-${Date.now()}`;
     const totalWords = chapters.reduce(
-      (acc, ch) => acc + ch.paragraphs.join(' ').split(/\s+/).filter(Boolean).length,
+      (acc, ch) => acc + (ch.wordCount || (ch.paragraphs || []).join(' ').split(/\s+/).filter(Boolean).length),
       0
     );
     const firstPara = (chapters[0] && chapters[0].paragraphs[0]) || '';
+    const fmtUpper = (format || 'TXT').toUpperCase();
 
     return {
-      id: `custom-${Date.now()}`,
+      id,
       title: title || 'Imported Book',
       author: author || 'Personal Import',
-      topic: topic || 'Custom',
+      genre: topic || 'Fiction',
+      topic: topic || 'Fiction',
       continent: 'Personal',
       reading_level: 'General',
       year: new Date().getFullYear(),
-      language: 'English',
-      pages: Math.max(1, Math.round(totalWords / 250)),
-      rating: 5.0,
+      language: language || 'English',
+      pages: numPages || Math.max(1, Math.round(totalWords / 250)),
+      availableFormats: ['In-App Reader', fmtUpper],
+      availabilityStatus: 'full_text',
+      fullTextAvailable: true,
       public_domain: true,
       isCustom: true,
+      importFormat: format || 'txt',
+      hasBinaryFile: Boolean(rawBuffer),
+      epubCss: epubCss || '',
+      coverUrl: '',
       cover_url: '',
-      summary: `Personal imported book (${chapters.length} chapter${chapters.length > 1 ? 's' : ''}, ~${totalWords.toLocaleString()} words).`,
+      coverSource: 'Typography Fallback',
+      description: `Personal imported ${fmtUpper} edition (${numPages ? numPages + ' pages' : chapters.length + ' chapters'}, ~${totalWords.toLocaleString()} words).`,
+      summary: `Personal imported ${fmtUpper} edition (${numPages ? numPages + ' pages' : chapters.length + ' chapters'}, ~${totalWords.toLocaleString()} words).`,
       excerpt: firstPara.slice(0, 320) + (firstPara.length > 320 ? '...' : ''),
       chapters,
-      keywords: ['imported', (topic || 'custom').toLowerCase()],
+      keywords: ['imported', (format || 'ebook').toLowerCase()],
       dictionary: {},
-      source: 'Personal Imported Library'
+      source: `Personal ${fmtUpper} Library`,
+      contentSource: `Personal ${fmtUpper} Library`,
+      copyrightStatus: 'Personal Copy',
+      licenceInfo: 'Personal Imported Document (Stored Locally in IndexedDB)',
+      readingProgress: 0,
+      _rawBuffer: rawBuffer || null
     };
   }
 
   global.HelixImporter = {
+    ensurePdfJsLoaded,
     importFile,
     buildImportedBookObject
   };

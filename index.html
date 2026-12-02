@@ -13,6 +13,8 @@
   <link rel="stylesheet" href="src/css/themes.css" />
   <link rel="stylesheet" href="src/css/styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/epub.js/0.3.93/epub.min.js" defer></script>
   <script src="src/js/security.js" defer></script>
   <script src="src/js/storage.js" defer></script>
   <script src="src/js/catalog.js" defer></script>
@@ -405,13 +407,13 @@
         <div class="import-card">
           <div class="welcome-eyebrow">Private Local Storage</div>
           <h1 class="section-heading-lg" style="margin-bottom:0.35rem;">Import Books</h1>
-          <p style="font-size:0.88rem; color:var(--text2); margin-bottom:1.4rem;">Import DRM-free .EPUB, .TXT, .MD, or .HTML files directly in your browser. Files never leave your device.</p>
+          <p style="font-size:0.88rem; color:var(--text2); margin-bottom:1.4rem;">Import DRM-free .EPUB, .PDF, .HTML, .TXT, or .MD files directly in your browser. Files stay privately in your browser storage.</p>
 
           <div class="dropzone" id="ebook-dropzone">
             <div style="font-size:2rem; margin-bottom:0.4rem;">📚</div>
-            <div style="font-weight:700;">Drop an .EPUB, .TXT, .MD, or .HTML file here</div>
+            <div style="font-weight:700;">Drop an .EPUB, .PDF, .HTML, .TXT, or .MD file here</div>
             <div style="font-size:0.8rem; color:var(--text3); margin-top:0.2rem;">or click to select a file from your computer</div>
-            <input type="file" id="ebook-file-input" accept=".epub,.txt,.md,.markdown,.html,.htm" style="display:none;" />
+            <input type="file" id="ebook-file-input" accept=".epub,.pdf,.txt,.md,.markdown,.html,.htm" style="display:none;" />
             <div id="import-file-status" style="margin-top:0.75rem; font-size:0.84rem; font-weight:700; color:var(--accent);"></div>
           </div>
 
@@ -541,6 +543,7 @@
           <div class="reader-nav-progress">
             <div class="bar-bg"><div class="bar-fill" id="reader-scroll-bar"></div></div>
             <span class="progress-txt" id="reader-progress-txt">0%</span>
+            <span class="progress-txt" id="reader-eta-txt" style="opacity:0.7; font-size:0.72rem; white-space:nowrap;"></span>
           </div>
 
           <div class="reader-controls">
@@ -551,6 +554,7 @@
             <button class="reader-btn" onclick="HelixReader.toggleFontConfig()" title="Typography &amp; Surface">Aa</button>
             <button class="reader-btn" onclick="HelixTools.openCitationModal()" title="Cite">📜</button>
             <button class="reader-btn" id="reader-easy-mode-btn" onclick="HelixReader.toggleEasyMode()" title="Focus Mode">👁️</button>
+            <button class="reader-btn" id="reader-fullscreen-btn" onclick="HelixReader.toggleFullscreen()" title="Fullscreen (F)">⛶</button>
           </div>
         </div>
 
@@ -671,13 +675,21 @@
         <div class="focus-ruler-overlay" id="focus-ruler-overlay"></div>
 
         <div class="reader-workspace">
-          <article class="reader-viewport">
+          <article class="reader-viewport" id="reader-viewport">
             <header class="reader-chapter-header">
               <div class="welcome-eyebrow">Helix Reader Studio</div>
               <h1 class="reader-title-header" id="reader-display-title">—</h1>
               <div class="reader-chapter-meta" id="reader-chapter-subtitle"></div>
             </header>
+            <div id="reader-pdf-controls" style="display:none; align-items:center; justify-content:center; gap:0.5rem; margin-bottom:1rem; flex-wrap:wrap;">
+              <button class="btn-secondary btn-sm" onclick="HelixReader.zoomPdf(-0.15)">Zoom −</button>
+              <span id="pdf-zoom-val" style="font-size:0.8rem; font-weight:700; min-width:52px; text-align:center;">100%</span>
+              <button class="btn-secondary btn-sm" onclick="HelixReader.zoomPdf(0.15)">Zoom +</button>
+              <button class="btn-secondary btn-sm" onclick="HelixReader.resetPdfZoom()">Fit Width</button>
+            </div>
+            <div id="reader-pdf-stage" style="display:none; flex-direction:column; align-items:center; gap:1.25rem;"></div>
             <div class="reader-content-text" id="reader-content-text" onmouseup="HelixReader.handleSelection()" ontouchend="HelixReader.handleSelection()"></div>
+            <div id="reader-footnote-popover" style="display:none; position:fixed; bottom:4.5rem; left:50%; transform:translateX(-50%); z-index:450; max-width:min(520px, 92vw); background:var(--r-bg, var(--card)); color:var(--r-text, var(--text1)); border:1px solid var(--accent); border-radius:10px; padding:0.9rem 1.1rem; box-shadow:0 12px 32px rgba(0,0,0,0.22);"></div>
             <div id="reader-external-notice" style="display:none; margin-top:2rem; padding:1rem; border-radius:8px; border:1px solid var(--r-border, var(--border)); background:var(--r-bg, var(--bg2));"></div>
             <div class="reader-pager-bar" id="reader-pager-bar"></div>
           </article>

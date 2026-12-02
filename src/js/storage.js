@@ -6,11 +6,13 @@
   'use strict';
 
   const DB_NAME = 'HelixReaderV2DB';
-  const DB_VERSION = 2;
+  const DB_VERSION = 3;
   const STORE_TEXTS = 'bookTexts';
   const STORE_CUSTOM = 'customBooks';
   const STORE_COVERS = 'coverCache';
+  const STORE_FILES = 'bookFiles';
   const COVER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  const OFFLINE_SOFT_QUOTA_BYTES = 150 * 1024 * 1024; // 150 MB safe browser quota
 
   const safeStore = {
     getItem(key) {
@@ -53,6 +55,9 @@
           }
           if (!db.objectStoreNames.contains(STORE_COVERS)) {
             db.createObjectStore(STORE_COVERS, { keyPath: 'id' });
+          }
+          if (!db.objectStoreNames.contains(STORE_FILES)) {
+            db.createObjectStore(STORE_FILES, { keyPath: 'id' });
           }
         };
         req.onsuccess = (e) => resolve(e.target.result);
@@ -159,6 +164,7 @@
       ],
       progress: {},
       chapterIndex: {},
+      readingLocations: {},
       bookmarks: {},
       highlights: [],
       notes: [],
@@ -202,6 +208,7 @@
       collections: stateObj.collections,
       progress: stateObj.progress,
       chapterIndex: stateObj.chapterIndex,
+      readingLocations: stateObj.readingLocations || {},
       bookmarks: stateObj.bookmarks,
       highlights: stateObj.highlights,
       notes: stateObj.notes,
@@ -247,6 +254,98 @@
     return idbPut(STORE_COVERS, { id, ...payload, cachedAt: Date.now() });
   }
 
+  function estimateRecordBytes(rec) {
+    try {
+      if (!rec) return 0;
+      if (rec.buffer instanceof ArrayBuffer) return rec.buffer.byteLength;
+      return new Blob([JSON.stringify(rec)]).size;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  async function getOfflineStorageStats() {
+    const [texts, files] = await Promise.all([idbGetAll(STORE_TEXTS), idbGetAll(STORE_FILES)]);
+    let bytesUsed = 0;
+    const records = [];
+    const seen = new Set();
+
+    for (const rec of texts) {
+      const bytes = rec.byteLength || estimateRecordBytes(rec);
+      bytesUsed += bytes;
+      seen.add(rec.id);
+      records.push({
+        id: rec.id,
+        title: rec.title || rec.id,
+        sourceLabel: rec.sourceLabel || 'Offline Ebook',
+        bytes,
+        cachedAt: rec.cachedAt || Date.now()
+      });
+    }
+    for (const f of files) {
+      const bytes = f.byteLength || estimateRecordBytes(f);
+      bytesUsed += bytes;
+      if (!seen.has(f.id)) {
+        records.push({
+          id: f.id,
+          title: f.title || f.id,
+          sourceLabel: f.format ? `Imported ${f.format.toUpperCase()}` : 'Offline Document',
+          bytes,
+          cachedAt: f.cachedAt || Date.now()
+        });
+      }
+    }
+
+    let browserQuota = OFFLINE_SOFT_QUOTA_BYTES;
+    try {
+      if (navigator.storage && navigator.storage.estimate) {
+        const est = await navigator.storage.estimate();
+        if (est && est.quota) browserQuota = Math.min(OFFLINE_SOFT_QUOTA_BYTES, Math.floor(est.quota * 0.5));
+      }
+    } catch (_) {}
+
+    return {
+      count: records.length,
+      bytesUsed,
+      quotaBytes: Math.max(25 * 1024 * 1024, browserQuota),
+      ids: records.map((r) => r.id),
+      records
+    };
+  }
+
+  async function saveBookText(id, payload) {
+    const byteLength = estimateRecordBytes(payload);
+    const stats = await getOfflineStorageStats();
+    if (stats.bytesUsed + byteLength > stats.quotaBytes) {
+      return { ok: false, reason: 'quota_exceeded', bytesUsed: stats.bytesUsed, quotaBytes: stats.quotaBytes };
+    }
+    const ok = await idbPut(STORE_TEXTS, { id, ...payload, byteLength, cachedAt: Date.now() });
+    return { ok, byteLength };
+  }
+
+  async function deleteBookText(id) {
+    await idbDelete(STORE_TEXTS, id);
+    await idbDelete(STORE_FILES, id);
+    return true;
+  }
+
+  async function saveBookFile(id, arrayBuffer, meta = {}) {
+    const byteLength = arrayBuffer ? arrayBuffer.byteLength : 0;
+    const stats = await getOfflineStorageStats();
+    if (stats.bytesUsed + byteLength > stats.quotaBytes) {
+      return { ok: false, reason: 'quota_exceeded', bytesUsed: stats.bytesUsed, quotaBytes: stats.quotaBytes };
+    }
+    const ok = await idbPut(STORE_FILES, {
+      id,
+      buffer: arrayBuffer,
+      byteLength,
+      title: meta.title || id,
+      format: meta.format || 'bin',
+      cachedAt: Date.now()
+    });
+    return { ok, byteLength };
+  }
+
   global.HelixStorage = {
     safeStore,
     defaultReaderPrefs,
@@ -255,8 +354,12 @@
     saveLocalState,
     recordLocalTelemetry,
     getLocalTelemetry,
-    saveBookText: (id, payload) => idbPut(STORE_TEXTS, { id, ...payload, cachedAt: Date.now() }),
+    saveBookText,
     getBookText: (id) => idbGet(STORE_TEXTS, id),
+    deleteBookText,
+    saveBookFile,
+    getBookFile: (id) => idbGet(STORE_FILES, id),
+    getOfflineStorageStats,
     saveCustomBook: (book) => idbPut(STORE_CUSTOM, book),
     deleteCustomBook: (id) => idbDelete(STORE_CUSTOM, id),
     getAllCustomBooks: () => idbGetAll(STORE_CUSTOM),

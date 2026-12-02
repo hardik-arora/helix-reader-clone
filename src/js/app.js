@@ -846,8 +846,9 @@
     const formats = (book.availableFormats && book.availableFormats.length) ? book.availableFormats.join(', ') : 'In-App Reader';
     const copyrightInfo = book.licenceInfo || (book.isCustom
       ? 'Personal Imported Document'
-      : (book.public_domain ? 'Public Domain (Free Full Access)' : 'Copyrighted Edition (Preview / Library Borrow)'));
+      : (book.public_domain ? `${book.copyrightScope || 'Public Domain'}` : 'Copyrighted Edition (Preview / Library Borrow)'));
     const contentSource = book.contentSource || book.source || 'Catalog Metadata';
+    const translatorLine = book.translator ? ` · trans. ${book.translator}` : '';
     const coverDesc = global.HelixCoverResolver
       ? global.HelixCoverResolver.getImmediateCoverDescriptor(book, 'L')
       : { url: cover, source: book.coverSource || 'Open Library', attribution: book.coverAttribution || '' };
@@ -897,7 +898,7 @@
           <p style="font-size:0.95rem; line-height:1.7; color:var(--text2); margin-top:1rem;">${escapeHtml(book.summary || 'No description available for this edition.')}</p>
 
           <div class="detail-meta-grid">
-            <div class="meta-cell"><div class="meta-cell-label">Publication Info</div><div class="meta-cell-val">${escapeHtml(pubInfo)}</div></div>
+            <div class="meta-cell"><div class="meta-cell-label">Publication Info</div><div class="meta-cell-val">${escapeHtml(pubInfo + translatorLine)}</div></div>
             <div class="meta-cell"><div class="meta-cell-label">Edition ID</div><div class="meta-cell-val">${escapeHtml(book.editionId || book.olid || book.id)}</div></div>
             <div class="meta-cell"><div class="meta-cell-label">Available Languages</div><div class="meta-cell-val">${escapeHtml(book.language || 'English')}</div></div>
             <div class="meta-cell"><div class="meta-cell-label">Reading Duration</div><div class="meta-cell-val">${escapeHtml(durationText)}</div></div>
@@ -912,7 +913,8 @@
             <button class="btn-secondary" onclick="HelixApp.toggleLibraryMembership('${escapeHtml(book.id)}')">${inLibrary ? '✓ In My Library' : '+ Add to Library'}</button>
             ${
               book.public_domain || book.isCustom
-                ? `<button class="btn-gold" onclick="HelixApp.handleLegalDownload('${escapeHtml(book.id)}')">⬇ Download</button>`
+                ? `<span id="detail-offline-ctrl"><button class="btn-gold" onclick="HelixApp.startOfflineDownload('${escapeHtml(book.id)}')">⬇ Save Offline</button></span>
+                   <button class="btn-secondary" onclick="HelixApp.handleLegalDownload('${escapeHtml(book.id)}')">Export File</button>`
                 : ''
             }
             <button class="btn-secondary" onclick="HelixApp.toggleFavorite('${escapeHtml(book.id)}', false)">${isFav ? '♥ Favorited' : '♡ Favorite'}</button>
@@ -988,6 +990,78 @@
         if (srcCell) srcCell.textContent = `${contentSource} · ${resolved.source}`;
       }).catch(() => {});
     }
+
+    if (book.public_domain && !book.isCustom) {
+      App.refreshOfflineDetailButton(book.id);
+    }
+  };
+
+  App._offlineAbortMap = new Map();
+
+  App.refreshOfflineDetailButton = async function (bookId) {
+    const ctrl = document.getElementById('detail-offline-ctrl');
+    if (!ctrl) return;
+    const saved = await global.HelixStorage.getBookText(bookId);
+    const safeId = escapeHtml(bookId);
+    if (saved && saved.chapters && saved.chapters.length > 0) {
+      const kb = Math.max(1, Math.round((saved.byteLength || 0) / 1024));
+      ctrl.innerHTML = `<button class="btn-secondary" onclick="HelixApp.removeOfflineBook('${safeId}')" title="Saved locally in IndexedDB (${kb} KB)">✓ Saved Offline (${kb} KB) · Remove</button>`;
+    } else {
+      ctrl.innerHTML = `<button class="btn-gold" onclick="HelixApp.startOfflineDownload('${safeId}')">⬇ Save Offline</button>`;
+    }
+  };
+
+  App.startOfflineDownload = async function (bookId) {
+    const book = App.findBookById(bookId);
+    const ctrl = document.getElementById('detail-offline-ctrl');
+    if (!book || !book.public_domain) {
+      App.showNotification('Offline saving is only available for eligible public-domain books.');
+      return;
+    }
+    const abortCtrl = new AbortController();
+    App._offlineAbortMap.set(bookId, abortCtrl);
+    const safeId = escapeHtml(bookId);
+    if (ctrl) {
+      ctrl.innerHTML = `
+        <span style="display:inline-flex; align-items:center; gap:0.45rem;">
+          <span id="offline-dl-pct-${safeId}" style="font-size:0.8rem; font-weight:700; color:var(--accent);">Downloading 0%</span>
+          <button class="btn-secondary btn-sm" onclick="HelixApp.cancelOfflineDownload('${safeId}')">Cancel</button>
+        </span>
+      `;
+    }
+    try {
+      const res = await global.HelixAPI.downloadBookOffline(
+        book,
+        (prog) => {
+          const pctEl = document.getElementById(`offline-dl-pct-${bookId}`);
+          if (pctEl) pctEl.textContent = `Downloading ${prog.percent || 0}%`;
+        },
+        abortCtrl.signal
+      );
+      App._offlineAbortMap.delete(bookId);
+      if (res && res.ok) {
+        App.showNotification(`Saved "${book.title}" for offline reading (${res.chapterCount} chapters).`);
+      } else {
+        App.showNotification((res && res.message) || 'Offline download unavailable.');
+      }
+    } catch (err) {
+      App._offlineAbortMap.delete(bookId);
+      if (err && err.name === 'AbortError') App.showNotification('Offline download cancelled.');
+      else App.showNotification('Offline download failed.');
+    }
+    App.refreshOfflineDetailButton(bookId);
+  };
+
+  App.cancelOfflineDownload = function (bookId) {
+    const c = App._offlineAbortMap.get(bookId);
+    if (c) c.abort();
+  };
+
+  App.removeOfflineBook = async function (bookId) {
+    await global.HelixStorage.deleteBookText(bookId);
+    App.showNotification('Removed offline copy from local browser storage.');
+    App.refreshOfflineDetailButton(bookId);
+    if (App.currentPage === 'settings') App.renderSettingsPage();
   };
 
   App.toggleLibraryMembership = function (bookId) {
@@ -1409,6 +1483,12 @@
         </div>
       </div>
 
+      <div class="editorial-card" style="margin-bottom:1.25rem;">
+        <h3 class="section-heading" style="margin-bottom:0.35rem;">Offline Library &amp; Storage</h3>
+        <p style="font-size:0.85rem; color:var(--text2); margin-bottom:0.85rem;">Public-domain editions saved in IndexedDB for offline reading.</p>
+        <div id="settings-offline-storage-target" style="font-size:0.85rem; color:var(--text3);">Calculating browser storage...</div>
+      </div>
+
       <div class="editorial-card">
         <h3 class="section-heading" style="margin-bottom:0.35rem;">Account &amp; Data Portability</h3>
         <p style="font-size:0.85rem; color:var(--text2); margin-bottom:1rem;">Signed in locally as <strong>${escapeHtml(App.currentUser)}</strong>. All books, highlights, notes, and progress stay on your device.</p>
@@ -1423,11 +1503,43 @@
         </div>
       </div>
     `;
+
+    global.HelixStorage.getOfflineStorageStats().then((stats) => {
+      const box = document.getElementById('settings-offline-storage-target');
+      if (!box) return;
+      const usedMb = (stats.bytesUsed / (1024 * 1024)).toFixed(2);
+      const quotaMb = Math.round(stats.quotaBytes / (1024 * 1024));
+      if (stats.records.length === 0) {
+        box.innerHTML = `<div>Using <strong>${usedMb} MB</strong> of ${quotaMb} MB offline allowance. No public-domain downloads cached yet.</div>`;
+        return;
+      }
+      box.innerHTML = `
+        <div style="margin-bottom:0.75rem;">Using <strong>${usedMb} MB</strong> of ${quotaMb} MB (${stats.records.length} offline title${stats.records.length === 1 ? '' : 's'})</div>
+        <div style="display:flex; flex-direction:column; gap:0.5rem;">
+          ${stats.records
+            .map(
+              (r) => `
+            <div class="record-card" style="padding:0.65rem 0.9rem;">
+              <div>
+                <div style="font-weight:700; font-size:0.86rem;">${escapeHtml(r.title)}</div>
+                <div style="font-size:0.75rem; color:var(--text3);">${escapeHtml(r.sourceLabel)} · ${(r.bytes / 1024).toFixed(0)} KB</div>
+              </div>
+              <div style="display:flex; gap:0.4rem;">
+                <button class="btn-secondary btn-sm" onclick="HelixReader.openBook('${escapeHtml(r.id)}')">Open</button>
+                <button class="btn-secondary btn-sm" style="color:var(--coral);" onclick="HelixApp.removeOfflineBook('${escapeHtml(r.id)}')">Delete</button>
+              </div>
+            </div>`
+            )
+            .join('')}
+        </div>
+      `;
+    });
   };
 
   App.deleteImportedBook = async function (bookId) {
     if (!window.confirm('Delete this imported book from your local library?')) return;
     await global.HelixStorage.deleteCustomBook(bookId);
+    await global.HelixStorage.deleteBookText(bookId);
     App.customBooks = App.customBooks.filter((b) => b.id !== bookId);
     App.state.reading = App.state.reading.filter((id) => id !== bookId);
     App.state.favorites = App.state.favorites.filter((id) => id !== bookId);
@@ -1444,6 +1556,14 @@
       if (statusEl) statusEl.textContent = `Parsing "${file.name}"...`;
       const parsed = await global.HelixImporter.importFile(file);
       const book = global.HelixImporter.buildImportedBookObject(parsed);
+      const rawBuf = book._rawBuffer;
+      delete book._rawBuffer;
+      if (rawBuf) {
+        const fileSave = await global.HelixStorage.saveBookFile(book.id, rawBuf, { title: book.title, format: book.importFormat });
+        if (!fileSave || !fileSave.ok) {
+          throw new Error('Browser storage quota exceeded for this file. Free space in Settings → Offline Library.');
+        }
+      }
       await global.HelixStorage.saveCustomBook(book);
       App.customBooks.unshift(book);
       if (!App.state.reading.includes(book.id)) App.state.reading.unshift(book.id);

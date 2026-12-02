@@ -1,20 +1,27 @@
 /* ==========================================================================
-   Helix Reader v2 — Kindle / Apple Books / Kobo Studio Reading Engine
-   Supports Paginated & Scroll modes, TOC, Bookmarks, Persistent Inline
-   Highlights, Margin Notes, In-Book Search, Typography Studio, Focus Tools,
-   TTS Word Highlighting, and Ambient Soundscapes.
+   Helix Reader v2 — Full-Featured Reflowable & Fixed-Layout Reading Engine
+   Supports EPUB (CFI/CSS/Images), PDF (PDF.js Canvas), Sanitized HTML, and
+   Plain Text; Layout-Aware Paginated & Continuous Scroll modes; Reading
+   Location Anchors; Touch Swipe; Keyboard Nav; Time Remaining; Footnotes;
+   Bookmarks; Highlights; Margin Notes; Fullscreen; TTS & Soundscapes.
    ========================================================================== */
 (function (global) {
   'use strict';
 
-  const { escapeHtml, sanitizeUrl } = global.HelixSecurity;
+  const { escapeHtml, sanitizeUrl, sanitizeBookHtml } = global.HelixSecurity;
 
   let activeBook = null;
-  let activePayload = null; // { isFullText, sourceLabel, sourceUrl, chapters, externalLinks }
+  let activePayload = null;
   let activeChapterIdx = 0;
   let activePageIdx = 0;
-  let chapterPages = []; // array of paragraph-arrays when in paginated mode
+  let activeAnchorBlockIdx = 0;
+  let chapterPages = []; // Array of arrays of { idx, text, html? }
   let easyActiveIdx = 0;
+
+  // PDF State
+  let activePdfDoc = null;
+  let activePdfPage = 1;
+  let activePdfScale = 1.0;
 
   // TTS & Audio State
   const ttsSynth = global.speechSynthesis || null;
@@ -31,8 +38,11 @@
   let soundNodes = [];
   let soundMasterGain = null;
 
-  // Selection State
+  // Selection & Touch State
   let lastSelectionText = '';
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let resizeTimer = null;
 
   function getApp() {
     return global.HelixApp;
@@ -133,24 +143,104 @@
 
     const btnEasy = document.getElementById('reader-easy-mode-btn');
     if (btnEasy) btnEasy.classList.toggle('active', Boolean(prefs.easyMode));
+
+    const btnFs = document.getElementById('reader-fullscreen-btn');
+    if (btnFs) btnFs.classList.toggle('active', Boolean(document.fullscreenElement));
   }
 
-  function paginateParagraphs(paragraphs, targetChars = 1900) {
+  // ── Layout-Aware Reflowable Pagination ──
+  function computeViewportBudgetHeight() {
+    return Math.max(360, Math.min(920, (window.innerHeight || 800) - 245));
+  }
+
+  function computeLayoutPages(blocks, prefs) {
+    if (!blocks || blocks.length === 0) return [[]];
+    const widthPx = Math.min((prefs.maxWidth || 720), Math.max(280, (window.innerWidth || 800) - 48));
+    const fontSize = prefs.fontSize || 19;
+    const lineHeight = prefs.lineHeight || 1.85;
+    const linePx = fontSize * lineHeight;
+    const avgCharWidth = fontSize * (prefs.dyslexic ? 0.56 : 0.49);
+    const charsPerLine = Math.max(22, Math.floor(widthPx / avgCharWidth));
+    const budgetPx = computeViewportBudgetHeight();
+    const paraGapPx = Math.round(fontSize * 0.95);
+
     const pages = [];
     let current = [];
-    let count = 0;
-    for (const p of paragraphs) {
-      if (current.length > 0 && count + p.length > targetChars) {
+    let usedPx = 0;
+
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      const len = (b.text || '').length;
+      const estLines = Math.max(1, Math.ceil(len / charsPerLine));
+      const blockPx = estLines * linePx + paraGapPx;
+
+      if (current.length > 0 && usedPx + blockPx > budgetPx) {
         pages.push(current);
-        current = [p];
-        count = p.length;
+        current = [b];
+        usedPx = blockPx;
       } else {
-        current.push(p);
-        count += p.length;
+        current.push(b);
+        usedPx += blockPx;
       }
     }
     if (current.length > 0) pages.push(current);
-    return pages.length > 0 ? pages : [['']];
+    return pages.length > 0 ? pages : [[]];
+  }
+
+  function findPageIndexForBlock(pages, blockIdx) {
+    if (!pages || pages.length === 0) return 0;
+    for (let p = 0; p < pages.length; p++) {
+      if (pages[p].some((b) => b.idx === blockIdx)) return p;
+      const lastInPage = pages[p][pages[p].length - 1];
+      if (lastInPage && lastInPage.idx >= blockIdx) return p;
+    }
+    return 0;
+  }
+
+  function captureVisibleBlockAnchor() {
+    if (activeBook && activeBook.importFormat === 'pdf') return activePdfPage;
+    const prefs = getPrefs();
+    if (prefs.mode === 'paginated' && chapterPages[activePageIdx] && chapterPages[activePageIdx][0]) {
+      return chapterPages[activePageIdx][0].idx;
+    }
+    if (prefs.easyMode) return easyActiveIdx;
+
+    const nodes = document.querySelectorAll('#reader-content-text [data-block-idx]');
+    for (const n of nodes) {
+      const rect = n.getBoundingClientRect();
+      if (rect.bottom >= 72) {
+        const val = parseInt(n.dataset.blockIdx, 10);
+        return isNaN(val) ? 0 : val;
+      }
+    }
+    return activeAnchorBlockIdx || 0;
+  }
+
+  function persistReadingLocation(pct) {
+    if (!activeBook || !activePayload) return;
+    const st = getState();
+    if (!st.readingLocations) st.readingLocations = {};
+    if (!st.chapterIndex) st.chapterIndex = {};
+    st.chapterIndex[activeBook.id] = activeChapterIdx;
+
+    const blockIdx = captureVisibleBlockAnchor();
+    activeAnchorBlockIdx = blockIdx;
+    const ch = activePayload.chapters[activeChapterIdx] || {};
+    const cfi = ch.cfiBase ? `${ch.cfiBase}/4/${(blockIdx + 1) * 2}` : '';
+
+    st.readingLocations[activeBook.id] = {
+      chapterIdx: activeChapterIdx,
+      blockIdx,
+      pageIdx: activePageIdx,
+      totalDisplayPages: chapterPages.length || 1,
+      pdfPage: activePdfPage,
+      cfi,
+      pct,
+      scrollY: Math.round(window.scrollY || 0),
+      updatedAt: new Date().toISOString()
+    };
+    st.progress[activeBook.id] = pct;
+    getApp().saveCurrentState();
   }
 
   function formatBionicText(plainText) {
@@ -165,12 +255,17 @@
   }
 
   function renderParagraphHtml(text, paraIdx, bookHighlights) {
+    const illMatch = String(text || '').match(/^\[Illustration(?::\s*(.+?))?\]$/i);
+    if (illMatch) {
+      const cap = (illMatch[1] || 'Editorial Illustration Plate').trim();
+      return `<figure class="reader-illustration"><div class="ill-badge">🖼 Illustration</div><figcaption>${escapeHtml(cap)}</figcaption></figure>`;
+    }
+
     const prefs = getPrefs();
     if (prefs.bionic) {
       return formatBionicText(text);
     }
 
-    // Wrap words for TTS highlighting while preserving persistent inline highlights
     const matches = bookHighlights.filter((h) => h.text && text.includes(h.text));
     if (matches.length > 0) {
       let safe = escapeHtml(text);
@@ -201,100 +296,306 @@
       .join('');
   }
 
+  function computeRemainingBookStats() {
+    if (!activePayload || !activePayload.chapters) return { totalWords: 0, remainingWords: 0, estTotalMin: 0, estRemMin: 0 };
+    let totalWords = 0;
+    let remainingWords = 0;
+    const chLen = activePayload.chapters.length;
+    const prefs = getPrefs();
+
+    for (let i = 0; i < chLen; i++) {
+      const c = activePayload.chapters[i];
+      const cw = c.wordCount || (Array.isArray(c.paragraphs) ? c.paragraphs.join(' ').split(/\s+/).filter(Boolean).length : 450);
+      totalWords += cw;
+      if (i > activeChapterIdx) {
+        remainingWords += cw;
+      } else if (i === activeChapterIdx) {
+        let ratioLeft = 1;
+        if (prefs.mode === 'paginated' && chapterPages.length > 0) {
+          ratioLeft = Math.max(0, (chapterPages.length - activePageIdx) / chapterPages.length);
+        } else if (prefs.easyMode && Array.isArray(c.paragraphs) && c.paragraphs.length > 0) {
+          ratioLeft = Math.max(0, (c.paragraphs.length - easyActiveIdx) / c.paragraphs.length);
+        }
+        remainingWords += Math.round(cw * ratioLeft);
+      }
+    }
+    return {
+      totalWords,
+      remainingWords,
+      estTotalMin: Math.max(1, Math.round(totalWords / 220)),
+      estRemMin: Math.max(1, Math.round(remainingWords / 220))
+    };
+  }
+
+  function formatDurationLabel(mins) {
+    if (mins < 60) return `~${mins} min left`;
+    const hrs = Math.floor(mins / 60);
+    const rem = mins % 60;
+    return `~${hrs}h ${rem}m left`;
+  }
+
+  // ── Open Book Entry Point ──
   async function openBook(bookId) {
     const app = getApp();
     const book = app.findBookById(bookId);
     if (!book) return;
 
     activeBook = book;
+    activePdfDoc = null;
     const st = getState();
-    if (!st.reading.includes(bookId)) {
-      st.reading.unshift(bookId);
-    }
+    if (!st.reading.includes(bookId)) st.reading.unshift(bookId);
     if (!st.libraryBooks) st.libraryBooks = [];
     if (!st.libraryBooks.includes(bookId)) st.libraryBooks.unshift(bookId);
     if (!st.recentBooks) st.recentBooks = [];
     st.recentBooks = [bookId, ...st.recentBooks.filter((id) => id !== bookId)].slice(0, 12);
 
-    activeChapterIdx = st.chapterIndex[bookId] || 0;
-    activePageIdx = 0;
-    easyActiveIdx = 0;
+    const savedLoc = (st.readingLocations && st.readingLocations[bookId]) || null;
+    activeChapterIdx = savedLoc ? (savedLoc.chapterIdx || 0) : (st.chapterIndex[bookId] || 0);
+    activeAnchorBlockIdx = savedLoc ? (savedLoc.blockIdx || 0) : 0;
+    activePageIdx = savedLoc ? (savedLoc.pageIdx || 0) : 0;
+    activePdfPage = savedLoc ? (savedLoc.pdfPage || 1) : 1;
+    easyActiveIdx = savedLoc && getPrefs().easyMode ? (savedLoc.blockIdx || 0) : 0;
     app.saveCurrentState();
 
-    // Navigate directly to reader page
     document.body.classList.add('in-reader');
     app.showReaderView();
     applyReaderPreferences();
 
     document.getElementById('reader-book-title').textContent = book.title;
     document.getElementById('reader-display-title').textContent = book.title;
-    document.getElementById('reader-chapter-subtitle').textContent = `${book.author} · Loading text...`;
-    document.getElementById('reader-content-text').innerHTML = `
+    document.getElementById('reader-chapter-subtitle').textContent = `${book.author} · Loading edition...`;
+
+    const contentEl = document.getElementById('reader-content-text');
+    const pdfStage = document.getElementById('reader-pdf-stage');
+    const pdfCtrls = document.getElementById('reader-pdf-controls');
+    if (pdfStage) { pdfStage.style.display = 'none'; pdfStage.innerHTML = ''; }
+    if (pdfCtrls) pdfCtrls.style.display = 'none';
+    contentEl.style.display = 'block';
+    contentEl.innerHTML = `
       <div style="text-align:center; padding: 3.5rem 1rem;">
         <div class="spinner"></div>
-        <p style="opacity:0.75; font-size:0.9rem;">Retrieving legal digital edition & preparing chapters...</p>
+        <p style="opacity:0.75; font-size:0.9rem;">Retrieving verified edition &amp; calibrating reading layout...</p>
       </div>
     `;
 
     activePayload = await global.HelixAPI.fetchLegalFullText(book);
     if (!activeBook || activeBook.id !== book.id) return;
 
+    // PDF Binary Handling via PDF.js
+    if (book.importFormat === 'pdf') {
+      const openedPdf = await tryOpenPdfBinary(book);
+      if (openedPdf) {
+        renderTocDrawer();
+        renderAnnotationsDrawer();
+        updateBookmarkButton();
+        return;
+      }
+    }
+
     if (activeChapterIdx >= activePayload.chapters.length) {
       activeChapterIdx = 0;
+      activeAnchorBlockIdx = 0;
+      activePageIdx = 0;
     }
-    await renderActiveChapter();
+
+    await renderActiveChapter(Boolean(savedLoc && savedLoc.blockIdx > 0));
     renderTocDrawer();
     renderAnnotationsDrawer();
     updateBookmarkButton();
   }
 
-  async function renderActiveChapter() {
+  // ── PDF.js Canvas Renderer ──
+  async function tryOpenPdfBinary(book) {
+    try {
+      const fileRec = book._rawBuffer
+        ? { buffer: book._rawBuffer }
+        : await global.HelixStorage.getBookFile(book.id);
+      if (!fileRec || !fileRec.buffer) return false;
+
+      const pdfjs = await global.HelixImporter.ensurePdfJsLoaded();
+      activePdfDoc = await pdfjs.getDocument({ data: fileRec.buffer.slice(0) }).promise;
+      activePdfPage = Math.max(1, Math.min(activePdfDoc.numPages, activePdfPage || 1));
+      await renderPdfView();
+      return true;
+    } catch (e) {
+      getApp().showNotification(`PDF rendering fallback to text: ${e.message}`);
+      return false;
+    }
+  }
+
+  async function renderPdfView() {
+    if (!activePdfDoc || !activeBook) return;
+    const contentEl = document.getElementById('reader-content-text');
+    const pdfStage = document.getElementById('reader-pdf-stage');
+    const pdfCtrls = document.getElementById('reader-pdf-controls');
+    const pagerEl = document.getElementById('reader-pager-bar');
+    if (!pdfStage || !contentEl) return;
+
+    contentEl.style.display = 'none';
+    pdfStage.style.display = 'flex';
+    if (pdfCtrls) pdfCtrls.style.display = 'flex';
+
+    const total = activePdfDoc.numPages;
+    activeChapterIdx = activePdfPage - 1;
+    const prefs = getPrefs();
+
+    const zoomLabel = document.getElementById('pdf-zoom-val');
+    if (zoomLabel) zoomLabel.textContent = `${Math.round(activePdfScale * 100)}%`;
+
+    document.getElementById('reader-display-title').textContent = `${activeBook.title}`;
+    document.getElementById('reader-chapter-subtitle').innerHTML = `
+      <span>${escapeHtml(activeBook.author)}</span>
+      <span>PDF Page ${activePdfPage} of ${total}</span>
+      <span>Personal PDF Studio</span>
+    `;
+
+    pdfStage.innerHTML = '';
+    const pagesToRender = prefs.mode === 'scroll'
+      ? Array.from({ length: Math.min(total, 6) }, (_, k) => Math.min(total, activePdfPage + k)).filter((v, i, a) => a.indexOf(v) === i)
+      : [activePdfPage];
+
+    const containerW = Math.min(880, Math.max(290, (window.innerWidth || 800) - 56));
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+
+    for (const pNum of pagesToRender) {
+      const page = await activePdfDoc.getPage(pNum);
+      const baseVp = page.getViewport({ scale: 1 });
+      const fitScale = (containerW / baseVp.width) * activePdfScale;
+      const vp = page.getViewport({ scale: fitScale });
+
+      const wrap = document.createElement('div');
+      wrap.className = 'pdf-page-wrap';
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.floor(vp.width * dpr);
+      canvas.height = Math.floor(vp.height * dpr);
+      canvas.style.width = `${Math.floor(vp.width)}px`;
+      canvas.style.height = `${Math.floor(vp.height)}px`;
+      canvas.style.borderRadius = '8px';
+      canvas.style.boxShadow = '0 4px 18px rgba(0,0,0,0.14)';
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      wrap.appendChild(canvas);
+      pdfStage.appendChild(wrap);
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    }
+
+    if (pagerEl) {
+      pagerEl.style.display = 'flex';
+      pagerEl.innerHTML = `
+        <button class="btn-secondary btn-sm" onclick="HelixReader.prevStep()" ${activePdfPage <= 1 ? 'disabled style="opacity:0.4"' : ''}>← Prev Page</button>
+        <span style="font-size:0.82rem; font-weight:700; opacity:0.85;">PDF Page ${activePdfPage} of ${total}</span>
+        <button class="btn-primary btn-sm" onclick="HelixReader.nextStep()" ${activePdfPage >= total ? 'disabled style="opacity:0.4"' : ''}>Next Page →</button>
+      `;
+    }
+
+    const pct = Math.min(100, Math.max(1, Math.round((activePdfPage / total) * 100)));
+    const bar = document.getElementById('reader-scroll-bar');
+    const txt = document.getElementById('reader-progress-txt');
+    const eta = document.getElementById('reader-eta-txt');
+    if (bar) bar.style.width = `${pct}%`;
+    if (txt) txt.textContent = `${pct}%`;
+    if (eta) eta.textContent = `${total - activePdfPage} p. left`;
+    persistReadingLocation(pct);
+    updateBookmarkButton();
+  }
+
+  function zoomPdf(delta) {
+    activePdfScale = Math.max(0.6, Math.min(2.2, Number((activePdfScale + delta).toFixed(2))));
+    if (activePdfDoc) renderPdfView();
+  }
+
+  function resetPdfZoom() {
+    activePdfScale = 1.0;
+    if (activePdfDoc) renderPdfView();
+  }
+
+  // ── Render Reflowable Text / HTML / EPUB Chapter ──
+  async function renderActiveChapter(preserveAnchor = false) {
     if (!activeBook || !activePayload) return;
+    if (activePdfDoc) {
+      await renderPdfView();
+      return;
+    }
+
     const ch = await global.HelixAPI.ensureChapterLoaded(activePayload.chapters[activeChapterIdx]);
     const st = getState();
     st.chapterIndex[activeBook.id] = activeChapterIdx;
 
     const totalChapters = activePayload.chapters.length;
     const paras = ch.paragraphs || [];
+    const blocks = paras.map((p, idx) => ({ idx, text: p }));
     const wordCount = paras.join(' ').split(/\s+/).filter(Boolean).length;
-    const estMinutes = Math.max(1, Math.round(wordCount / 220));
-
-    document.getElementById('reader-display-title').textContent = ch.title || activeBook.title;
-    document.getElementById('reader-chapter-subtitle').innerHTML = `
-      <span>${escapeHtml(activeBook.author)}</span>
-      <span>Chapter ${activeChapterIdx + 1} of ${totalChapters}</span>
-      <span>~${estMinutes} min read (${wordCount.toLocaleString()} words)</span>
-      <span>${escapeHtml(activePayload.sourceLabel)}</span>
-    `;
+    const chEstMin = Math.max(1, Math.round(wordCount / 220));
 
     const prefs = getPrefs();
     const contentEl = document.getElementById('reader-content-text');
+    const pdfStage = document.getElementById('reader-pdf-stage');
+    const pdfCtrls = document.getElementById('reader-pdf-controls');
     const pagerEl = document.getElementById('reader-pager-bar');
     const externalNoticeEl = document.getElementById('reader-external-notice');
+    if (pdfStage) pdfStage.style.display = 'none';
+    if (pdfCtrls) pdfCtrls.style.display = 'none';
+    contentEl.style.display = 'block';
 
     const bookHighlights = (st.highlights || []).filter((h) => h.bookId === activeBook.id);
 
+    // Check if sanitized rich HTML chapter has inline formatting/images without breaking bionic/search
+    const hasRichHtml = Boolean(ch.html && !prefs.bionic && !prefs.easyMode && prefs.mode === 'scroll' && /<(figure|img|table|aside|blockquote|sup)/i.test(ch.html));
+
     if (prefs.easyMode) {
-      if (easyActiveIdx >= paras.length) easyActiveIdx = 0;
-      const single = paras[easyActiveIdx] || '';
-      contentEl.innerHTML = `<p id="r-para-0">${renderParagraphHtml(single, 0, bookHighlights)}</p>`;
-      renderPagerControls(easyActiveIdx, paras.length, 'Segment');
+      if (preserveAnchor && activeAnchorBlockIdx < blocks.length) {
+        easyActiveIdx = activeAnchorBlockIdx;
+      }
+      if (easyActiveIdx >= blocks.length) easyActiveIdx = 0;
+      const single = blocks[easyActiveIdx] ? blocks[easyActiveIdx].text : '';
+      contentEl.innerHTML = `<p id="r-para-0" data-block-idx="${easyActiveIdx}">${renderParagraphHtml(single, 0, bookHighlights)}</p>`;
+      renderPagerControls(easyActiveIdx, Math.max(1, blocks.length), 'Segment');
     } else if (prefs.mode === 'paginated') {
-      chapterPages = paginateParagraphs(paras, 1850);
-      if (activePageIdx >= chapterPages.length) activePageIdx = 0;
-      const slice = chapterPages[activePageIdx];
+      chapterPages = computeLayoutPages(blocks, prefs);
+      if (preserveAnchor) {
+        activePageIdx = findPageIndexForBlock(chapterPages, activeAnchorBlockIdx);
+      }
+      if (activePageIdx >= chapterPages.length) activePageIdx = Math.max(0, chapterPages.length - 1);
+      const slice = chapterPages[activePageIdx] || [];
       contentEl.innerHTML = slice
-        .map((p, idx) => `<p id="r-para-${idx}">${renderParagraphHtml(p, idx, bookHighlights)}</p>`)
+        .map((b, localIdx) => `<p id="r-para-${localIdx}" data-block-idx="${b.idx}">${renderParagraphHtml(b.text, localIdx, bookHighlights)}</p>`)
         .join('');
-      renderPagerControls(activePageIdx, chapterPages.length, 'Page');
+      if (slice[0]) activeAnchorBlockIdx = slice[0].idx;
+      renderPagerControls(activePageIdx, chapterPages.length, 'Display Page');
+    } else if (hasRichHtml) {
+      const sanitized = sanitizeBookHtml(ch.html, { allowBlobImages: true });
+      contentEl.innerHTML = `<div class="reader-rich-html">${sanitized}</div>`;
+      // Tag block elements cleanly for scroll anchor tracking
+      contentEl.querySelectorAll('p, blockquote, h2, h3, figure, aside').forEach((el, idx) => {
+        el.dataset.blockIdx = String(idx);
+      });
+      renderChapterOnlyPager(totalChapters);
     } else {
-      contentEl.innerHTML = paras
-        .map((p, idx) => `<p id="r-para-${idx}">${renderParagraphHtml(p, idx, bookHighlights)}</p>`)
+      chapterPages = [];
+      contentEl.innerHTML = blocks
+        .map((b) => `<p id="r-para-${b.idx}" data-block-idx="${b.idx}">${renderParagraphHtml(b.text, b.idx, bookHighlights)}</p>`)
         .join('');
       renderChapterOnlyPager(totalChapters);
+      if (preserveAnchor && activeAnchorBlockIdx > 0) {
+        const anchorEl = contentEl.querySelector(`[data-block-idx="${activeAnchorBlockIdx}"]`);
+        if (anchorEl) setTimeout(() => anchorEl.scrollIntoView({ block: 'start' }), 40);
+      }
     }
 
-    // Legal External Links Banner (shown when preview-only or at bottom of chapter)
+    const remStats = computeRemainingBookStats();
+    const chProgressPct = prefs.mode === 'paginated' && chapterPages.length > 0
+      ? Math.round(((activePageIdx + 1) / chapterPages.length) * 100)
+      : (activeChapterIdx === totalChapters - 1 ? 100 : Math.min(100, Math.round(((activeAnchorBlockIdx + 1) / Math.max(1, blocks.length)) * 100)));
+
+    document.getElementById('reader-display-title').textContent = ch.title || activeBook.title;
+    document.getElementById('reader-chapter-subtitle').innerHTML = `
+      <span>${escapeHtml(activeBook.author)}${activePayload.translator ? ` · trans. ${escapeHtml(activePayload.translator)}` : ''}</span>
+      <span>Ch. ${activeChapterIdx + 1} of ${totalChapters} (${chProgressPct}%)</span>
+      <span>~${chEstMin} min chapter · ${formatDurationLabel(remStats.estRemMin)}</span>
+      <span>${escapeHtml(activePayload.sourceLabel)}</span>
+    `;
+
+    // Legal Licence & Source Attribution Banner
     if (externalNoticeEl) {
       const linksHtml = (activePayload.externalLinks || [])
         .map((l) => `<a class="btn-secondary btn-sm" href="${sanitizeUrl(l.url)}" target="_blank" rel="noopener noreferrer">↗ ${escapeHtml(l.label)}</a>`)
@@ -302,26 +603,24 @@
       if (!activePayload.isFullText) {
         externalNoticeEl.style.display = 'block';
         externalNoticeEl.innerHTML = `
-          <div style="font-weight:700; margin-bottom:0.4rem;">📖 Preview & Legal Access Options</div>
+          <div style="font-weight:700; margin-bottom:0.4rem;">📖 Preview &amp; Legal Access Options</div>
           <p style="font-size:0.84rem; opacity:0.85; margin-bottom:0.75rem;">
-            Full text is not directly embeddable for this edition due to copyright or source restrictions. Open the complete edition legally via an external partner library:
+            ${escapeHtml(activePayload.licenceNotice || 'Full text is not directly embeddable due to copyright restrictions. Open this edition legally via partner libraries:')}
           </p>
           <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">${linksHtml}</div>
         `;
-      } else if (linksHtml) {
+      } else {
         externalNoticeEl.style.display = 'block';
         externalNoticeEl.innerHTML = `
-          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.6rem; font-size:0.8rem;">
-            <span style="opacity:0.8;">Source: ${escapeHtml(activePayload.sourceLabel)}</span>
-            <div style="display:flex; flex-wrap:wrap; gap:0.45rem;">${linksHtml}</div>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.6rem; font-size:0.78rem;">
+            <span style="opacity:0.85;">${escapeHtml(activePayload.licenceNotice || activePayload.sourceLabel)}</span>
+            ${linksHtml ? `<div style="display:flex; flex-wrap:wrap; gap:0.45rem;">${linksHtml}</div>` : ''}
           </div>
         `;
-      } else {
-        externalNoticeEl.style.display = 'none';
       }
     }
 
-    updateProgressPct();
+    updateProgressPct(remStats);
     renderTocDrawer();
     updateBookmarkButton();
     if (pagerEl) pagerEl.style.display = 'flex';
@@ -332,9 +631,10 @@
     if (!pagerEl) return;
     const hasPrev = idx > 0 || activeChapterIdx > 0;
     const hasNext = idx < total - 1 || activeChapterIdx < activePayload.chapters.length - 1;
+    const suffix = label === 'Display Page' ? ' (Reflowable)' : '';
     pagerEl.innerHTML = `
       <button class="btn-secondary btn-sm" onclick="HelixReader.prevStep()" ${!hasPrev ? 'disabled style="opacity:0.4"' : ''}>← Previous</button>
-      <span style="font-size:0.82rem; font-weight:700; opacity:0.8;">${label} ${idx + 1} / ${total} · Ch. ${activeChapterIdx + 1}/${activePayload.chapters.length}</span>
+      <span style="font-size:0.82rem; font-weight:700; opacity:0.85;">${label} ${idx + 1} of ${total}${suffix} · Ch. ${activeChapterIdx + 1}/${activePayload.chapters.length}</span>
       <button class="btn-primary btn-sm" onclick="HelixReader.nextStep()" ${!hasNext ? 'disabled style="opacity:0.4"' : ''}>Next →</button>
     `;
   }
@@ -344,28 +644,47 @@
     if (!pagerEl) return;
     pagerEl.innerHTML = `
       <button class="btn-secondary btn-sm" onclick="HelixReader.goToChapter(${activeChapterIdx - 1})" ${activeChapterIdx <= 0 ? 'disabled style="opacity:0.4"' : ''}>← Prev Chapter</button>
-      <span style="font-size:0.82rem; font-weight:700; opacity:0.8;">Chapter ${activeChapterIdx + 1} of ${totalChapters}</span>
+      <span style="font-size:0.82rem; font-weight:700; opacity:0.85;">Chapter ${activeChapterIdx + 1} of ${totalChapters} (Continuous Scroll)</span>
       <button class="btn-primary btn-sm" onclick="HelixReader.goToChapter(${activeChapterIdx + 1})" ${activeChapterIdx >= totalChapters - 1 ? 'disabled style="opacity:0.4"' : ''}>Next Chapter →</button>
     `;
   }
 
   async function goToChapter(idx) {
-    if (!activePayload || idx < 0 || idx >= activePayload.chapters.length) return;
+    if (!activePayload) return;
+    if (activePdfDoc) {
+      const targetPage = Math.max(1, Math.min(activePdfDoc.numPages, idx + 1));
+      activePdfPage = targetPage;
+      await renderPdfView();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (idx < 0 || idx >= activePayload.chapters.length) return;
     stopAudio();
     activeChapterIdx = idx;
     activePageIdx = 0;
+    activeAnchorBlockIdx = 0;
     easyActiveIdx = 0;
-    await renderActiveChapter();
+    await renderActiveChapter(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   async function nextStep() {
+    if (!activePayload) return;
+    if (activePdfDoc) {
+      if (activePdfPage < activePdfDoc.numPages) {
+        activePdfPage++;
+        await renderPdfView();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
     const prefs = getPrefs();
     if (prefs.easyMode) {
       const paras = activePayload.chapters[activeChapterIdx].paragraphs || [];
       if (easyActiveIdx < paras.length - 1) {
         easyActiveIdx++;
-        await renderActiveChapter();
+        activeAnchorBlockIdx = easyActiveIdx;
+        await renderActiveChapter(false);
       } else if (activeChapterIdx < activePayload.chapters.length - 1) {
         await goToChapter(activeChapterIdx + 1);
       }
@@ -374,7 +693,7 @@
     if (prefs.mode === 'paginated') {
       if (activePageIdx < chapterPages.length - 1) {
         activePageIdx++;
-        await renderActiveChapter();
+        await renderActiveChapter(false);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else if (activeChapterIdx < activePayload.chapters.length - 1) {
         await goToChapter(activeChapterIdx + 1);
@@ -385,11 +704,21 @@
   }
 
   async function prevStep() {
+    if (!activePayload) return;
+    if (activePdfDoc) {
+      if (activePdfPage > 1) {
+        activePdfPage--;
+        await renderPdfView();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
     const prefs = getPrefs();
     if (prefs.easyMode) {
       if (easyActiveIdx > 0) {
         easyActiveIdx--;
-        await renderActiveChapter();
+        activeAnchorBlockIdx = easyActiveIdx;
+        await renderActiveChapter(false);
       } else if (activeChapterIdx > 0) {
         await goToChapter(activeChapterIdx - 1);
       }
@@ -398,7 +727,7 @@
     if (prefs.mode === 'paginated') {
       if (activePageIdx > 0) {
         activePageIdx--;
-        await renderActiveChapter();
+        await renderActiveChapter(false);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else if (activeChapterIdx > 0) {
         await goToChapter(activeChapterIdx - 1);
@@ -408,7 +737,7 @@
     }
   }
 
-  function updateProgressPct() {
+  function updateProgressPct(remStatsOverride) {
     if (!activeBook || !activePayload) return;
     const totalCh = Math.max(1, activePayload.chapters.length);
     const prefs = getPrefs();
@@ -425,23 +754,37 @@
     const pct = Math.min(100, Math.max(1, Math.round(((activeChapterIdx + subRatio) / totalCh) * 100)));
     const bar = document.getElementById('reader-scroll-bar');
     const txt = document.getElementById('reader-progress-txt');
+    const eta = document.getElementById('reader-eta-txt');
     if (bar) bar.style.width = `${pct}%`;
     if (txt) txt.textContent = `${pct}%`;
 
-    const st = getState();
-    st.progress[activeBook.id] = pct;
-    getApp().saveCurrentState();
+    const rem = remStatsOverride || computeRemainingBookStats();
+    if (eta) eta.textContent = formatDurationLabel(rem.estRemMin);
+
+    persistReadingLocation(pct);
   }
 
   function closeReader() {
     stopAudio();
     closeAllDrawers();
+    if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
     document.body.classList.remove('in-reader');
     const app = getApp();
     if (activeBook) {
       app.openBookDetails(activeBook.id);
     } else {
       app.navigate('home');
+    }
+  }
+
+  function toggleFullscreen() {
+    const shell = document.getElementById('reader-page') || document.documentElement;
+    if (!document.fullscreenElement) {
+      if (shell.requestFullscreen) shell.requestFullscreen().catch(() => {});
+    } else if (document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
     }
   }
 
@@ -453,6 +796,8 @@
     });
     const cfg = document.getElementById('font-config-panel');
     if (cfg) cfg.classList.remove('show');
+    const pop = document.getElementById('reader-footnote-popover');
+    if (pop) pop.style.display = 'none';
   }
 
   function toggleDrawer(drawerId) {
@@ -471,8 +816,9 @@
     body.innerHTML = activePayload.chapters
       .map((ch, idx) => {
         const hasBm = bms.some((b) => b.chapterIdx === idx);
+        const activeCls = (activePdfDoc ? idx === activePdfPage - 1 : idx === activeChapterIdx) ? 'active' : '';
         return `
-          <button class="toc-item ${idx === activeChapterIdx ? 'active' : ''}" onclick="HelixReader.goToChapter(${idx}); HelixReader.closeAllDrawers();">
+          <button class="toc-item ${activeCls}" onclick="HelixReader.goToChapter(${idx}); HelixReader.closeAllDrawers();">
             <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${idx + 1}. ${escapeHtml(ch.title)}</span>
             ${hasBm ? '<span title="Bookmarked">🔖</span>' : ''}
           </button>
@@ -486,20 +832,26 @@
     const st = getState();
     if (!st.bookmarks) st.bookmarks = {};
     const list = st.bookmarks[activeBook.id] || [];
-    const existingIdx = list.findIndex((b) => b.chapterIdx === activeChapterIdx);
+    const curIdx = activePdfDoc ? activePdfPage - 1 : activeChapterIdx;
+    const blockIdx = captureVisibleBlockAnchor();
+    const existingIdx = list.findIndex((b) => b.chapterIdx === curIdx && (b.pageIdx === activePageIdx || activePdfDoc));
 
     if (existingIdx > -1) {
       list.splice(existingIdx, 1);
       getApp().showNotification('Bookmark removed');
     } else {
-      const ch = activePayload.chapters[activeChapterIdx];
+      const ch = activePayload.chapters[curIdx];
       list.unshift({
-        chapterIdx: activeChapterIdx,
-        chapterTitle: ch ? ch.title : `Chapter ${activeChapterIdx + 1}`,
+        chapterIdx: curIdx,
+        blockIdx,
+        pageIdx: activePageIdx,
+        chapterTitle: activePdfDoc
+          ? `PDF Page ${activePdfPage}`
+          : `${ch ? ch.title : `Chapter ${curIdx + 1}`}${chapterPages.length > 1 ? ` (Display Page ${activePageIdx + 1})` : ''}`,
         createdAt: new Date().toISOString()
       });
       getApp().addXP(10);
-      getApp().showNotification('🔖 Chapter bookmarked (+10 XP)');
+      getApp().showNotification('🔖 Location bookmarked (+10 XP)');
     }
     st.bookmarks[activeBook.id] = list;
     getApp().saveCurrentState();
@@ -511,10 +863,11 @@
   function updateBookmarkButton() {
     const btn = document.getElementById('reader-bookmark-btn');
     if (!btn || !activeBook) return;
+    const curIdx = activePdfDoc ? activePdfPage - 1 : activeChapterIdx;
     const list = (getState().bookmarks && getState().bookmarks[activeBook.id]) || [];
-    const isBm = list.some((b) => b.chapterIdx === activeChapterIdx);
+    const isBm = list.some((b) => b.chapterIdx === curIdx);
     btn.classList.toggle('active', isBm);
-    btn.title = isBm ? 'Remove Bookmark' : 'Bookmark Current Chapter';
+    btn.title = isBm ? 'Remove Bookmark' : 'Bookmark Current Position';
   }
 
   function renderAnnotationsDrawer() {
@@ -525,10 +878,9 @@
     const hls = (st.highlights || []).filter((h) => h.bookId === activeBook.id);
     const notes = (st.notes || []).filter((n) => n.bookId === activeBook.id);
 
-    let html = '';
-    html += `<div style="font-size:0.75rem; font-weight:800; color:var(--text3); text-transform:uppercase; margin-bottom:0.5rem;">Bookmarks (${bms.length})</div>`;
+    let html = `<div style="font-size:0.75rem; font-weight:800; color:var(--text3); text-transform:uppercase; margin-bottom:0.5rem;">Bookmarks (${bms.length})</div>`;
     if (bms.length === 0) {
-      html += `<p style="font-size:0.8rem; color:var(--text3); margin-bottom:1rem;">Tap the 🔖 button to bookmark a chapter.</p>`;
+      html += `<p style="font-size:0.8rem; color:var(--text3); margin-bottom:1rem;">Tap 🔖 to bookmark your current page or chapter.</p>`;
     } else {
       html += bms
         .map(
@@ -541,35 +893,31 @@
     }
 
     html += `<div style="font-size:0.75rem; font-weight:800; color:var(--text3); text-transform:uppercase; margin:1rem 0 0.5rem;">Highlights (${hls.length})</div>`;
-    if (hls.length === 0) {
-      html += `<p style="font-size:0.8rem; color:var(--text3); margin-bottom:1rem;">Select any passage in the text to highlight.</p>`;
-    } else {
-      html += hls
-        .map(
-          (h, i) => `
+    html += hls.length === 0
+      ? `<p style="font-size:0.8rem; color:var(--text3); margin-bottom:1rem;">Select any passage in the text to highlight.</p>`
+      : hls
+          .map(
+            (h) => `
         <div class="record-card" style="padding:0.7rem 0.85rem; margin-bottom:0.5rem; flex-direction:column; align-items:flex-start;">
           <div style="font-size:0.72rem; color:var(--text3); font-weight:700;">Ch. ${(h.chapterIdx || 0) + 1} · ${escapeHtml(h.color)}</div>
           <p style="font-size:0.84rem; font-style:italic; margin-top:0.2rem; cursor:pointer;" onclick="HelixReader.goToChapter(${h.chapterIdx || 0}); HelixReader.closeAllDrawers();">"${escapeHtml(h.text)}"</p>
         </div>`
-        )
-        .join('');
-    }
+          )
+          .join('');
 
     html += `<div style="font-size:0.75rem; font-weight:800; color:var(--text3); text-transform:uppercase; margin:1rem 0 0.5rem;">Margin Notes (${notes.length})</div>`;
-    if (notes.length === 0) {
-      html += `<p style="font-size:0.8rem; color:var(--text3);">Select text and choose Note to save study notes.</p>`;
-    } else {
-      html += notes
-        .map(
-          (n) => `
+    html += notes.length === 0
+      ? `<p style="font-size:0.8rem; color:var(--text3);">Select text and choose Note to save study notes.</p>`
+      : notes
+          .map(
+            (n) => `
         <div class="record-card" style="padding:0.7rem 0.85rem; margin-bottom:0.5rem; flex-direction:column; align-items:flex-start;">
           <div style="font-size:0.72rem; color:var(--accent); font-weight:700;">Ch. ${(n.chapterIdx || 0) + 1}</div>
           ${n.quote ? `<div style="font-size:0.78rem; color:var(--text3); font-style:italic; margin:0.2rem 0;">"${escapeHtml(n.quote)}"</div>` : ''}
           <p style="font-size:0.85rem;">${escapeHtml(n.note)}</p>
         </div>`
-        )
-        .join('');
-    }
+          )
+          .join('');
 
     body.innerHTML = html;
   }
@@ -587,29 +935,57 @@
     const hits = [];
     activePayload.chapters.forEach((ch, idx) => {
       if (!Array.isArray(ch.paragraphs)) return;
-      for (const p of ch.paragraphs) {
+      for (let bIdx = 0; bIdx < ch.paragraphs.length; bIdx++) {
+        const p = ch.paragraphs[bIdx];
         const pos = p.toLowerCase().indexOf(q);
         if (pos > -1) {
           const start = Math.max(0, pos - 45);
           const snippet = (start > 0 ? '...' : '') + p.slice(start, pos + q.length + 70) + '...';
-          hits.push({ idx, title: ch.title, snippet });
-          break;
+          hits.push({ idx, bIdx, title: ch.title, snippet });
+          if (hits.length >= 40) break;
         }
       }
     });
 
     resultsEl.innerHTML = hits.length
       ? hits
-          .slice(0, 30)
           .map(
             (h) => `
-          <div class="record-card" style="padding:0.75rem; flex-direction:column; align-items:flex-start; cursor:pointer;" onclick="HelixReader.goToChapter(${h.idx}); HelixReader.closeAllDrawers();">
+          <div class="record-card" style="padding:0.75rem; flex-direction:column; align-items:flex-start; cursor:pointer;" onclick="HelixReader.jumpToMatch(${h.idx}, ${h.bIdx}); HelixReader.closeAllDrawers();">
             <div style="font-size:0.78rem; font-weight:800; color:var(--accent);">${escapeHtml(h.title)}</div>
             <div style="font-size:0.82rem; color:var(--text2); margin-top:0.25rem;">${escapeHtml(h.snippet)}</div>
           </div>`
           )
           .join('')
-      : '<p style="font-size:0.84rem; color:var(--text3);">No matches found in loaded chapters.</p>';
+      : '<p style="font-size:0.84rem; color:var(--text3);">No matches found in this book.</p>';
+  }
+
+  async function jumpToMatch(chapterIdx, blockIdx) {
+    if (!activePayload) return;
+    activeChapterIdx = chapterIdx;
+    activeAnchorBlockIdx = blockIdx || 0;
+    await renderActiveChapter(true);
+  }
+
+  // ── Footnote Click Handler ──
+  function handleContentClick(ev) {
+    const anchor = ev.target && ev.target.closest ? ev.target.closest('a[data-internal-anchor]') : null;
+    if (!anchor) return;
+    ev.preventDefault();
+    const targetId = anchor.dataset.internalAnchor;
+    if (!targetId) return;
+    const noteEl = document.getElementById(targetId) || document.querySelector(`[id="${CSS.escape(targetId)}"]`);
+    const pop = document.getElementById('reader-footnote-popover');
+    if (pop && noteEl) {
+      pop.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.3rem;">
+          <strong style="font-size:0.76rem; color:var(--accent);">Footnote</strong>
+          <button type="button" onclick="document.getElementById('reader-footnote-popover').style.display='none'" style="font-size:0.85rem;">✕</button>
+        </div>
+        <div style="font-size:0.84rem; line-height:1.5;">${escapeHtml(noteEl.textContent.trim())}</div>
+      `;
+      pop.style.display = 'block';
+    }
   }
 
   // ── Selection, Highlights, Notes & Floating Dictionary ──
@@ -647,7 +1023,7 @@
 
     document.getElementById('text-highlight-toolbar').style.display = 'none';
     window.getSelection().removeAllRanges();
-    renderActiveChapter();
+    renderActiveChapter(true);
     renderAnnotationsDrawer();
     getApp().showNotification('🖊️ Highlight saved (+20 XP)');
   }
@@ -729,12 +1105,18 @@
 
   function speakPopupWord() {
     const word = document.getElementById('dict-popup-word').textContent.trim();
-    if (word && ttsSynth) {
-      ttsSynth.speak(new SpeechSynthesisUtterance(word));
-    }
+    if (word && ttsSynth) ttsSynth.speak(new SpeechSynthesisUtterance(word));
   }
 
-  // ── Preference Mutators ──
+  // ── Preference Mutators Preserving Exact Reading Location ──
+  function updateLayoutPrefWithAnchor(mutator) {
+    activeAnchorBlockIdx = captureVisibleBlockAnchor();
+    mutator();
+    getApp().saveCurrentState();
+    applyReaderPreferences();
+    if (activeBook && activePayload) renderActiveChapter(true);
+  }
+
   function setSurface(surface) {
     getPrefs().surface = surface;
     getApp().saveCurrentState();
@@ -742,27 +1124,19 @@
   }
 
   function setFontFamily(fontFamily) {
-    getPrefs().fontFamily = fontFamily;
-    getApp().saveCurrentState();
-    applyReaderPreferences();
+    updateLayoutPrefWithAnchor(() => { getPrefs().fontFamily = fontFamily; });
   }
 
   function setFontSize(val) {
-    getPrefs().fontSize = Number(val);
-    getApp().saveCurrentState();
-    applyReaderPreferences();
+    updateLayoutPrefWithAnchor(() => { getPrefs().fontSize = Number(val); });
   }
 
   function setLineHeight(val) {
-    getPrefs().lineHeight = Number(val);
-    getApp().saveCurrentState();
-    applyReaderPreferences();
+    updateLayoutPrefWithAnchor(() => { getPrefs().lineHeight = Number(val); });
   }
 
   function setMaxWidth(val) {
-    getPrefs().maxWidth = Number(val);
-    getApp().saveCurrentState();
-    applyReaderPreferences();
+    updateLayoutPrefWithAnchor(() => { getPrefs().maxWidth = Number(val); });
   }
 
   function setTextAlign(align) {
@@ -772,30 +1146,19 @@
   }
 
   function setMode(mode) {
-    getPrefs().mode = mode;
-    activePageIdx = 0;
-    getApp().saveCurrentState();
-    applyReaderPreferences();
-    renderActiveChapter();
+    updateLayoutPrefWithAnchor(() => { getPrefs().mode = mode; });
   }
 
   function setDyslexic(enabled) {
-    getPrefs().dyslexic = Boolean(enabled);
-    getApp().saveCurrentState();
-    applyReaderPreferences();
+    updateLayoutPrefWithAnchor(() => { getPrefs().dyslexic = Boolean(enabled); });
   }
 
   function toggleBionic() {
-    const prefs = getPrefs();
-    prefs.bionic = !prefs.bionic;
-    getApp().saveCurrentState();
-    applyReaderPreferences();
-    renderActiveChapter();
+    updateLayoutPrefWithAnchor(() => { getPrefs().bionic = !getPrefs().bionic; });
   }
 
   function toggleRuler() {
-    const prefs = getPrefs();
-    prefs.ruler = !prefs.ruler;
+    getPrefs().ruler = !getPrefs().ruler;
     getApp().saveCurrentState();
     applyReaderPreferences();
   }
@@ -807,12 +1170,11 @@
   }
 
   function toggleEasyMode() {
-    const prefs = getPrefs();
-    prefs.easyMode = !prefs.easyMode;
-    easyActiveIdx = 0;
-    getApp().saveCurrentState();
-    applyReaderPreferences();
-    renderActiveChapter();
+    updateLayoutPrefWithAnchor(() => {
+      const prefs = getPrefs();
+      prefs.easyMode = !prefs.easyMode;
+      easyActiveIdx = activeAnchorBlockIdx || 0;
+    });
   }
 
   function toggleFontConfig() {
@@ -939,7 +1301,7 @@
     if (isAudioPlaying) startAudio();
   }
 
-  // ── Procedural Ambient Soundscapes (Web Audio API) ──
+  // ── Procedural Ambient Soundscapes ──
   function stopSoundscape() {
     soundNodes.forEach((n) => {
       try { n.stop && n.stop(); n.disconnect && n.disconnect(); } catch (_) {}
@@ -960,7 +1322,6 @@
     soundMasterGain.gain.value = volEl ? Number(volEl.value) * 0.35 : 0.12;
     soundMasterGain.connect(audioCtx.destination);
 
-    // Filtered noise generator for Rain / Cafe / Fire
     const bufferSize = audioCtx.sampleRate * 2;
     const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -986,27 +1347,76 @@
   }
 
   function setSoundscapeVolume(val) {
-    if (soundMasterGain) {
-      soundMasterGain.gain.value = Number(val) * 0.35;
-    }
+    if (soundMasterGain) soundMasterGain.gain.value = Number(val) * 0.35;
   }
 
-  // Global keyboard & scroll bindings for Reader
+  // ── Keyboard, Swipe, Resize, Fullscreen & Scroll Listeners ──
   window.addEventListener('keydown', (e) => {
     const readerPage = document.getElementById('reader-page');
     if (!readerPage || !readerPage.classList.contains('active')) return;
     if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
 
-    if (e.key === 'ArrowRight') nextStep();
-    else if (e.key === 'ArrowLeft') prevStep();
-    else if (e.key === 'Escape') closeAllDrawers();
+    const prefs = getPrefs();
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || (e.key === ' ' && (prefs.mode === 'paginated' || activePdfDoc))) {
+      e.preventDefault();
+      nextStep();
+    } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+      e.preventDefault();
+      prevStep();
+    } else if (e.key === 'Home') {
+      goToChapter(0);
+    } else if (e.key === 'f' || e.key === 'F') {
+      toggleFullscreen();
+    } else if (e.key === 'Escape') {
+      closeAllDrawers();
+    }
+  });
+
+  window.addEventListener('DOMContentLoaded', () => {
+    const contentEl = document.getElementById('reader-content-text');
+    if (contentEl) contentEl.addEventListener('click', handleContentClick);
+
+    const viewport = document.getElementById('reader-viewport');
+    if (viewport) {
+      viewport.addEventListener('touchstart', (e) => {
+        if (e.touches && e.touches[0]) {
+          touchStartX = e.touches[0].clientX;
+          touchStartY = e.touches[0].clientY;
+        }
+      }, { passive: true });
+      viewport.addEventListener('touchend', (e) => {
+        if (!e.changedTouches || !e.changedTouches[0]) return;
+        const prefs = getPrefs();
+        if (prefs.mode !== 'paginated' && !prefs.easyMode && !activePdfDoc) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(dx) > 52 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+          if (dx < 0) nextStep();
+          else prevStep();
+        }
+      }, { passive: true });
+    }
+  });
+
+  document.addEventListener('fullscreenchange', syncControlButtons);
+
+  window.addEventListener('resize', () => {
+    const readerPage = document.getElementById('reader-page');
+    if (!readerPage || !readerPage.classList.contains('active') || !activePayload) return;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (getPrefs().mode === 'paginated' || activePdfDoc) {
+        activeAnchorBlockIdx = captureVisibleBlockAnchor();
+        renderActiveChapter(true);
+      }
+    }, 180);
   });
 
   window.addEventListener('scroll', () => {
     const readerPage = document.getElementById('reader-page');
     if (readerPage && readerPage.classList.contains('active')) {
       const prefs = getPrefs();
-      if (prefs.mode === 'scroll' && !prefs.easyMode) {
+      if (prefs.mode === 'scroll' && !prefs.easyMode && !activePdfDoc) {
         updateProgressPct();
       }
     }
@@ -1024,6 +1434,7 @@
     openBook,
     closeReader,
     goToChapter,
+    jumpToMatch,
     nextStep,
     prevStep,
     toggleDrawer,
@@ -1038,6 +1449,9 @@
     savePopupVocab,
     speakPopupWord,
     toggleFontConfig,
+    toggleFullscreen,
+    zoomPdf,
+    resetPdfZoom,
     setSurface,
     setFontFamily,
     setFontSize,
@@ -1058,6 +1472,16 @@
     changeAudioVoice,
     changeSoundscape,
     setSoundscapeVolume,
-    getActiveBook: () => activeBook
+    getActiveBook: () => activeBook,
+    getReaderStateInfo: () => ({
+      chapterIdx: activeChapterIdx,
+      totalChapters: activePayload ? activePayload.chapters.length : 0,
+      pageIdx: activePageIdx,
+      totalDisplayPages: chapterPages.length,
+      blockIdx: activeAnchorBlockIdx,
+      pdfPage: activePdfPage,
+      isFullText: Boolean(activePayload && activePayload.isFullText),
+      chapterWords: (activePayload && activePayload.chapters[activeChapterIdx] && (activePayload.chapters[activeChapterIdx].paragraphs || []).join(' ').split(/\s+/).filter(Boolean).length) || 0
+    })
   };
 })(window);

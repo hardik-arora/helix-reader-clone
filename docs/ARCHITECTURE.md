@@ -11,19 +11,21 @@ helix-reader-clone/
 ├── books.json                  # Curated catalog metadata (40+ real classics)
 ├── digital_library_starter.csv # Starter CSV dataset aligned with SQLite/Python tools
 ├── data/
-│   ├── public_domain_catalog.json  # 32 verified public-domain metadata entries (16 genres, OLID/ISBN/Cover IDs)
-│   └── public_domain_library.json  # Bundled legal public-domain full texts (instant/offline reading)
+│   ├── public_domain_catalog.json  # 40 verified public-domain metadata entries (16 genres, OLID/ISBN/Cover IDs, translator & copyrightScope)
+│   └── books/                      # 20 unabridged public-domain JSON editions + manifest.json (ingested via scripts/ingest_public_domain.py)
+├── scripts/
+│   └── ingest_public_domain.py     # Polite static mirror ingestion pipeline with completeness verification & licence metadata
 ├── src/
 │   ├── css/
 │   │   ├── themes.css          # 28+ app themes + dedicated reader surface themes
 │   │   └── styles.css          # Responsive layout, 2:3 editorial jackets, Kindle/Apple Books reader UI
 │   └── js/
-│       ├── security.js         # XSS sanitization, URL safety, Web Crypto password hashing
-│       ├── storage.js          # localStorage + IndexedDB (v2 with coverCache store) & JSON backup
-│       ├── catalog.js          # Canonical 16-category data model, deduplication, author directory
+│       ├── security.js         # XSS sanitization, sanitizeBookHtml() allowlist, URL safety, PBKDF2 hashing
+│       ├── storage.js          # localStorage + IndexedDB (v3: bookTexts, customBooks, coverCache, bookFiles) & offline quota stats
+│       ├── catalog.js          # Canonical 16-category data model, deduplication, manifest completeness check
 │       ├── cover_resolver.js   # 5-tier cover matcher, attribution tracker, low-bandwidth & OL rate-limit guard
-│       ├── api.js              # Gutendex, Open Library, Google Books, Wikisource, Wikimedia, Dictionary APIs
-│       ├── importer.js         # File & text importer (.txt, .md, .html, .epub) + chapter splitter
+│       ├── api.js              # Static bundle loader, streaming offline downloader, Gutendex/Open Library/Google Books/Wikisource
+│       ├── importer.js         # EPUB (JSZip/epub.js/CFI/embedded images/CSS), PDF (PDF.js), HTML, MD, TXT importer
 │       ├── reader.js           # Paginated & continuous reader, TOC, highlights, notes, bookmarks, TTS, soundscapes
 │       ├── ai_tools.js         # Flesch-Kincaid NLP readability, summarizer, dictionary, quizzes, citations
 │       ├── copilot.js          # Command palette / AI assistant & voice control
@@ -54,20 +56,20 @@ Additional safeguards:
 - **Caching & Attribution**: IndexedDB (`HelixReaderV2DB`, `coverCache` store, 7-day TTL) caches verified Open Library / Wikimedia / Project Gutenberg cover descriptors locally while excluding Google Books thumbnails from long-term persistence; Detail pages display clickable attribution and source links (`#detail-cover-attribution`).
 - **Low-Bandwidth Support**: Detects `navigator.connection?.saveData` or `2g`/`slow-2g` connections to prefer `-S.jpg` covers, paired with `loading="lazy"`, `decoding="async"`, and skeleton/SVG underlay frames.
 
-### 3.3 Legal Full-Text Reading Pipeline
-When a user clicks **Read Full Book**:
-1. **Personal / Imported Ebooks**: Loaded immediately from IndexedDB (`HelixReaderDB`).
-2. **Bundled Public-Domain Classics (`data/public_domain_library.json`)**: Flagship public-domain masterpieces load instantaneously with multi-chapter full text, zero CORS failure risk, and offline availability.
-3. **Live CORS-Friendly Public-Domain Fetch**:
-   - **Wikisource API (`en.wikisource.org/w/api.php?origin=*`)**: Fetches clean structured chapter/full text for public-domain works.
-   - **Internet Archive / Open Library / Gutendex Links**: Resolves direct legal reading endpoints (`archive.org`, `gutenberg.org`, `openlibrary.org`) and caches fetched full text into IndexedDB for instant subsequent opens.
-4. **Copyrighted Modern Titles**: Clearly marked as **Preview / Borrow Edition** with a built-in excerpt + NLP study guide inside the Helix Reader and direct legal links to Open Library Borrow / publisher purchase options.
+### 3.3 Legal Full-Text Reading & Ingestion Pipeline
+1. **Reproducible Static Ingestion (`scripts/ingest_public_domain.py`)**: Downloads verified public-domain editions from Project Gutenberg's official PGLAF mirror (`gutenberg.pglaf.org`) with explicit polite `User-Agent` and `2.0s` inter-request delay, verifies non-empty first, middle, and final chapters (`verifiedComplete: true`), attaches edition/translator/jurisdiction copyright notices (`copyrightScope`), and stores per-book JSON bundles under `data/books/{id}.json` alongside `data/books/manifest.json`.
+2. **Client Resolution Order (`HelixAPI.fetchLegalFullText`)**:
+   - **Personal / Imported Books**: EPUB (`epub.js` + `JSZip` + sanitized chapter HTML + embedded base64 images + CFI base), PDF (`PDF.js` canvas pages + searchable text index from `bookFiles`), HTML, Markdown, and Plain Text.
+   - **IndexedDB Offline Editions (`bookTexts`)**: Explicitly downloaded public-domain editions saved via `ReadableStream` progress + `AbortController` cancellation within a `150 MB` soft quota.
+   - **Verified Static Bundles (`data/books/{id}.json`)**: Relative-path static JSON loaded cleanly under both root and `/helix-reader-clone/` GitHub Pages base paths without external CORS issues.
+   - **Live Public-Domain APIs**: Wikisource (`origin=*`) and Internet Archive fallbacks for newly discovered search results.
+   - **Copyrighted Titles**: Preview metadata/excerpt plus authorized external library borrowing links (`Open Library Borrow`, `Google Books`) — offline caching is blocked.
 
-## 4. Reading Engine (Kindle / Apple Books / Kobo Parity)
-- **Paginated & Scrolled Modes**: CSS-column or chunked page-flip pagination with keyboard (`ArrowLeft`/`ArrowRight`, `Esc`), tap zones, and smooth scroll mode.
-- **Table of Contents (TOC)**: Automatic chapter/heading detection + jump navigation + per-chapter progress.
-- **Annotations**: Persistent inline text highlights (4 colors) re-applied via text-quote anchoring across reloads, margin notes, and bookmarks.
-- **Typography & Accessibility**: Font families (`Lora`, `EB Garamond`, `Inter`, `Dyslexic Spacing`, `JetBrains Mono`), font size (`14px`–`30px`), line height, page width, text alignment, reader surface themes (`Match App`, `Paper`, `Sepia`, `Parchment`, `Night`, `OLED Black`), Bionic Reading, Reading Ruler, Easy Focus Mode, Web Speech TTS with word highlighting, and Web Audio ambient soundscapes.
+## 4. Reading Engine (Reflowable & Fixed-Layout Studio)
+- **Layout-Aware Paginated & Continuous Scroll Modes**: Paginated mode computes display pages dynamically from viewport height, active `fontSize`, `lineHeight`, and `maxWidth` (`Display Page X of Y (Reflowable)`), while Continuous Scroll flows whole chapters smoothly.
+- **Persistent Reading Location Anchors (`readingLocations`)**: Tracks `{ chapterIdx, blockIdx, pageIdx, totalDisplayPages, pdfPage, cfi, pct }` across preference changes (font size, spacing, column width, mode toggles) and browser refreshes.
+- **Full Navigation & Format Fidelity**: Keyboard shortcuts (`ArrowLeft`/`ArrowRight`, `PageUp`/`PageDown`, `Space`, `Home`, `F` fullscreen, `Esc`), horizontal touch swipe gestures, TOC drawer, in-book search with direct block jump, dual chapter/book progress & estimated time remaining, inline illustrations, interactive footnote popovers (`data-internal-anchor`), bookmarks, highlights, margin notes, Bionic Reading, Reading Ruler, TTS narration, and ambient soundscapes.
+- **Sanitized Rendering (`HelixSecurity.sanitizeBookHtml`)**: All imported HTML/EPUB content passes through an allowlist DOM sanitizer stripping `<script>`, `<iframe>`, `on*` handlers, and `javascript:` URLs.
 
 ## 5. Security & Privacy Model
 - **Zero Upstream Mutations**: All writes to upstream Firebase (`helix-reader-8dba9`), CounterAPI (`helixreader`), and ExtendsClass (`ffaaeaa`) are removed.

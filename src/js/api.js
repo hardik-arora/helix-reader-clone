@@ -8,8 +8,64 @@
 
   const { sanitizeUrl } = global.HelixSecurity;
 
-  // Session query cache to avoid excessive requests to public APIs
   const remoteSearchCache = new Map();
+  const sessionBookTextCache = new Map();
+
+  async function fetchBundledFullText(book, onProgress, signal) {
+    if (!book || !book.id) return null;
+    const bundleUrl = book.fullTextBundle || `data/books/${encodeURIComponent(book.id)}.json`;
+    try {
+      const res = await fetch(bundleUrl, { signal });
+      if (!res.ok) return null;
+
+      const totalBytes = parseInt(res.headers.get('content-length') || '0', 10) || 0;
+      let jsonText = '';
+
+      if (res.body && typeof res.body.getReader === 'function' && typeof onProgress === 'function') {
+        const reader = res.body.getReader();
+        const chunks = [];
+        let loadedBytes = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          loadedBytes += value.byteLength;
+          onProgress({
+            loadedBytes,
+            totalBytes,
+            percent: totalBytes > 0 ? Math.min(99, Math.round((loadedBytes / totalBytes) * 100)) : 50
+          });
+        }
+        const merged = new Uint8Array(loadedBytes);
+        let offset = 0;
+        for (const c of chunks) {
+          merged.set(c, offset);
+          offset += c.byteLength;
+        }
+        jsonText = new TextDecoder('utf-8').decode(merged);
+      } else {
+        jsonText = await res.text();
+      }
+
+      const bundle = JSON.parse(jsonText);
+      if (!bundle || !Array.isArray(bundle.chapters) || bundle.chapters.length === 0) return null;
+      return {
+        isFullText: true,
+        sourceLabel: bundle.sourceLabel || 'Project Gutenberg Verified Full Text',
+        sourceUrl: bundle.sourceUrl || '',
+        copyrightStatus: bundle.copyrightStatus || book.copyrightStatus || 'Public Domain',
+        copyrightScope: bundle.copyrightScope || book.copyrightScope || '',
+        licenceNotice: bundle.licenceNotice || book.licenceInfo || '',
+        translator: bundle.translator || book.translator || '',
+        verifiedComplete: Boolean(bundle.verifiedComplete),
+        chapters: bundle.chapters,
+        externalLinks: buildLegalLinks(book)
+      };
+    } catch (err) {
+      if (err && err.name === 'AbortError') throw err;
+      return null;
+    }
+  }
 
   function resolveCoverUrl(book, size = 'M') {
     if (global.HelixCoverResolver) {
@@ -480,29 +536,88 @@
   async function fetchLegalFullText(book) {
     if (!book) return null;
     if (book.chapters && Array.isArray(book.chapters) && book.chapters.length > 0) {
-      return { isFullText: true, sourceLabel: book.source || 'Personal Imported Library', chapters: book.chapters, externalLinks: [] };
+      return {
+        isFullText: true,
+        sourceLabel: book.source || 'Personal Imported Library',
+        copyrightStatus: book.copyrightStatus || 'Personal Copy',
+        licenceNotice: book.licenceInfo || 'Personal Imported Document',
+        chapters: book.chapters,
+        externalLinks: []
+      };
     }
     if (book.content && book.content.trim().length > 0) {
-      return { isFullText: true, sourceLabel: 'Personal Imported Library', chapters: parseChaptersFromPlainText(book.content, book.title), externalLinks: [] };
+      return {
+        isFullText: true,
+        sourceLabel: 'Personal Imported Library',
+        copyrightStatus: 'Personal Copy',
+        licenceNotice: 'Personal Imported Document',
+        chapters: parseChaptersFromPlainText(book.content, book.title),
+        externalLinks: []
+      };
     }
 
+    // 1. Offline copy in IndexedDB
     const cached = await global.HelixStorage.getBookText(book.id);
     if (cached && cached.chapters && cached.chapters.length > 0) {
-      return { isFullText: true, sourceLabel: cached.sourceLabel || 'Cached Offline Edition', sourceUrl: cached.sourceUrl || '', chapters: cached.chapters, externalLinks: buildLegalLinks(book) };
+      return {
+        isFullText: true,
+        isOfflineSaved: true,
+        sourceLabel: cached.sourceLabel || 'Saved Offline Edition',
+        sourceUrl: cached.sourceUrl || '',
+        copyrightStatus: cached.copyrightStatus || book.copyrightStatus,
+        copyrightScope: cached.copyrightScope || book.copyrightScope,
+        licenceNotice: cached.licenceNotice || book.licenceInfo,
+        translator: cached.translator || book.translator,
+        chapters: cached.chapters,
+        externalLinks: buildLegalLinks(book)
+      };
     }
 
-    if (book.public_domain || book.wikisource_title || book.gutenberg_id) {
+    // 2. Session memory cache
+    if (sessionBookTextCache.has(book.id)) {
+      return sessionBookTextCache.get(book.id);
+    }
+
+    // 3. Static verified repository bundle (GitHub Pages compatible, zero CORS)
+    if (book.public_domain) {
+      const bundled = await fetchBundledFullText(book);
+      if (bundled && bundled.chapters.length > 0) {
+        sessionBookTextCache.set(book.id, bundled);
+        return bundled;
+      }
+
+      // 4. Live CORS-friendly Wikisource / Internet Archive for dynamic remote search books
       const wsResult = await fetchFromWikisource(book);
       if (wsResult && wsResult.chapters.length > 0) {
-        await global.HelixStorage.saveBookText(book.id, wsResult);
-        return { isFullText: true, sourceLabel: wsResult.sourceLabel, sourceUrl: wsResult.sourceUrl, chapters: wsResult.chapters, externalLinks: buildLegalLinks(book) };
+        const resPayload = {
+          isFullText: true,
+          sourceLabel: wsResult.sourceLabel,
+          sourceUrl: wsResult.sourceUrl,
+          copyrightStatus: book.copyrightStatus || 'Public Domain',
+          copyrightScope: book.copyrightScope || '',
+          licenceNotice: book.licenceInfo || '',
+          chapters: wsResult.chapters,
+          externalLinks: buildLegalLinks(book)
+        };
+        sessionBookTextCache.set(book.id, resPayload);
+        return resPayload;
       }
 
       if (book.archive_id) {
         const iaResult = await fetchFromInternetArchive(book.archive_id, book.title);
         if (iaResult && iaResult.chapters.length > 0) {
-          await global.HelixStorage.saveBookText(book.id, iaResult);
-          return { isFullText: true, sourceLabel: iaResult.sourceLabel, sourceUrl: iaResult.sourceUrl, chapters: iaResult.chapters, externalLinks: buildLegalLinks(book) };
+          const resPayload = {
+            isFullText: true,
+            sourceLabel: iaResult.sourceLabel,
+            sourceUrl: iaResult.sourceUrl,
+            copyrightStatus: book.copyrightStatus || 'Public Domain',
+            copyrightScope: book.copyrightScope || '',
+            licenceNotice: book.licenceInfo || '',
+            chapters: iaResult.chapters,
+            externalLinks: buildLegalLinks(book)
+          };
+          sessionBookTextCache.set(book.id, resPayload);
+          return resPayload;
         }
       }
     }
@@ -517,9 +632,78 @@
     return {
       isFullText: false,
       sourceLabel: book.availabilityStatus === 'externally_borrowable' ? 'Externally Borrowable · Preview Mode' : 'Preview Mode',
+      copyrightStatus: book.copyrightStatus || 'Copyrighted',
+      licenceNotice: book.licenceInfo || 'Copyrighted Edition — Authorised Preview / External Borrow Only',
       chapters: [{ title: 'Edition Overview & Opening Preview', paragraphs: previewParas }],
       externalLinks: buildLegalLinks(book)
     };
+  }
+
+  async function downloadBookOffline(book, onProgress, abortSignal) {
+    if (!book || (!book.public_domain && !book.isCustom)) {
+      return { ok: false, reason: 'restricted', message: 'Offline caching is only permitted for public-domain or personal imported books.' };
+    }
+
+    let payload = null;
+    if (book.chapters && book.chapters.length > 0) {
+      payload = { title: book.title, sourceLabel: book.source || 'Personal Library', licenceNotice: book.licenceInfo, chapters: book.chapters };
+    } else {
+      payload = await fetchBundledFullText(book, onProgress, abortSignal);
+      if (!payload) {
+        if (typeof onProgress === 'function') onProgress({ loadedBytes: 0, totalBytes: 0, percent: 35 });
+        const ws = await fetchFromWikisource(book);
+        if (ws && ws.chapters.length > 0) {
+          // Resolve remaining lazy chapters for full offline availability
+          for (let i = 0; i < ws.chapters.length; i++) {
+            if (abortSignal && abortSignal.aborted) throw new DOMException('Aborted', 'AbortError');
+            if (!ws.chapters[i].paragraphs && ws.chapters[i].wikisourcePage) {
+              const paras = await fetchWikisourceSubpage(ws.chapters[i].wikisourcePage);
+              ws.chapters[i].paragraphs = paras && paras.length > 0 ? paras : [''];
+            }
+            if (typeof onProgress === 'function') {
+              onProgress({ loadedBytes: i + 1, totalBytes: ws.chapters.length, percent: Math.round(((i + 1) / ws.chapters.length) * 95) });
+            }
+          }
+          payload = {
+            title: book.title,
+            sourceLabel: ws.sourceLabel,
+            sourceUrl: ws.sourceUrl,
+            copyrightStatus: 'Public Domain',
+            licenceNotice: book.licenceInfo,
+            chapters: ws.chapters
+          };
+        } else if (book.archive_id) {
+          const ia = await fetchFromInternetArchive(book.archive_id, book.title);
+          if (ia) payload = { title: book.title, ...ia };
+        }
+      }
+    }
+
+    if (!payload || !payload.chapters || payload.chapters.length === 0) {
+      return { ok: false, reason: 'unavailable', message: 'Full text could not be retrieved for offline storage.' };
+    }
+
+    if (typeof onProgress === 'function') onProgress({ loadedBytes: 1, totalBytes: 1, percent: 100 });
+    const saveRes = await global.HelixStorage.saveBookText(book.id, {
+      title: book.title,
+      author: book.author,
+      sourceLabel: payload.sourceLabel,
+      sourceUrl: payload.sourceUrl || '',
+      copyrightStatus: payload.copyrightStatus || book.copyrightStatus,
+      copyrightScope: payload.copyrightScope || book.copyrightScope,
+      licenceNotice: payload.licenceNotice || book.licenceInfo,
+      translator: payload.translator || book.translator || '',
+      chapters: payload.chapters
+    });
+
+    if (!saveRes || !saveRes.ok) {
+      return {
+        ok: false,
+        reason: 'quota_exceeded',
+        message: 'Offline storage limit reached. Delete an offline book in Settings or Library to free space.'
+      };
+    }
+    return { ok: true, byteLength: saveRes.byteLength, chapterCount: payload.chapters.length };
   }
 
   async function ensureChapterLoaded(chapter) {
@@ -642,6 +826,7 @@
     searchGlobalCatalog,
     parseChaptersFromPlainText,
     fetchLegalFullText,
+    downloadBookOffline,
     ensureChapterLoaded,
     buildLegalLinks,
     downloadLegalBook,
