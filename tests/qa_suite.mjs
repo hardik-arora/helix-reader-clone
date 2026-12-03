@@ -1188,14 +1188,21 @@ async function run() {
         await HelixStorage.deleteAllLocalData(HelixApp.currentUser);
         HelixApp.state = HelixStorage.createEmptyUserState();
         HelixApp.customBooks = [];
-        HelixApp.state.reading = ['RES-FIC-0020'];
+        HelixApp.state.reading = ['RES-FIC-0020', 'RES-PHI-0012'];
         HelixApp.state.favorites = ['RES-FIC-0020', 'RES-PHI-0012'];
         HelixApp.state.progress['RES-FIC-0020'] = 28;
+        HelixApp.state.progress['RES-PHI-0012'] = 14;
+        const hInp = document.getElementById('header-search-input');
+        if (hInp) hInp.value = '';
+        const toast = document.getElementById('toast-notify');
+        if (toast) toast.classList.remove('show');
+        HelixApp.switchLibTab('reading');
         HelixApp.saveCurrentState();
       })()`);
       await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
       await evalJs(`HelixApp.applyTheme('ivory'); HelixApp.navigate('home');`);
-      await sleep(1000);
+      await sleep(900);
+      await evalJs(`document.getElementById('toast-notify')?.classList.remove('show');`);
       const homeShot = await cdp('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(path.join(shotDir, 'home-desktop.png'), Buffer.from(homeShot.data, 'base64'));
 
@@ -1208,7 +1215,7 @@ async function run() {
       await evalJs(`HelixReader.closeReader();`);
 
       await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-      await evalJs(`HelixApp.applyTheme('charcoal'); HelixApp.navigate('library');`);
+      await evalJs(`HelixApp.applyTheme('charcoal'); HelixApp.switchLibTab('reading'); HelixApp.navigate('library');`);
       await sleep(700);
       const mobileShot = await cdp('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(path.join(shotDir, 'mobile-library-dark.png'), Buffer.from(mobileShot.data, 'base64'));

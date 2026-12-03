@@ -24,11 +24,14 @@ jobs:
       - name: Checkout clone repository
         uses: actions/checkout@v4
 
-      - name: Verify JS module syntax
+      - name: Verify JS module & SW syntax
         run: |
-          for f in src/js/*.js; do
+          for f in src/js/*.js sw.js; do
             node --check "$f"
           done
+
+      - name: Verify Firebase rules & RBAC invariants
+        run: node tests/firebase_rules_test.mjs
 
       - name: Verify Python catalog and reading support suite
         run: python3 verify_flow.py
