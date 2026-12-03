@@ -138,9 +138,11 @@
   function exportLibraryBackup() {
     const app = global.HelixApp;
     const payload = {
+      schemaVersion: global.HelixStorage.STATE_SCHEMA_VERSION || 2,
       exportedAt: new Date().toISOString(),
       app: 'Helix Reader v2',
       username: getActiveUsername(),
+      readerPrefs: app.state.readerPrefs,
       state: app.state,
       customBooks: app.customBooks
     };
@@ -151,7 +153,7 @@
     a.download = `helix-reader-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    app.showNotification('📦 Exported library & reading backup JSON.');
+    app.showNotification('📦 Exported complete library, notes, stats, and preferences backup (.json).');
   }
 
   async function importLibraryBackup(file) {
@@ -160,7 +162,11 @@
     try {
       const data = JSON.parse(await file.text());
       if (!data || !data.state) throw new Error('Invalid Helix backup file.');
-      Object.assign(app.state, global.HelixStorage.createEmptyUserState(), data.state);
+      const migrated = global.HelixStorage.migrateUserState(data.state);
+      if (data.readerPrefs) {
+        migrated.readerPrefs = { ...global.HelixStorage.defaultReaderPrefs, ...data.readerPrefs };
+      }
+      Object.assign(app.state, migrated);
       app.saveCurrentState();
       if (Array.isArray(data.customBooks)) {
         for (const cb of data.customBooks) {
@@ -170,7 +176,7 @@
       }
       app.applyTheme(app.state.theme);
       app.renderLibraryPage();
-      app.showNotification('✅ Library backup restored successfully!');
+      app.showNotification('✅ Library backup restored cleanly (schema v' + (migrated.schemaVersion || 2) + ').');
     } catch (e) {
       app.showNotification(`Import backup failed: ${e.message}`);
     }

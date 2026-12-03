@@ -197,11 +197,14 @@
     const manifest = new Map();
     const imageDataMap = new Map();
     const cssBuffers = [];
+    let coverIdAttr = opfDoc.querySelector('metadata meta[name="cover"]')?.getAttribute('content') || '';
+    let coverDataUrl = '';
 
     for (const item of Array.from(opfDoc.querySelectorAll('manifest > item'))) {
       const id = item.getAttribute('id');
       const href = item.getAttribute('href');
       const mediaType = item.getAttribute('media-type') || '';
+      const props = item.getAttribute('properties') || '';
       if (!id || !href) continue;
       const fullPath = decodeURIComponent(resolveZipPath(opfPath, href));
       manifest.set(id, { path: fullPath, mediaType });
@@ -211,7 +214,12 @@
         if (imgEntry && imgEntry.slice.byteLength < 2 * 1024 * 1024) {
           try {
             const bytes = await imgEntry.getBytes();
-            imageDataMap.set(fullPath, `data:${mediaType};base64,${bytesToBase64(bytes)}`);
+            const dataUri = `data:${mediaType};base64,${bytesToBase64(bytes)}`;
+            imageDataMap.set(fullPath, dataUri);
+            const isExplicitCover = (coverIdAttr && id === coverIdAttr) || /\bcover-image\b/i.test(props);
+            if (isExplicitCover || (!coverDataUrl && /cover/i.test(id + ' ' + href))) {
+              coverDataUrl = dataUri;
+            }
           } catch (_) {}
         }
       } else if (mediaType === 'text/css') {
@@ -250,6 +258,7 @@
       language,
       topic: 'Fiction',
       format: 'epub',
+      coverDataUrl,
       chapters,
       epubCss: cssBuffers.join('\n').slice(0, 32000),
       rawBuffer: buf
@@ -373,37 +382,66 @@
     return chapters;
   }
 
-  async function importFile(file) {
+  async function validateImportFile(file) {
+    if (!file) throw new Error('No file selected.');
+    const MAX_BYTES = 60 * 1024 * 1024;
+    if (file.size <= 0) throw new Error('Selected file is empty (0 bytes).');
+    if (file.size > MAX_BYTES) throw new Error('File exceeds the 60 MB safe browser import limit.');
     const name = file.name || 'Imported Book';
     const ext = name.split('.').pop().toLowerCase();
-    const baseTitle = name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+    const headBytes = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+    if (ext === 'epub' && !(headBytes[0] === 0x50 && headBytes[1] === 0x4b)) {
+      throw new Error('Invalid EPUB file header (expected ZIP archive signature).');
+    }
+    if (ext === 'pdf') {
+      const sig = String.fromCharCode(...headBytes.slice(0, 5));
+      if (sig !== '%PDF-') throw new Error('Invalid PDF header (expected %PDF- signature).');
+    }
+    return ext;
+  }
 
-    if (ext === 'epub') return await parseEpubFile(file);
-    if (ext === 'pdf') return await parsePdfFile(file);
-    if (ext === 'html' || ext === 'htm') {
+  function findDuplicateImport(parsed, existingBooks = []) {
+    const normTitle = String(parsed.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const normAuthor = String(parsed.author || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    return existingBooks.find((b) => {
+      if (parsed.fileFingerprint && b.fileFingerprint === parsed.fileFingerprint) return true;
+      const bt = String(b.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+      const ba = String(b.author || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+      return Boolean(normTitle && bt === normTitle && ba === normAuthor);
+    }) || null;
+  }
+
+  async function importFile(file) {
+    const name = file.name || 'Imported Book';
+    const ext = await validateImportFile(file);
+    const baseTitle = name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+    const fingerprint = `${name.toLowerCase()}::${file.size}`;
+
+    let result = null;
+    if (ext === 'epub') result = await parseEpubFile(file);
+    else if (ext === 'pdf') result = await parsePdfFile(file);
+    else if (ext === 'html' || ext === 'htm') {
       const text = await file.text();
       const parsed = await parseHtmlEbook(text, baseTitle);
-      return {
+      result = {
         title: parsed.title || baseTitle,
         author: 'Personal Import',
         topic: 'Fiction',
         format: 'html',
         chapters: parsed.chapters
       };
-    }
-    if (ext === 'md' || ext === 'markdown') {
+    } else if (ext === 'md' || ext === 'markdown') {
       const text = await file.text();
-      return {
+      result = {
         title: baseTitle,
         author: 'Personal Import',
         topic: 'Education',
         format: 'markdown',
         chapters: parseMarkdownText(text, baseTitle)
       };
-    }
-    if (ext === 'txt' || ext === 'text' || ext === 'log') {
+    } else if (ext === 'txt' || ext === 'text' || ext === 'log') {
       const text = await file.text();
-      return {
+      result = {
         title: baseTitle,
         author: 'Personal Import',
         topic: 'Fiction',
@@ -412,10 +450,15 @@
       };
     }
 
+    if (result) {
+      result.fileFingerprint = fingerprint;
+      return result;
+    }
+
     throw new Error(`Unsupported file format ".${ext}". Please import .epub, .pdf, .html, .txt, or .md files.`);
   }
 
-  function buildImportedBookObject({ title, author, language, topic, format, numPages, epubCss, chapters, rawBuffer }) {
+  function buildImportedBookObject({ title, author, language, topic, format, numPages, coverDataUrl, epubCss, chapters, rawBuffer, fileFingerprint }) {
     const id = `custom-${Date.now()}`;
     const totalWords = chapters.reduce(
       (acc, ch) => acc + (ch.wordCount || (ch.paragraphs || []).join(' ').split(/\s+/).filter(Boolean).length),
@@ -441,11 +484,13 @@
       public_domain: true,
       isCustom: true,
       importFormat: format || 'txt',
+      fileFingerprint: fileFingerprint || '',
       hasBinaryFile: Boolean(rawBuffer),
       epubCss: epubCss || '',
-      coverUrl: '',
-      cover_url: '',
-      coverSource: 'Typography Fallback',
+      coverUrl: coverDataUrl || '',
+      cover_url: coverDataUrl || '',
+      coverSource: coverDataUrl ? 'Embedded EPUB Cover' : 'Typography Fallback',
+      coverAttribution: coverDataUrl ? 'Extracted from local EPUB package' : '',
       description: `Personal imported ${fmtUpper} edition (${numPages ? numPages + ' pages' : chapters.length + ' chapters'}, ~${totalWords.toLocaleString()} words).`,
       summary: `Personal imported ${fmtUpper} edition (${numPages ? numPages + ' pages' : chapters.length + ' chapters'}, ~${totalWords.toLocaleString()} words).`,
       excerpt: firstPara.slice(0, 320) + (firstPara.length > 320 ? '...' : ''),
@@ -455,7 +500,7 @@
       source: `Personal ${fmtUpper} Library`,
       contentSource: `Personal ${fmtUpper} Library`,
       copyrightStatus: 'Personal Copy',
-      licenceInfo: 'Personal Imported Document (Stored Locally in IndexedDB)',
+      licenceInfo: 'Personal Imported Document (Stored Privately in IndexedDB)',
       readingProgress: 0,
       _rawBuffer: rawBuffer || null
     };
@@ -463,6 +508,8 @@
 
   global.HelixImporter = {
     ensurePdfJsLoaded,
+    validateImportFile,
+    findDuplicateImport,
     importFile,
     buildImportedBookObject
   };

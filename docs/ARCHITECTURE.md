@@ -74,7 +74,8 @@ Additional safeguards:
 - **Independent Preference Persistence**: Preferences store cleanly under `helix_v2_reader_prefs` (in `src/js/storage.js`) alongside guest/user state so typography/theme preferences persist across different books and browser reloads independently of reading progress.
 - **Sanitized Rendering (`HelixSecurity.sanitizeBookHtml`)**: All imported HTML/EPUB content passes through an allowlist DOM sanitizer stripping `<script>`, `<iframe>`, `on*` handlers, and `javascript:` URLs.
 
-## 5. Security & Privacy Model
+## 5. Security, Accessibility & Data Management
 - **Zero Upstream Mutations**: All writes to upstream Firebase (`helix-reader-8dba9`), CounterAPI (`helixreader`), and ExtendsClass (`ffaaeaa`) are removed.
-- **Local-First Auth & Sync**: Passwords hashed via Web Crypto PBKDF2-SHA256 with random per-user salt; library state exportable/importable as portable JSON backups.
-- **XSS Mitigation**: Strict `escapeHtml` rendering on all dynamic book metadata, search results, highlights, notes, and imported content; URL scheme allowlisting (`http:`, `https:`, `data:image/`).
+- **Private Local Imports (`importer.js` + IndexedDB)**: Validates file signatures (`PK` ZIP for EPUB, `%PDF-` for PDF), extracts embedded EPUB covers as local data URIs, detects duplicate imports (`findDuplicateImport`), and stores personal files exclusively on the user's device.
+- **Versioned Storage Schema (`STATE_SCHEMA_VERSION = 2`)**: `HelixStorage.migrateUserState()` safely upgrades legacy library state preserving progress, notes, highlights, and collections while adding `wantToRead`, `readingStats` (idle-filtered active reading time, daily seconds, streaks, completed chapters, daily/monthly goals), and `tags`. Supports full JSON backup export/restore and `deleteAllLocalData()`.
+- **Accessibility & XSS Mitigation**: Skip-to-content landmark (`#main-content`), `:focus-visible` outlines, `aria-live` notifications, RTL reading support, high-contrast reader theme, reduced-motion CSS overrides, strict `escapeHtml()` / `sanitizeBookHtml()` filtering, and URL scheme allowlisting (`http:`, `https:`, `data:image/`).

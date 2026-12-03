@@ -51,6 +51,59 @@
   let touchStartY = 0;
   let resizeTimer = null;
 
+  // Active Reading Telemetry (Idle-filtered)
+  let lastInteractionMs = Date.now();
+  let telemetryIntervalId = null;
+
+  function markReaderActivity() {
+    lastInteractionMs = Date.now();
+  }
+
+  function recordActiveReadingSeconds(deltaSec) {
+    const st = getState();
+    if (!st.readingStats) {
+      st.readingStats = {
+        totalActiveSeconds: 0,
+        dailySeconds: {},
+        dailyMinutesGoal: 20,
+        monthlyBooksGoal: 2,
+        completedDates: {},
+        chaptersCompleted: [],
+        remindersEnabled: false,
+        reminderHour: 20
+      };
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    st.readingStats.totalActiveSeconds = (st.readingStats.totalActiveSeconds || 0) + deltaSec;
+    st.readingStats.dailySeconds[today] = (st.readingStats.dailySeconds[today] || 0) + deltaSec;
+    getApp().saveCurrentState();
+  }
+
+  function markChapterCompleted(bookId, chapterIdx) {
+    if (!bookId) return;
+    const st = getState();
+    if (!st.readingStats) st.readingStats = { totalActiveSeconds: 0, dailySeconds: {}, chaptersCompleted: [] };
+    if (!Array.isArray(st.readingStats.chaptersCompleted)) st.readingStats.chaptersCompleted = [];
+    const chKey = `${bookId}::${chapterIdx}`;
+    if (!st.readingStats.chaptersCompleted.includes(chKey)) {
+      st.readingStats.chaptersCompleted.push(chKey);
+      getApp().saveCurrentState();
+    }
+  }
+
+  function startReadingTelemetry() {
+    if (telemetryIntervalId) return;
+    telemetryIntervalId = setInterval(() => {
+      const readerPage = document.getElementById('reader-page');
+      if (!readerPage || !readerPage.classList.contains('active') || document.hidden || !activeBook) return;
+      const idleMs = Date.now() - lastInteractionMs;
+      // Only accrue active reading time when user interacted within the last 60s OR TTS is actively narrating
+      if (idleMs <= 60000 || (isAudioPlaying && !isAudioPaused)) {
+        recordActiveReadingSeconds(15);
+      }
+    }, 15000);
+  }
+
   function getApp() {
     return global.HelixApp;
   }
@@ -489,6 +542,8 @@
     renderTocDrawer();
     renderAnnotationsDrawer();
     updateBookmarkButton();
+    markReaderActivity();
+    startReadingTelemetry();
   }
 
   // ── PDF.js Canvas Renderer ──
@@ -765,6 +820,9 @@
       return;
     }
     if (idx < 0 || idx >= activePayload.chapters.length) return;
+    if (activeBook && idx > activeChapterIdx) {
+      markChapterCompleted(activeBook.id, activeChapterIdx);
+    }
     stopAudio();
     activeChapterIdx = idx;
     activePageIdx = 0;
@@ -1850,6 +1908,7 @@
   window.addEventListener('keydown', (e) => {
     const readerPage = document.getElementById('reader-page');
     if (!readerPage || !readerPage.classList.contains('active')) return;
+    markReaderActivity();
     if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
 
     const prefs = getPrefs();
@@ -1920,6 +1979,7 @@
   window.addEventListener('scroll', () => {
     const readerPage = document.getElementById('reader-page');
     if (readerPage && readerPage.classList.contains('active')) {
+      markReaderActivity();
       const prefs = getPrefs();
       if (prefs.mode === 'scroll' && !prefs.easyMode && !activePdfDoc) {
         updateProgressPct();

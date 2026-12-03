@@ -22,7 +22,7 @@
     if (!rawUrl || typeof rawUrl !== 'string') return '';
     const trimmed = rawUrl.trim();
     if (!trimmed || trimmed === 'none') return '';
-    if (trimmed.startsWith('data:image/svg+xml') || trimmed.startsWith('data:image/png') || trimmed.startsWith('data:image/jpeg')) {
+    if (/^data:image\/(svg\+xml|png|jpeg|jpg|gif|webp)/i.test(trimmed)) {
       return trimmed;
     }
     try {

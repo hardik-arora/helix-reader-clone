@@ -166,10 +166,27 @@
     } catch (_) {}
   }
 
+  const STATE_SCHEMA_VERSION = 2;
+
+  function createEmptyReadingStats() {
+    return {
+      totalActiveSeconds: 0,
+      dailySeconds: {},
+      dailyMinutesGoal: 20,
+      monthlyBooksGoal: 2,
+      completedDates: {},
+      chaptersCompleted: [],
+      remindersEnabled: false,
+      reminderHour: 20
+    };
+  }
+
   function createEmptyUserState() {
     return {
+      schemaVersion: STATE_SCHEMA_VERSION,
       theme: 'ivory',
       libraryBooks: [],
+      wantToRead: [],
       favorites: [],
       completed: [],
       reading: [],
@@ -191,12 +208,36 @@
       highlights: [],
       notes: [],
       characterNotes: {},
+      readingStats: createEmptyReadingStats(),
       vocab: [],
       xp: 0,
       badges: [],
       covers: {},
       readerPrefs: loadReaderPrefs()
     };
+  }
+
+  function migrateUserState(parsed) {
+    const base = createEmptyUserState();
+    if (!parsed || typeof parsed !== 'object') return base;
+    const migrated = {
+      ...base,
+      ...parsed,
+      schemaVersion: STATE_SCHEMA_VERSION,
+      wantToRead: Array.isArray(parsed.wantToRead) ? parsed.wantToRead : [],
+      characterNotes: parsed.characterNotes || {},
+      readingStats: {
+        ...createEmptyReadingStats(),
+        ...(parsed.readingStats || {})
+      },
+      highlights: Array.isArray(parsed.highlights)
+        ? parsed.highlights.map((h) => ({ ...h, tags: Array.isArray(h.tags) ? h.tags : [] }))
+        : [],
+      notes: Array.isArray(parsed.notes)
+        ? parsed.notes.map((n) => ({ ...n, tags: Array.isArray(n.tags) ? n.tags : [] }))
+        : []
+    };
+    return migrated;
   }
 
   function loadLocalState(username) {
@@ -207,11 +248,10 @@
     if (!raw) return { ...base, readerPrefs: indepPrefs };
     try {
       const parsed = JSON.parse(raw);
+      const migrated = migrateUserState(parsed);
       return {
-        ...base,
-        ...parsed,
-        characterNotes: parsed.characterNotes || {},
-        readerPrefs: { ...defaultReaderPrefs, ...(parsed.readerPrefs || {}), ...indepPrefs }
+        ...migrated,
+        readerPrefs: { ...defaultReaderPrefs, ...(migrated.readerPrefs || {}), ...indepPrefs }
       };
     } catch (_) {
       return base;
@@ -222,8 +262,10 @@
     const key = username ? `helix_v2_state_${username.toLowerCase()}` : 'helix_v2_guest_state';
     if (stateObj.readerPrefs) saveReaderPrefs(stateObj.readerPrefs);
     const serializable = {
+      schemaVersion: STATE_SCHEMA_VERSION,
       theme: stateObj.theme,
       libraryBooks: stateObj.libraryBooks,
+      wantToRead: stateObj.wantToRead || [],
       favorites: stateObj.favorites,
       completed: stateObj.completed,
       reading: stateObj.reading,
@@ -239,6 +281,7 @@
       highlights: stateObj.highlights,
       notes: stateObj.notes,
       characterNotes: stateObj.characterNotes || {},
+      readingStats: stateObj.readingStats || createEmptyReadingStats(),
       vocab: stateObj.vocab,
       xp: stateObj.xp,
       badges: stateObj.badges,
@@ -246,6 +289,33 @@
       readerPrefs: stateObj.readerPrefs
     };
     safeStore.setItem(key, JSON.stringify(serializable));
+  }
+
+  async function deleteAllLocalData(username) {
+    const key = username ? `helix_v2_state_${username.toLowerCase()}` : 'helix_v2_guest_state';
+    safeStore.removeItem(key);
+    safeStore.removeItem('helix_v2_guest_state');
+    safeStore.removeItem('helix_v2_reader_prefs');
+    safeStore.removeItem('helix_v2_telemetry');
+    const db = await openDb();
+    if (db) {
+      await Promise.all(
+        [STORE_TEXTS, STORE_CUSTOM, STORE_COVERS, STORE_FILES].map(
+          (store) =>
+            new Promise((resolve) => {
+              try {
+                const tx = db.transaction(store, 'readwrite');
+                tx.objectStore(store).clear();
+                tx.oncomplete = () => resolve(true);
+                tx.onerror = () => resolve(false);
+              } catch (_) {
+                resolve(false);
+              }
+            })
+        )
+      );
+    }
+    return true;
   }
 
   function recordLocalTelemetry(username, method) {
@@ -374,13 +444,16 @@
   }
 
   global.HelixStorage = {
+    STATE_SCHEMA_VERSION,
     safeStore,
     defaultReaderPrefs,
     loadReaderPrefs,
     saveReaderPrefs,
     createEmptyUserState,
+    migrateUserState,
     loadLocalState,
     saveLocalState,
+    deleteAllLocalData,
     recordLocalTelemetry,
     getLocalTelemetry,
     saveBookText,

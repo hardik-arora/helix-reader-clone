@@ -28,6 +28,7 @@
   <script src="src/js/app.js" defer></script>
 </head>
 <body class="ivory-theme">
+<a href="#main-content" class="skip-link">Skip to main content</a>
 
 <div class="app-shell">
   <!-- ════════════════════════════════════════
@@ -97,7 +98,7 @@
   <!-- ════════════════════════════════════════
        MAIN WORKSPACE COLUMN
        ════════════════════════════════════════ -->
-  <div class="app-main">
+  <div class="app-main" id="main-content" tabindex="-1">
     <header class="top-header" id="top-header">
       <div class="mobile-brand-mini" onclick="HelixApp.navigate('home')">
         <span>📖</span><span>Helix Reader</span>
@@ -213,13 +214,40 @@
          ════════════════════════════════════════ -->
     <section id="discover-page" class="page">
       <div class="page-container">
-        <div class="welcome-banner">
+          <div class="welcome-banner">
           <div>
-            <div class="welcome-eyebrow">Curated Editorial Shelves</div>
+            <div class="welcome-eyebrow">Curated Editorial Shelves &amp; Explainable Discovery</div>
             <h1 class="section-heading-lg">Discover</h1>
-            <p class="welcome-sub">Explore world fiction, philosophy, science, history, and literary study tools.</p>
+            <p class="welcome-sub">Explore by theme, language, book length, reading history, and public-domain availability.</p>
           </div>
           <button class="btn-secondary btn-sm" onclick="HelixApp.navigate('tools')">🪶 Open Study Tools</button>
+        </div>
+
+        <div class="editorial-card" style="margin-bottom:1.75rem;">
+          <div class="search-controls-bar" style="margin-top:0;">
+            <select id="disc-theme-select" class="editorial-select" aria-label="Discover by theme" onchange="HelixApp.renderDiscoverPage()">
+              <option value="All">Theme: All Literary Themes</option>
+              <option value="stoicism">Theme: Philosophy &amp; Ethics</option>
+              <option value="gothic">Theme: Gothic, Mystery &amp; Horror</option>
+              <option value="science">Theme: Science &amp; Exploration</option>
+              <option value="classic_fiction">Theme: Classics &amp; Romance</option>
+              <option value="society">Theme: History, Biography &amp; Economics</option>
+            </select>
+            <select id="disc-lang-select" class="editorial-select" aria-label="Discover by language" onchange="HelixApp.renderDiscoverPage()">
+              <option value="All">Language: All</option>
+            </select>
+            <select id="disc-length-select" class="editorial-select" aria-label="Discover by book length" onchange="HelixApp.renderDiscoverPage()">
+              <option value="All">Length: Any</option>
+              <option value="short">Short (&lt; 220 pages)</option>
+              <option value="medium">Medium (220–450 pages)</option>
+              <option value="long">Long (450+ pages)</option>
+            </select>
+            <label style="display:inline-flex; align-items:center; gap:0.45rem; font-size:0.84rem; font-weight:600; cursor:pointer;">
+              <input type="checkbox" id="disc-pd-only" onchange="HelixApp.renderDiscoverPage()" style="accent-color:var(--accent);" />
+              Public Domain Full Text Only
+            </label>
+          </div>
+          <div class="shelf-row" id="disc-filtered-results" style="margin-top:1.1rem;"></div>
         </div>
 
         <section class="shelf-section">
@@ -310,10 +338,13 @@
           </div>
         </div>
 
-        <div class="filters-row" style="margin-bottom:1.5rem; padding-bottom:0.85rem; border-bottom:1px solid var(--border);">
-          <button class="filter-chip active" id="lib-tab-reading" onclick="HelixApp.switchLibTab('reading')">Saved &amp; Reading</button>
-          <button class="filter-chip" id="lib-tab-favorites" onclick="HelixApp.switchLibTab('favorites')">Favorites</button>
+        <div class="filters-row" role="tablist" aria-label="Personal Library Sections" style="margin-bottom:1.5rem; padding-bottom:0.85rem; border-bottom:1px solid var(--border);">
+          <button class="filter-chip active" id="lib-tab-reading" onclick="HelixApp.switchLibTab('reading')">Currently Reading</button>
+          <button class="filter-chip" id="lib-tab-want" onclick="HelixApp.switchLibTab('want')">Want to Read</button>
           <button class="filter-chip" id="lib-tab-completed" onclick="HelixApp.switchLibTab('completed')">Completed</button>
+          <button class="filter-chip" id="lib-tab-favorites" onclick="HelixApp.switchLibTab('favorites')">Favorites</button>
+          <button class="filter-chip" id="lib-tab-downloaded" onclick="HelixApp.switchLibTab('downloaded')">Downloaded</button>
+          <button class="filter-chip" id="lib-tab-recent" onclick="HelixApp.switchLibTab('recent')">Recently Opened</button>
           <button class="filter-chip" id="lib-tab-custom" onclick="HelixApp.switchLibTab('custom')">Imported (<span id="custom-count-badge">0</span>)</button>
           <button class="filter-chip" id="lib-tab-highlights" onclick="HelixApp.switchLibTab('highlights')">Highlights &amp; Notes</button>
           <button class="filter-chip" id="lib-tab-vocab" onclick="HelixApp.switchLibTab('vocab')">Vocabulary</button>
@@ -321,8 +352,11 @@
         </div>
 
         <div class="lib-content-section" id="lib-section-reading"></div>
-        <div class="lib-content-section" id="lib-section-favorites" style="display:none;"></div>
+        <div class="lib-content-section" id="lib-section-want" style="display:none;"></div>
         <div class="lib-content-section" id="lib-section-completed" style="display:none;"></div>
+        <div class="lib-content-section" id="lib-section-favorites" style="display:none;"></div>
+        <div class="lib-content-section" id="lib-section-downloaded" style="display:none;"></div>
+        <div class="lib-content-section" id="lib-section-recent" style="display:none;"></div>
         <div class="lib-content-section" id="lib-section-custom" style="display:none;"></div>
         <div class="lib-content-section" id="lib-section-highlights" style="display:none;"></div>
         <div class="lib-content-section" id="lib-section-vocab" style="display:none;"></div>
@@ -941,7 +975,7 @@
   </div>
 </aside>
 
-<div class="toast" id="toast-notify">Saved</div>
+<div class="toast" id="toast-notify" role="status" aria-live="polite">Saved</div>
 
 <style>
   #helix-copilot-drawer.show { display: flex !important; }
