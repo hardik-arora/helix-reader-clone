@@ -759,6 +759,14 @@
               <button class="btn-group-btn" id="btn-focus-ruler" onclick="HelixReader.toggleRuler()">Reading Ruler</button>
             </div>
             <div style="margin-top:0.45rem;">
+              <span class="config-label">Bionic Intensity</span>
+              <div class="btn-group" style="margin-top:0.25rem;">
+                <button class="btn-group-btn" data-bionic-intensity="0.3" onclick="HelixReader.setBionicIntensity(0.3)">Light</button>
+                <button class="btn-group-btn" data-bionic-intensity="0.45" onclick="HelixReader.setBionicIntensity(0.45)">Balanced</button>
+                <button class="btn-group-btn" data-bionic-intensity="0.6" onclick="HelixReader.setBionicIntensity(0.6)">Strong</button>
+              </div>
+            </div>
+            <div style="margin-top:0.45rem;">
               <span class="config-label">Ruler Height: <span id="ruler-height-val-panel">48px</span></span>
               <input type="range" min="24" max="120" value="48" step="4" style="width:100%; margin-top:0.25rem; accent-color:var(--accent);" oninput="HelixReader.setRulerHeight(this.value)" />
             </div>

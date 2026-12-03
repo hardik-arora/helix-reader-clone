@@ -379,14 +379,14 @@
         <div class="editorial-card">
           <h3 class="section-heading" style="margin-bottom:0.75rem;">5. Reader Diagnostics</h3>
           <div class="dev-kv-grid" style="margin-bottom:0.9rem;">
-            <div><span class="meta-cell-label">Active Engine</span><div class="dev-mono">${escapeHtml(activeBook ? (readerInfo.prefs?.mode || 'scroll') : (diag.engine || 'Idle'))}</div></div>
-            <div><span class="meta-cell-label">Book Format</span><div class="dev-mono">${escapeHtml(activeBook ? (activeBook.importFormat || 'json/pd') : (diag.format || '—'))}</div></div>
-            <div><span class="meta-cell-label">Chapter Count</span><div class="dev-mono">${activeBook ? (readerInfo.totalChapters || 0) : (diag.chapterCount || 0)}</div></div>
-            <div><span class="meta-cell-label">Reading Location</span><div class="dev-mono">${activeBook ? `Ch ${(readerInfo.chapterIdx || 0) + 1} · Blk ${readerInfo.blockIdx || 0} · Pg ${(readerInfo.pageIdx || 0) + 1}` : (diag.lastLocation || 'No active book')}</div></div>
-            <div><span class="meta-cell-label">Pagination / Spread</span><div class="dev-mono">${activeBook ? `${readerInfo.totalDisplayPages || 0} display pages` : `${diag.totalPages || 0} pages`}</div></div>
-            <div><span class="meta-cell-label">Content Load Duration</span><div class="dev-mono">${diag.loadDurationMs ? diag.loadDurationMs + ' ms' : '—'}</div></div>
-            <div><span class="meta-cell-label">EPUB / PDF Status</span><div class="dev-mono">${escapeHtml(diag.formatNote || 'Sanitizer & Worker ready')}</div></div>
-            <div><span class="meta-cell-label">Text Render Errors</span><div class="dev-mono">${diag.renderErrors || 0}</div></div>
+            <div><span class="meta-cell-label">Active Engine</span><div class="dev-mono" id="dev-diag-engine">${escapeHtml(activeBook ? (readerInfo.prefs?.mode || 'scroll') : (diag.engine || 'Idle'))}</div></div>
+            <div><span class="meta-cell-label">Book Format</span><div class="dev-mono" id="dev-diag-format">${escapeHtml(activeBook ? (activeBook.importFormat || 'json/pd') : (diag.format || '—'))}</div></div>
+            <div><span class="meta-cell-label">Chapter Count</span><div class="dev-mono" id="dev-diag-chapters">${activeBook ? (readerInfo.totalChapters || 0) : (diag.chapterCount || 0)}</div></div>
+            <div><span class="meta-cell-label">Reading Location</span><div class="dev-mono" id="dev-diag-location">${activeBook ? `Ch ${(readerInfo.chapterIdx || 0) + 1} · Blk ${readerInfo.blockIdx || 0} · Pg ${(readerInfo.pageIdx || 0) + 1}` : (diag.lastLocation || 'No active book')}</div></div>
+            <div><span class="meta-cell-label">Pagination Status</span><div class="dev-mono" id="dev-diag-pagination">${escapeHtml(diag.paginationStatus || (activeBook ? `${readerInfo.totalDisplayPages || 1} display pages (${readerInfo.prefs?.mode || 'scroll'})` : `${diag.totalPages || 0} pages`))}</div></div>
+            <div><span class="meta-cell-label">Load / Render Duration</span><div class="dev-mono" id="dev-diag-duration">${diag.loadDurationMs ? `${diag.loadDurationMs}ms load` : '—'}${diag.renderDurationMs !== undefined ? ` / ${diag.renderDurationMs}ms render` : ''}</div></div>
+            <div><span class="meta-cell-label">Cache Info</span><div class="dev-mono" id="dev-diag-cache">${escapeHtml(diag.cacheStatus || 'Idle / No active buffer')}</div></div>
+            <div><span class="meta-cell-label">EPUB / PDF Errors</span><div class="dev-mono" id="dev-diag-errors">${diag.renderErrors || 0} (${escapeHtml(diag.lastRenderError || diag.formatNote || 'Sanitizer & Worker ready')})</div></div>
           </div>
           <a class="btn-secondary btn-sm" href="monitor.html" target="_blank" rel="noopener noreferrer">Open Live Monitor Dashboard (monitor.html) ↗</a>
         </div>

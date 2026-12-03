@@ -147,6 +147,7 @@
     customBgColor: '',
     dyslexic: false,
     bionic: false,
+    bionicIntensity: 0.45,
     ruler: false,
     rulerHeight: 48,
     easyMode: false

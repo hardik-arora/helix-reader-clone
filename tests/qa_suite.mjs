@@ -841,6 +841,117 @@ async function run() {
     assert(twentyBooksAudit.verifiedCount === 20 && twentyBooksAudit.failed.length === 0 && twentyBooksAudit.bmSaved && twentyBooksAudit.progSaved && twentyBooksAudit.hasReaderTelemetry, '20-book E2E reader acceptance failed: ' + JSON.stringify(twentyBooksAudit));
     logPass('TWENTY_BOOKS_E2E_ACCEPTANCE', twentyBooksAudit);
 
+    // 18. Milestone 19: Enhanced Studio Reader Controls, Bionic Intensity, Study Companion, Diagnostics HUD & Responsive Layout
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    const studioAudit = await evalJs(`(async () => {
+      await HelixReader.openBook('RES-FIC-0020');
+      await HelixReader.goToChapter(2);
+
+      // 7 Reading Themes
+      const themes = ['paper', 'sepia', 'midnight', 'forest', 'grey', 'highcontrast', 'oled'];
+      const themeResults = themes.map((t) => {
+        HelixReader.setSurface(t);
+        return document.getElementById('reader-shell').classList.contains('reader-surface-' + t);
+      });
+
+      // Typography & Layout Anchor Preservation
+      await HelixReader.setMode('paginated');
+      await HelixReader.nextStep();
+      const beforeAnchor = HelixReader.getReaderStateInfo().blockIdx;
+      await HelixReader.setFontFamily('garamond');
+      await HelixReader.setFontWeight(500);
+      await HelixReader.setLineHeight(1.9);
+      const afterAnchor = HelixReader.getReaderStateInfo().blockIdx;
+
+      // Bionic Reading + Adjustable Intensity (0.3 vs 0.6 bold ratio & selectable text intact)
+      await HelixReader.setBionicIntensity(0.3);
+      const lightTotalChars = Array.from(document.querySelectorAll('#reader-content-text p strong')).reduce((s, el) => s + el.textContent.length, 0);
+      await HelixReader.setBionicIntensity(0.6);
+      const strongTotalChars = Array.from(document.querySelectorAll('#reader-content-text p strong')).reduce((s, el) => s + el.textContent.length, 0);
+      const plainPreserved = (document.getElementById('reader-content-text')?.textContent || '').length > 100;
+
+      // Study Companion: Summary Study Note, Vocab Save, Characters, Interactive Chapter Quiz
+      HelixReader.toggleDrawer('reader-assist-drawer');
+      HelixReader.switchAssistTab('summary');
+      const noteInput = document.getElementById('study-personal-note-input');
+      if (noteInput) noteInput.value = 'Observing Darcy and Elizabeth thematic tension';
+      HelixReader.saveStudyNoteFromDrawer();
+
+      HelixReader.switchAssistTab('vocab');
+      HelixReader.quickSaveVocab('benevolent');
+
+      HelixReader.switchAssistTab('characters');
+      const sugBtn = document.querySelector('#reader-assist-body .filter-chip');
+      if (sugBtn) sugBtn.click();
+      const chDesc = document.getElementById('char-note-desc');
+      if (chDesc) chDesc.value = 'Tracked via Study Companion character sheet';
+      HelixReader.addCharacterNote();
+
+      HelixReader.switchAssistTab('questions');
+      const badgeOk = (document.querySelector('#reader-assist-body .study-gen-badge')?.textContent || '').includes('Original Text Unchanged');
+      HelixReader.answerChapterQuiz(0, 0, 0);
+      HelixReader.answerChapterQuiz(1, 0, 0);
+      const quizHasCorrect = document.querySelectorAll('#reader-assist-body .quiz-option.correct').length >= 2;
+
+      // Modes & Features: Double Spread, RTL, Auto-Hide, TTS UI Bar
+      await HelixReader.setMode('double');
+      const doubleOk = document.querySelectorAll('.reader-double-columns').length === 1;
+      HelixReader.setDirection('rtl');
+      const rtlOk = HelixReader.getReaderStateInfo().direction === 'rtl';
+      HelixReader.setDirection('auto');
+      HelixReader.toggleAudioBar();
+      const audioVisible = document.getElementById('audio-controls-bar')?.classList.contains('show');
+      HelixReader.toggleAudioBar();
+
+      // Reader Diagnostics Overlay HUD + Dev Panel #5
+      HelixDevTools.toggleFlag('readerDiagnosticsOverlay', true);
+      await HelixReader.setMode('paginated');
+      const hudText = document.getElementById('reader-diag-overlay')?.textContent || '';
+      const hudOk = hudText.includes('Cache:') && hudText.includes('Load/Render:') && hudText.includes('Errors:');
+      HelixDevTools.toggleFlag('readerDiagnosticsOverlay', false);
+      HelixReader.closeReader();
+
+      HelixDevTools.renderDeveloperPage();
+      const devPag = document.getElementById('dev-diag-pagination')?.textContent || '';
+      const devCache = document.getElementById('dev-diag-cache')?.textContent || '';
+      const devErr = document.getElementById('dev-diag-errors')?.textContent || '';
+      HelixApp.navigate('home');
+
+      return {
+        allThemesOk: themeResults.every(Boolean),
+        anchorPreserved: Math.abs(afterAnchor - beforeAnchor) <= 2,
+        bionicScaled: strongTotalChars > lightTotalChars && lightTotalChars >= 10 && plainPreserved,
+        studySaved: (HelixApp.state.notes || []).some(n => n.note.includes('Darcy')) && (HelixApp.state.vocab || []).some(v => v.word === 'benevolent'),
+        badgeOk,
+        quizHasCorrect,
+        doubleOk,
+        rtlOk,
+        audioVisible,
+        hudOk,
+        devDiagOk: devPag.length > 0 && devCache.length > 0 && devErr.includes('0')
+      };
+    })()`);
+    assert(
+      studioAudit.allThemesOk && studioAudit.anchorPreserved && studioAudit.bionicScaled &&
+      studioAudit.studySaved && studioAudit.badgeOk && studioAudit.quizHasCorrect &&
+      studioAudit.doubleOk && studioAudit.rtlOk && studioAudit.audioVisible &&
+      studioAudit.hudOk && studioAudit.devDiagOk,
+      'Studio Reader Milestone 19 audit failed: ' + JSON.stringify(studioAudit)
+    );
+
+    // Responsive Overflow Audit inside Studio Reader at 768px iPad & 375px Mobile
+    await evalJs(`HelixReader.openBook('RES-FIC-0020'); HelixReader.setBionicIntensity(0.45);`);
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 768, height: 1024, deviceScaleFactor: 2, mobile: true });
+    await sleep(200);
+    const tabletOverflow = await evalJs(`document.documentElement.scrollWidth > document.documentElement.clientWidth`);
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
+    await sleep(200);
+    const mobileReaderOverflow = await evalJs(`document.documentElement.scrollWidth > document.documentElement.clientWidth`);
+    await evalJs(`HelixReader.closeReader(); HelixReader.toggleBionic();`);
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    assert(!tabletOverflow && !mobileReaderOverflow, `Reader responsive overflow detected: tablet=${tabletOverflow}, mobile=${mobileReaderOverflow}`);
+    logPass('STUDIO_READER_CONTROLS_AND_DIAGNOSTICS', { ...studioAudit, tabletOverflow, mobileReaderOverflow });
+
     // Optional real screenshot capture for README documentation
     if (process.env.CAPTURE_SCREENSHOTS === '1') {
       const shotDir = path.join(REPO_ROOT, 'docs', 'screenshots');
