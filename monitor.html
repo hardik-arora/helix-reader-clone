@@ -52,10 +52,10 @@
     .mon-chart-stat { font-family: 'JetBrains Mono', monospace; font-size: 0.74rem; color: var(--accent2); }
     .mon-svg { width: 100%; height: 112px; display: block; overflow: visible; }
     .mon-filter-bar {
-      display: grid; grid-template-columns: 1.5fr repeat(3, minmax(130px, 0.75fr)) auto;
+      display: grid; grid-template-columns: 1.4fr repeat(4, minmax(118px, 0.7fr)) auto;
       gap: 0.55rem; margin-bottom: 0.85rem; align-items: center;
     }
-    @media (max-width: 900px) {
+    @media (max-width: 980px) {
       .mon-filter-bar { grid-template-columns: 1fr 1fr; }
       .mon-filter-bar input { grid-column: 1 / -1; }
     }
@@ -71,8 +71,17 @@
       border-radius: var(--radius-md); background: var(--bg2);
     }
     .mon-log-row {
-      display: grid; grid-template-columns: 92px 84px 110px 1fr auto; gap: 0.6rem; align-items: center;
+      display: grid; grid-template-columns: 90px 82px 112px 1fr auto; gap: 0.6rem; align-items: center;
       padding: 0.58rem 0.85rem; border-bottom: 1px solid var(--border); font-size: 0.78rem;
+    }
+    .mon-modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 90;
+      display: none; align-items: center; justify-content: center; padding: 1rem;
+    }
+    .mon-modal-backdrop.show { display: flex; }
+    .mon-modal-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-md);
+      max-width: 620px; width: 100%; padding: 1.2rem; box-shadow: 0 20px 50px rgba(0,0,0,0.25);
     }
     .mon-log-row:last-child { border-bottom: none; }
     @media (max-width: 720px) {
@@ -152,11 +161,27 @@
         <select id="mon-cat-filter" class="editorial-select" onchange="HelixMonitor.render()">
           <option value="ALL">Category: All</option>
         </select>
+        <select id="mon-time-filter" class="editorial-select" aria-label="Time Range Filter" onchange="HelixMonitor.render()">
+          <option value="ALL">Time: All</option>
+          <option value="5m">Last 5 Min</option>
+          <option value="1h">Last 1 Hour</option>
+          <option value="24h">Last 24 Hours</option>
+        </select>
         <span class="dev-mono" id="mon-count-badge">0 events</span>
       </div>
 
       <div class="mon-log-stream" id="mon-log-stream" role="log" aria-live="polite"></div>
     </section>
+  </div>
+
+  <div class="mon-modal-backdrop" id="mon-event-detail-modal" onclick="HelixMonitor.closeEventDetail()">
+    <div class="mon-modal-card" onclick="event.stopPropagation()">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+        <h3 class="section-heading">Sanitized Event Payload</h3>
+        <button type="button" class="btn-secondary btn-sm" onclick="HelixMonitor.closeEventDetail()">Close</button>
+      </div>
+      <pre class="dev-mono" id="mon-event-detail-body" style="max-height:320px; overflow:auto; padding:0.75rem; background:var(--bg2); border-radius:8px; border:1px solid var(--border); font-size:0.74rem; white-space:pre-wrap;"></pre>
+    </div>
   </div>
 
   <script>
@@ -172,6 +197,18 @@
       let remoteEvents = [];
       let remoteError = '';
       let fbUnsub = null;
+      let lastCopiedEventJson = '';
+
+      function computeEventFrequencySeries(events) {
+        if (!events || events.length === 0) return [];
+        const buckets = new Map();
+        for (let i = events.length - 1; i >= 0; i--) {
+          const d = new Date(events[i].timestamp || Date.now());
+          const label = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+          buckets.set(label, (buckets.get(label) || 0) + 1);
+        }
+        return Array.from(buckets.entries()).slice(-16).map(([t, v]) => ({ t, v }));
+      }
 
       function syncThemeFromApp() {
         let prefTheme = 'ivory';
@@ -308,17 +345,22 @@
         const cacheTot = (m.cacheHits || 0) + (m.cacheMisses || 0);
         const cacheRate = cacheTot > 0 ? Math.round((m.cacheHits / cacheTot) * 100) : 0;
         const healthState = recentErrs > 2 ? 'Degraded' : (navigator.onLine ? 'Healthy' : 'Offline Mode');
+        const fbStatus = window.HelixFirebase ? window.HelixFirebase.getStatus() : { mode: 'local', configured: false, isAdmin: false };
+        const syncDiag = window.HelixFirebase ? window.HelixFirebase.getSyncDiagnostics() : { state: 'local', lastSyncLatencyMs: 0, conflictMergesCount: 0 };
+        const uniqueSessions = new Set(events.map((e) => e.correlationId).filter(Boolean)).size;
+        const appErrorsTotal = Math.max(recentErrs, m.appErrorCount || 0);
 
         const kpiGrid = document.getElementById('mon-kpi-grid');
         if (kpiGrid) {
           kpiGrid.innerHTML = `
-            <div class="mon-kpi-card"><span class="meta-cell-label">Application Health</span><div class="mon-kpi-val">${escapeHtml(healthState)}</div><div class="mon-kpi-sub">${recentErrs} error events in buffer</div></div>
-            <div class="mon-kpi-card"><span class="meta-cell-label">Active Session</span><div class="mon-kpi-val">${formatUptime(tel.getUptimeSeconds())}</div><div class="mon-kpi-sub">${navigator.onLine ? 'Network Online' : 'Offline'} · Local Tab Sync</div></div>
+            <div class="mon-kpi-card"><span class="meta-cell-label">Firebase Connection</span><div class="mon-kpi-val">${fbStatus.configured ? escapeHtml(fbStatus.mode.toUpperCase()) : 'Local Fallback'}</div><div class="mon-kpi-sub">${fbStatus.isAdmin ? 'Admin Claim Verified' : (navigator.onLine ? 'Online · Isolated' : 'Offline Fallback')}</div></div>
+            <div class="mon-kpi-card"><span class="meta-cell-label">Sessions &amp; Events</span><div class="mon-kpi-val">${uniqueSessions} / ${events.length}</div><div class="mon-kpi-sub">Uptime ${formatUptime(tel.getUptimeSeconds())}</div></div>
             <div class="mon-kpi-card"><span class="meta-cell-label">API Requests</span><div class="mon-kpi-val">${m.totalRequests || 0}</div><div class="mon-kpi-sub">OK: ${m.successRequests || 0} · Fail: ${m.failedRequests || 0}</div></div>
-            <div class="mon-kpi-card"><span class="meta-cell-label">Avg Latency</span><div class="mon-kpi-val">${avgLat} ms</div><div class="mon-kpi-sub">Error rate: ${errRate}%</div></div>
+            <div class="mon-kpi-card"><span class="meta-cell-label">Latency &amp; Errors</span><div class="mon-kpi-val">${avgLat} ms</div><div class="mon-kpi-sub">Error rate: ${errRate}% · ${healthState}</div></div>
             <div class="mon-kpi-card"><span class="meta-cell-label">Cache Efficiency</span><div class="mon-kpi-val">${cacheRate}%</div><div class="mon-kpi-sub">${m.cacheHits || 0} hits / ${m.cacheMisses || 0} misses</div></div>
-            <div class="mon-kpi-card"><span class="meta-cell-label">Books Opened</span><div class="mon-kpi-val">${m.booksOpened || 0}</div><div class="mon-kpi-sub">Avg init: ${avgReader} ms</div></div>
-            <div class="mon-kpi-card"><span class="meta-cell-label">Searches Executed</span><div class="mon-kpi-val">${m.searchRequests || 0}</div><div class="mon-kpi-sub">Federated &amp; local queries</div></div>
+            <div class="mon-kpi-card"><span class="meta-cell-label">Reader Performance</span><div class="mon-kpi-val">${m.booksOpened || 0} opened</div><div class="mon-kpi-sub">Avg init: ${avgReader} ms</div></div>
+            <div class="mon-kpi-card"><span class="meta-cell-label">Cloud Sync Health</span><div class="mon-kpi-val">${escapeHtml(syncDiag.state)}</div><div class="mon-kpi-sub">${syncDiag.lastSyncLatencyMs || 0}ms · ${syncDiag.conflictMergesCount || 0} merges</div></div>
+            <div class="mon-kpi-card"><span class="meta-cell-label">Application Errors</span><div class="mon-kpi-val">${appErrorsTotal}</div><div class="mon-kpi-sub">Searches: ${m.searchRequests || 0} · ${navigator.onLine ? 'Online' : 'Offline'}</div></div>
           `;
         }
 
@@ -328,7 +370,9 @@
           const errLatest = m.errorRateSeries.length ? m.errorRateSeries[m.errorRateSeries.length - 1].v + '%' : '0%';
           const searchLatest = m.searchSeries.length ? m.searchSeries[m.searchSeries.length - 1].v + ' hits' : '0 hits';
           const readerLatest = m.readerInitSeries.length ? m.readerInitSeries[m.readerInitSeries.length - 1].v + ' ms' : '—';
-          const resLatest = m.resourceSeries.length ? m.resourceSeries[m.resourceSeries.length - 1].v + ' ms' : '—';
+          const syncLatest = (m.syncPerfSeries && m.syncPerfSeries.length) ? m.syncPerfSeries[m.syncPerfSeries.length - 1].v + ' ms' : '—';
+          const freqSeries = computeEventFrequencySeries(events);
+          const freqLatest = freqSeries.length ? `${freqSeries[freqSeries.length - 1].v}/min` : '0/min';
 
           chartsGrid.innerHTML = `
             <div class="mon-chart-card">
@@ -340,7 +384,7 @@
               ${renderLineSvg(m.errorRateSeries, '#b45309', 'No error samples recorded')}
             </div>
             <div class="mon-chart-card">
-              <div class="mon-chart-head"><span class="mon-chart-title">Search Result Volume</span><span class="mon-chart-stat">${searchLatest}</span></div>
+              <div class="mon-chart-head"><span class="mon-chart-title">Request &amp; Search Volume</span><span class="mon-chart-stat">${searchLatest}</span></div>
               ${renderBarSvg(m.searchSeries, '#a67c52', 'Execute catalog searches to record query volume')}
             </div>
             <div class="mon-chart-card">
@@ -348,12 +392,16 @@
               ${renderLineSvg(m.readerInitSeries, '#2563eb', 'Open a book in Studio Reader to capture init timings')}
             </div>
             <div class="mon-chart-card">
-              <div class="mon-chart-head"><span class="mon-chart-title">Cache Hit vs Cache Miss Ratio</span><span class="mon-chart-stat">${cacheRate}%</span></div>
+              <div class="mon-chart-head"><span class="mon-chart-title">Cache Efficiency Ratio</span><span class="mon-chart-stat">${cacheRate}%</span></div>
               ${renderCacheChart(m.cacheHits || 0, m.cacheMisses || 0)}
             </div>
             <div class="mon-chart-card">
-              <div class="mon-chart-head"><span class="mon-chart-title">Resource &amp; Asset Load Timings</span><span class="mon-chart-stat">${resLatest}</span></div>
-              ${renderBarSvg(m.resourceSeries, '#4f46e5', 'Bundled assets and resources will appear here')}
+              <div class="mon-chart-head"><span class="mon-chart-title">Cloud Sync Performance</span><span class="mon-chart-stat">${syncLatest}</span></div>
+              ${renderLineSvg(m.syncPerfSeries || [], '#0d9488', 'Sign in with Clone Firebase to track cloud sync latency')}
+            </div>
+            <div class="mon-chart-card">
+              <div class="mon-chart-head"><span class="mon-chart-title">Diagnostic Event Frequency</span><span class="mon-chart-stat">${freqLatest}</span></div>
+              ${renderBarSvg(freqSeries, '#4f46e5', 'Events appear here as instrumentation emits logs')}
             </div>
           `;
         }
@@ -362,13 +410,20 @@
         const sevFilter = document.getElementById('mon-sev-filter')?.value || 'ALL';
         const compFilter = document.getElementById('mon-comp-filter')?.value || 'ALL';
         const catFilter = document.getElementById('mon-cat-filter')?.value || 'ALL';
+        const timeFilter = document.getElementById('mon-time-filter')?.value || 'ALL';
+        const nowMs = Date.now();
+        const timeCutoffs = { '5m': 5 * 60 * 1000, '1h': 60 * 60 * 1000, '24h': 24 * 60 * 60 * 1000 };
 
         const filtered = events.filter((e) => {
           if (sevFilter !== 'ALL' && e.severity !== sevFilter) return false;
           if (compFilter !== 'ALL' && e.component !== compFilter) return false;
           if (catFilter !== 'ALL' && e.category !== catFilter) return false;
+          if (timeFilter !== 'ALL' && timeCutoffs[timeFilter]) {
+            const evMs = Date.parse(e.timestamp || '') || 0;
+            if (nowMs - evMs > timeCutoffs[timeFilter]) return false;
+          }
           if (q) {
-            const hay = `${e.severity} ${e.component} ${e.category} ${e.description} ${e.provider || ''}`.toLowerCase();
+            const hay = `${e.severity} ${e.component} ${e.category} ${e.description} ${e.provider || ''} ${e.correlationId || ''}`.toLowerCase();
             if (!hay.includes(q)) return false;
           }
           return true;
@@ -393,8 +448,11 @@
                     <span class="dev-mono">${escapeHtml(timeStr)}</span>
                     <span class="sev-pill sev-${escapeHtml(ev.severity)}">${escapeHtml(ev.severity)}</span>
                     <span style="font-weight:700;">${escapeHtml(ev.component)} <span style="opacity:0.65; font-weight:500;">· ${escapeHtml(ev.category)}</span></span>
-                    <span>${escapeHtml(ev.description)}${escapeHtml(dur)}</span>
-                    <button type="button" class="btn-secondary btn-sm" style="padding:0.18rem 0.5rem; font-size:0.7rem;" data-idx="${idx}" onclick="HelixMonitor.copyEvent('${escapeHtml(ev.id)}')">Copy</button>
+                    <span>${escapeHtml(ev.description)}${escapeHtml(dur)} <span class="dev-mono" style="opacity:0.6; font-size:0.68rem;">· v${escapeHtml(ev.appVersion || tel.APP_VERSION || '2.4.0')}</span></span>
+                    <div style="display:flex; gap:0.3rem;">
+                      <button type="button" class="btn-secondary btn-sm" style="padding:0.18rem 0.45rem; font-size:0.7rem;" onclick="HelixMonitor.inspectEvent('${escapeHtml(ev.id)}')">Details</button>
+                      <button type="button" class="btn-secondary btn-sm" style="padding:0.18rem 0.45rem; font-size:0.7rem;" data-idx="${idx}" onclick="HelixMonitor.copyEvent('${escapeHtml(ev.id)}')">Copy</button>
+                    </div>
                   </div>`;
               })
               .join('');
@@ -427,14 +485,34 @@
         if (btn) btn.textContent = `Auto-Scroll: ${autoScroll ? 'ON' : 'OFF'}`;
       }
 
-      function copyEvent(evtId) {
-        if (!tel) return;
-        const ev = tel.getEvents().find((e) => e.id === evtId);
+      function findEventById(evtId) {
+        const list = streamSource === 'firebase' ? remoteEvents : (tel ? tel.getEvents() : []);
+        return list.find((e) => e.id === evtId) || null;
+      }
+
+      function inspectEvent(evtId) {
+        const ev = findEventById(evtId);
         if (!ev) return;
+        const body = document.getElementById('mon-event-detail-body');
+        const modal = document.getElementById('mon-event-detail-modal');
+        if (body) body.textContent = JSON.stringify(ev, null, 2);
+        if (modal) modal.classList.add('show');
+      }
+
+      function closeEventDetail() {
+        const modal = document.getElementById('mon-event-detail-modal');
+        if (modal) modal.classList.remove('show');
+      }
+
+      function copyEvent(evtId) {
+        const ev = findEventById(evtId);
+        if (!ev) return '';
         const payload = JSON.stringify(ev, null, 2);
+        lastCopiedEventJson = payload;
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(payload).catch(() => {});
         }
+        return payload;
       }
 
       function downloadFile(content, mime, filename) {
@@ -518,7 +596,10 @@
         togglePause,
         toggleAutoScroll,
         toggleTheme,
+        inspectEvent,
+        closeEventDetail,
         copyEvent,
+        getLastCopiedEvent: () => lastCopiedEventJson,
         exportJson,
         exportCsv,
         clearLogs
@@ -528,6 +609,11 @@
       if (window.HelixFirebase) {
         window.HelixFirebase.init().catch(() => {});
       }
+      window.addEventListener('online', () => {
+        if (streamSource === 'firebase') switchSource('firebase');
+        else render();
+      });
+      window.addEventListener('offline', () => { render(); });
       render();
       if (tel) {
         tel.subscribe(() => {

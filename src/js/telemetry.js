@@ -6,12 +6,14 @@
 (function (global) {
   'use strict';
 
+  const APP_VERSION = '2.4.0';
   const OBS_EVENTS_KEY = 'helix_v2_obs_events';
   const OBS_METRICS_KEY = 'helix_v2_obs_metrics';
   const FLAGS_KEY = 'helix_v2_feature_flags';
   const DEV_MODE_KEY = 'helix_v2_dev_mode';
   const CLOUD_CONSENT_KEY = 'helix_v2_obs_cloud_consent';
   const MAX_EVENTS = 250;
+  const EVENT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
   const MAX_SERIES = 40;
   const APP_START_MS = Date.now();
   const CHANNEL_NAME = 'helix_reader_v2_telemetry';
@@ -68,15 +70,16 @@
   function redactString(raw) {
     if (raw === null || raw === undefined) return '';
     return String(raw)
-      .replace(/([?&](?:key|token|auth|password|pin|passcode|secret|cookie|q|search|srsearch|query)=)[^&\s]+/gi, '$1[REDACTED]')
-      .replace(/(\b(?:password|pin|passcode|token|secret|cookie|auth|api_?key|highlight|note|rawquery|query)\s*[=:]\s*)[^\s&;,]+/gi, '$1[REDACTED]')
+      .replace(/([?&](?:key|token|auth|password|pin|passcode|secret|cookie|session|sid|q|search|srsearch|query)=)[^&\s]+/gi, '$1[REDACTED]')
+      .replace(/(\b(?:password|pin|passcode|token|secret|cookie|set-cookie|connect\.sid|session_?id|auth|api_?key|highlight|note|rawquery|query)\s*[=:]\s*)[^\s&;,]+/gi, '$1[REDACTED]')
+      .replace(/\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b/g, '[REDACTED_EMAIL]')
       .replace(/(Bearer\s+)[A-Za-z0-9._-]+/gi, '$1[REDACTED]')
       .replace(/\bgh[opsu]_[A-Za-z0-9]{10,}\b/g, '[REDACTED_TOKEN]')
       .replace(/\bAIza[A-Za-z0-9_-]{20,}\b/g, '[REDACTED_KEY]')
       .slice(0, 320);
   }
 
-  const SENSITIVE_KEY_RE = /^(password|pin|passcode|token|secret|cookie|authorization|highlight|highlights|note|notes|quote|rawquery|query|keystrokes|email|content|_rawbuffer|text|location)$/i;
+  const SENSITIVE_KEY_RE = /^(password|pin|passcode|token|secret|cookie|set-cookie|authorization|highlight|highlights|note|notes|quote|rawquery|query|keystrokes|email|content|_rawbuffer|text|location|sessionid)$/i;
 
   function sanitizeMeta(meta) {
     if (!meta || typeof meta !== 'object') return {};
@@ -124,6 +127,10 @@
       searchSeries: [],
       readerInitSeries: [],
       resourceSeries: [],
+      syncPerfSeries: [],
+      syncSuccessCount: 0,
+      syncFailCount: 0,
+      appErrorCount: 0,
       providers,
       lastReaderDiag: null
     };
@@ -241,7 +248,9 @@
 
   function getEvents() {
     const arr = safeGet(OBS_EVENTS_KEY, []);
-    return Array.isArray(arr) ? arr : [];
+    if (!Array.isArray(arr)) return [];
+    const cutoff = Date.now() - EVENT_RETENTION_MS;
+    return arr.filter((e) => !e || !e.timestamp || (Date.parse(e.timestamp) || Date.now()) >= cutoff);
   }
 
   function getMetrics() {
@@ -268,6 +277,7 @@
     const ev = {
       id: `evt-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
       timestamp: new Date().toISOString(),
+      appVersion: APP_VERSION,
       severity: sev,
       component: String(component || 'System'),
       category: String(category || 'GENERAL'),
@@ -277,6 +287,12 @@
       correlationId: SESSION_CORR_ID,
       meta: sanitizeMeta(opts.meta || {})
     };
+
+    if (sev === 'ERROR' || sev === 'CRITICAL') {
+      const m = getMetrics();
+      m.appErrorCount = (m.appErrorCount || 0) + 1;
+      saveMetrics(m);
+    }
 
     const events = getEvents();
     events.unshift(ev);
@@ -391,6 +407,17 @@
     emit(ok ? 'INFO' : 'WARNING', 'Assets', 'RESOURCE_LOAD', `${label} (${ms} ms)`, { durationMs: ms });
   }
 
+  function recordSyncPerf(durationMs, ok = true) {
+    const metrics = getMetrics();
+    const ms = Math.max(0, Math.round(durationMs || 0));
+    if (!Array.isArray(metrics.syncPerfSeries)) metrics.syncPerfSeries = [];
+    metrics.syncPerfSeries.push({ t: new Date().toISOString(), v: ms, ok: Boolean(ok) });
+    if (metrics.syncPerfSeries.length > MAX_SERIES) metrics.syncPerfSeries.shift();
+    if (ok) metrics.syncSuccessCount = (metrics.syncSuccessCount || 0) + 1;
+    else metrics.syncFailCount = (metrics.syncFailCount || 0) + 1;
+    saveMetrics(metrics);
+  }
+
   function updateReaderDiag(patch) {
     const metrics = getMetrics();
     metrics.lastReaderDiag = { ...(metrics.lastReaderDiag || {}), ...patch, updatedAt: new Date().toISOString() };
@@ -419,9 +446,9 @@
   function exportEventsCsv() {
     const events = getEvents();
     const escCsv = (val) => `"${String(val === null || val === undefined ? '' : val).replace(/"/g, '""')}"`;
-    const header = ['timestamp', 'severity', 'component', 'category', 'provider', 'durationMs', 'correlationId', 'description'].join(',');
+    const header = ['timestamp', 'appVersion', 'severity', 'component', 'category', 'provider', 'durationMs', 'correlationId', 'description'].join(',');
     const rows = events.map((e) =>
-      [e.timestamp, e.severity, e.component, e.category, e.provider, e.durationMs ?? '', e.correlationId, e.description].map(escCsv).join(',')
+      [e.timestamp, e.appVersion || APP_VERSION, e.severity, e.component, e.category, e.provider, e.durationMs ?? '', e.correlationId, e.description].map(escCsv).join(',')
     );
     return [header, ...rows].join('\n');
   }
@@ -449,6 +476,7 @@
   });
 
   global.HelixTelemetry = {
+    APP_VERSION,
     SESSION_CORR_ID,
     DEFAULT_FLAGS,
     loadFlags,
@@ -468,6 +496,7 @@
     recordSearchExecution,
     recordReaderInit,
     recordResourceLoad,
+    recordSyncPerf,
     updateReaderDiag,
     subscribe,
     exportEventsJson,

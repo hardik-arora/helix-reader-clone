@@ -33,6 +33,8 @@
   let isAdminClaim = false;
   let adminClaimChecked = false;
   let lastErrorMsg = '';
+  let lastConnectedAt = '';
+  let lastConnectionLatencyMs = null;
   let firestoreStatus = 'unconfigured';
   let rtdbStatus = 'unconfigured';
   let activeMode = 'local'; // 'local' | 'emulator' | 'cloud' | 'error'
@@ -371,7 +373,11 @@
       uid: (currentUser && currentUser.uid) || '',
       isAdmin: isAdminClaim,
       adminClaimChecked,
-      lastError: lastErrorMsg
+      lastConnectedAt,
+      lastConnectionLatencyMs,
+      lastError: (global.HelixTelemetry && typeof global.HelixTelemetry.redactString === 'function')
+        ? global.HelixTelemetry.redactString(lastErrorMsg)
+        : lastErrorMsg
     };
   }
 
@@ -770,18 +776,27 @@
       }
 
       const latencyMs = Math.round(performance.now() - start);
+      lastConnectedAt = nowIso;
+      lastConnectionLatencyMs = latencyMs;
       syncDiag.state = 'synced';
       syncDiag.lastSyncAt = nowIso;
       syncDiag.lastSyncLatencyMs = latencyMs;
       syncDiag.retryCount = 0;
       syncDiag.pendingOfflineSync = false;
       syncDiag.lastSyncError = '';
+      if (global.HelixTelemetry && typeof global.HelixTelemetry.recordSyncPerf === 'function') {
+        global.HelixTelemetry.recordSyncPerf(latencyMs, true);
+      }
       notifySyncListeners();
       emitTel('SUCCESS', 'Database', 'CLOUD_SYNC', `Synced library & progress to Cloud Firestore (${latencyMs} ms)`, { durationMs: latencyMs });
       return { ok: true, latencyMs };
     } catch (err) {
+      const latencyMs = Math.round(performance.now() - start);
       lastErrorMsg = (err && err.message) || 'Firestore write failed';
-      syncDiag.lastSyncError = lastErrorMsg;
+      syncDiag.lastSyncError = (global.HelixTelemetry && global.HelixTelemetry.redactString(lastErrorMsg)) || lastErrorMsg;
+      if (global.HelixTelemetry && typeof global.HelixTelemetry.recordSyncPerf === 'function') {
+        global.HelixTelemetry.recordSyncPerf(latencyMs, false);
+      }
       scheduleSyncRetry(appState);
       emitTel('ERROR', 'Database', 'CLOUD_SYNC_ERROR', `Firestore sync rejected: ${lastErrorMsg}`);
       return { ok: false, error: lastErrorMsg };
@@ -908,8 +923,11 @@
         await dbInst.collection('users').doc(currentUser.uid).get({ source: 'server' });
         res.firestoreOk = true;
         res.firestoreLatencyMs = Math.round(performance.now() - t0);
+        lastConnectedAt = new Date().toISOString();
+        lastConnectionLatencyMs = res.firestoreLatencyMs;
       } catch (e) {
         res.firestoreError = e?.code || e?.message || 'denied';
+        lastErrorMsg = res.firestoreError;
       }
     }
     if (rtdbInst) {
@@ -918,8 +936,13 @@
         const snap = await rtdbInst.ref('.info/connected').once('value');
         res.rtdbOk = Boolean(snap.val());
         res.rtdbLatencyMs = Math.round(performance.now() - t1);
+        if (res.rtdbOk) {
+          lastConnectedAt = new Date().toISOString();
+          lastConnectionLatencyMs = lastConnectionLatencyMs ?? res.rtdbLatencyMs;
+        }
       } catch (e) {
         res.rtdbError = e?.message || 'disconnected';
+        lastErrorMsg = res.rtdbError;
       }
     }
     emitTel('INFO', 'Firebase', 'FIREBASE_DIAG', `Connectivity check: mode=${res.status.mode}, admin=${res.status.isAdmin}`);

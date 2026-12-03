@@ -275,6 +275,20 @@
               </label>`
               )
               .join('')}
+            <label class="dev-flag-row">
+              <div>
+                <div style="font-weight:700; font-size:0.84rem;">Local Sign-In Audit Logging</div>
+                <div style="font-size:0.74rem; color:var(--text3);">Store strictly on-device session log entries (Settings synced).</div>
+              </div>
+              <input type="checkbox" ${global.HelixStorage && global.HelixStorage.isTelemetryEnabled() ? 'checked' : ''} onchange="HelixStorage.setTelemetryEnabled(this.checked); HelixApp?.renderSettingsPage();" style="width:18px; height:18px; accent-color:var(--accent);" />
+            </label>
+            <label class="dev-flag-row">
+              <div>
+                <div style="font-weight:700; font-size:0.84rem;">Authorized Cloud Diagnostics Consent</div>
+                <div style="font-size:0.74rem; color:var(--text3);">Allow sanitized diagnostic batching to Clone Firebase RTDB (zero PII).</div>
+              </div>
+              <input type="checkbox" ${tel && tel.hasCloudConsent() ? 'checked' : ''} onchange="HelixTelemetry.setCloudConsent(this.checked); HelixDevTools.renderDeveloperPage();" style="width:18px; height:18px; accent-color:var(--accent);" />
+            </label>
           </div>
         </div>
       </div>
@@ -297,12 +311,13 @@
           <div><span class="meta-cell-label">Email Verified</span><div class="dev-mono">${fbStatus.signedIn ? (fbStatus.emailVerified ? 'Verified' : (fbStatus.isAnonymous ? 'Guest / Anonymous' : 'Unverified')) : '—'}</div></div>
           <div><span class="meta-cell-label">Server Admin Claim</span><div class="dev-mono">${fbStatus.isAdmin ? 'GRANTED (token.claims.admin === true)' : 'Denied / Not Admin (Requires Server Claim)'}</div></div>
           <div><span class="meta-cell-label">Firestore / RTDB</span><div class="dev-mono">${escapeHtml(fbStatus.firestoreStatus)} / ${escapeHtml(fbStatus.rtdbStatus)}</div></div>
-          <div><span class="meta-cell-label">Cloud Telemetry Consent</span><div class="dev-mono">${tel && tel.hasCloudConsent() ? 'Consented (Rate-limited batching)' : 'Disabled (Local BroadcastChannel only)'}</div></div>
-          <div><span class="meta-cell-label">Security Rules</span><div class="dev-mono">firestore.rules + database.rules.json</div></div>
+          <div><span class="meta-cell-label">Connection Latency</span><div class="dev-mono" id="dev-fb-latency">${fbStatus.lastConnectionLatencyMs !== null && fbStatus.lastConnectionLatencyMs !== undefined ? `${fbStatus.lastConnectionLatencyMs} ms` : (syncDiag.lastSyncLatencyMs ? `${syncDiag.lastSyncLatencyMs} ms` : '—')}</div></div>
+          <div><span class="meta-cell-label">Last Connected</span><div class="dev-mono" id="dev-fb-lastconn">${fbStatus.lastConnectedAt ? escapeHtml(new Date(fbStatus.lastConnectedAt).toLocaleTimeString()) : 'Local fallback'}</div></div>
           <div><span class="meta-cell-label">Cloud Sync State</span><div class="dev-mono" id="dev-sync-state">${escapeHtml(syncDiag.state)} (${syncDiag.lastSyncLatencyMs || 0}ms)</div></div>
           <div><span class="meta-cell-label">Last Cloud Sync</span><div class="dev-mono" id="dev-sync-last">${syncDiag.lastSyncAt ? escapeHtml(new Date(syncDiag.lastSyncAt).toLocaleTimeString()) : 'Never synced'}</div></div>
           <div><span class="meta-cell-label">Conflict Merges</span><div class="dev-mono" id="dev-sync-conflicts">${syncDiag.conflictMergesCount || 0} resolved</div></div>
           <div><span class="meta-cell-label">Pending Retries</span><div class="dev-mono" id="dev-sync-retries">${syncDiag.pendingOfflineSync ? 'Queued (' + (syncDiag.retryCount || 0) + '/3)' : '0 queued'}</div></div>
+          <div><span class="meta-cell-label">Sanitized Error Info</span><div class="dev-mono" id="dev-fb-err">${escapeHtml(syncDiag.lastSyncError || fbStatus.lastError || 'None')}</div></div>
         </div>
         <div id="dev-fb-diag-output" style="margin-bottom:0.85rem;"></div>
         <details style="border:1px solid var(--border); border-radius:var(--radius-sm); padding:0.65rem 0.85rem; background:var(--bg2);">
@@ -376,6 +391,7 @@
             <div><span class="meta-cell-label">Reading Progress Records</span><div class="dev-mono">${Object.keys((global.HelixApp.state && global.HelixApp.state.readingLocations) || {}).length} book anchors</div></div>
           </div>
           <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">
+            <button class="btn-secondary btn-sm" onclick="HelixApp.navigate('library'); HelixApp.switchLibTab('downloaded');">Manage Offline Downloads</button>
             <button class="btn-secondary btn-sm" onclick="HelixDevTools.exportNonSensitiveDiagnostics()">Export Diagnostics (.json)</button>
             <button class="btn-secondary btn-sm" onclick="HelixDevTools.clearCacheStorage()">Clear Cache Storage</button>
             <button class="btn-secondary btn-sm" style="color:var(--coral);" onclick="HelixDevTools.clearObservabilityLogs()">Clear Telemetry Logs</button>

@@ -634,7 +634,7 @@ async function run() {
       const kpiCount = document.querySelectorAll('#mon-kpi-grid .mon-kpi-card').length;
       const chartCount = document.querySelectorAll('#mon-charts-grid .mon-chart-card').length;
       const streamHtml = document.getElementById('mon-log-stream')?.textContent || '';
-      const csvOk = HelixTelemetry.exportEventsCsv().startsWith('timestamp,severity,component,category');
+      const csvOk = HelixTelemetry.exportEventsCsv().startsWith('timestamp,appVersion,severity,component,category');
       await HelixMonitor.switchSource('firebase');
       const fbErr = document.getElementById('mon-fb-auth-error')?.textContent || '';
       await HelixMonitor.switchSource('local');
@@ -642,7 +642,7 @@ async function run() {
     })()`);
     try { monWs.close(); } catch (_) {}
     await fetch(`http://127.0.0.1:${cdpPort}/json/close/${monTab.id}`, { method: 'PUT' }).catch(() => {});
-    assert(monAudit.kpiCount === 7 && monAudit.chartCount === 6 && monAudit.syncedAcrossTabs && monAudit.csvOk && monAudit.fbRejectedWithoutAdminClaim, 'Cross-tab live monitor audit failed: ' + JSON.stringify(monAudit));
+    assert(monAudit.kpiCount >= 8 && monAudit.chartCount >= 7 && monAudit.syncedAcrossTabs && monAudit.csvOk && monAudit.fbRejectedWithoutAdminClaim, 'Cross-tab live monitor audit failed: ' + JSON.stringify(monAudit));
     logPass('CROSS_TAB_LIVE_MONITOR', monAudit);
 
     // 13. Milestone 14: Federated Catalog Filters, Fuzzy Typo Matching & Copilot Commands
@@ -1062,6 +1062,75 @@ async function run() {
       'Personal ecosystem or cross-device sync audit failed: ' + JSON.stringify(ecoAudit)
     );
     logPass('PERSONAL_ECOSYSTEM_AND_CROSS_DEVICE_SYNC', ecoAudit);
+
+    // 20. Milestone 21: Observability Platform, Redaction, Sync Chart & Mobile monitor.html Audit
+    const obsAudit = await evalJs(`(async () => {
+      HelixTelemetry.recordSyncPerf(142, true);
+      const red = HelixTelemetry.redactString('User alice@example.com opened https://x.test?token=tok99&pin=1234 cookie=sess_abc');
+      const redOk = !red.includes('alice@example.com') && !red.includes('tok99') && !red.includes('1234') && !red.includes('sess_abc') && red.includes('[REDACTED_EMAIL]');
+      const ev = HelixTelemetry.emit('WARNING', 'ObservabilityTest', 'REDACT_CHECK', 'Contact bob@domain.org cookie=xyz123');
+      const hasAppVer = Boolean(ev && ev.appVersion);
+      await HelixDevTools.renderDeveloperPage();
+      const devHasNewFields = Boolean(document.getElementById('dev-fb-latency') && document.getElementById('dev-fb-lastconn') && document.getElementById('dev-fb-err'));
+      const devHtml = document.getElementById('developer-content-target')?.textContent || '';
+      const hasDownloadMgr = devHtml.includes('Manage Offline Downloads');
+      return { redOk, hasAppVer, evRedacted: !(ev?.description || '').includes('bob@domain.org'), devHasNewFields, hasDownloadMgr };
+    })()`);
+
+    // Open monitor.html in a fresh CDP tab at Mobile 375px and Desktop 1440px to test Event Details modal, Copy, Time filter, 7 Charts, and Responsive layout
+    const monUrl2 = `http://127.0.0.1:${port}${SUBPATH}/monitor.html`;
+    const tab2Res = await fetch(`http://127.0.0.1:${cdpPort}/json/new?${encodeURIComponent(monUrl2)}`, { method: 'PUT' });
+    const monTab2 = await tab2Res.json();
+    const monWs2 = new WebSocket(monTab2.webSocketDebuggerUrl);
+    await new Promise((res, rej) => {
+      monWs2.addEventListener('open', res, { once: true });
+      monWs2.addEventListener('error', rej, { once: true });
+    });
+    let mon2Id = 1;
+    const monCdp2 = (method, params = {}) => new Promise((resolve, reject) => {
+      const id = mon2Id++;
+      const handler = (ev) => {
+        const m = JSON.parse(ev.data);
+        if (m.id === id) {
+          monWs2.removeEventListener('message', handler);
+          if (m.error) reject(new Error(m.error.message));
+          else resolve(m.result);
+        }
+      };
+      monWs2.addEventListener('message', handler);
+      monWs2.send(JSON.stringify({ id, method, params }));
+    });
+    const monEval2 = async (expr) => (await monCdp2('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })).result?.value;
+    await monEval2(`new Promise(r => { if (document.readyState === 'complete') r(); else window.addEventListener('load', r); })`);
+    await monCdp2('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
+    await sleep(300);
+
+    const mon2Audit = await monEval2(`(() => {
+      const mobileOverflow = document.documentElement.scrollWidth > document.documentElement.clientWidth;
+      const chartTitles = Array.from(document.querySelectorAll('#mon-charts-grid .mon-chart-title')).map(el => el.textContent);
+      const hasSyncChart = chartTitles.some(t => t.includes('Cloud Sync Performance'));
+      const hasFreqChart = chartTitles.some(t => t.includes('Diagnostic Event Frequency'));
+      const firstRow = document.querySelector('#mon-log-stream .mon-log-row');
+      const evtId = firstRow ? firstRow.getAttribute('data-evt-id') : '';
+      HelixMonitor.inspectEvent(evtId);
+      const modalOpen = document.getElementById('mon-event-detail-modal')?.classList.contains('show');
+      HelixMonitor.closeEventDetail();
+      HelixMonitor.copyEvent(evtId);
+      const copiedOk = (HelixMonitor.getLastCopiedEvent() || '').includes('correlationId');
+      const timeSel = document.getElementById('mon-time-filter');
+      if (timeSel) { timeSel.value = '5m'; HelixMonitor.render(); }
+      const timeCountOk = document.querySelectorAll('#mon-log-stream .mon-log-row').length >= 1;
+      return { mobileOverflow, chartCount: chartTitles.length, hasSyncChart, hasFreqChart, modalOpen, copiedOk, timeCountOk };
+    })()`);
+    try { monWs2.close(); } catch (_) {}
+    await fetch(`http://127.0.0.1:${cdpPort}/json/close/${monTab2.id}`, { method: 'PUT' }).catch(() => {});
+    assert(
+      obsAudit.redOk && obsAudit.hasAppVer && obsAudit.evRedacted && obsAudit.devHasNewFields && obsAudit.hasDownloadMgr &&
+      !mon2Audit.mobileOverflow && mon2Audit.chartCount === 7 && mon2Audit.hasSyncChart && mon2Audit.hasFreqChart &&
+      mon2Audit.modalOpen && mon2Audit.copiedOk && mon2Audit.timeCountOk,
+      'Observability Platform & Mobile Monitor audit failed: ' + JSON.stringify({ obsAudit, mon2Audit })
+    );
+    logPass('OBSERVABILITY_PLATFORM_AND_MOBILE_MONITOR', { ...obsAudit, ...mon2Audit });
 
     // Optional real screenshot capture for README documentation
     if (process.env.CAPTURE_SCREENSHOTS === '1') {

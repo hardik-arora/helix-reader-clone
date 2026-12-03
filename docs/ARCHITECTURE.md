@@ -21,7 +21,7 @@ helix-reader-clone/
 │   │   └── styles.css          # Responsive layout, 2:3 editorial jackets, Kindle/Apple Books reader UI
 │   └── js/
 │       ├── security.js         # XSS sanitization, sanitizeBookHtml() allowlist, URL safety, PBKDF2 hashing
-│       ├── telemetry.js        # BroadcastChannel cross-tab local observability bus, redaction & feature flags
+│       ├── telemetry.js        # BroadcastChannel cross-tab observability, redaction (emails/tokens/cookies), sync metrics & 7d retention
 │       ├── storage.js          # localStorage + IndexedDB (v3: bookTexts, customBooks, coverCache, bookFiles) & offline quota stats
 │       ├── catalog.js          # Canonical 16-category data model, 8-state availability labels, deduplication
 │       ├── cover_resolver.js   # 5-tier cover matcher, attribution tracker, low-bandwidth & OL rate-limit guard
