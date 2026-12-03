@@ -697,31 +697,45 @@
       box.classList.remove('show');
       return;
     }
-    const matches = [...App.masterBooks, ...App.customBooks]
+    const pool = [...App.masterBooks, ...App.customBooks, ...App.dynamicSearchCache];
+    let matches = pool
       .filter(
         (b) =>
           b.title.toLowerCase().includes(q) ||
           b.author.toLowerCase().includes(q) ||
-          (b.isbn && b.isbn.includes(q)) ||
-          (b.topic && b.topic.toLowerCase().includes(q))
+          (b.publisher && b.publisher.toLowerCase().includes(q)) ||
+          (b.isbn && b.isbn.toLowerCase().includes(q)) ||
+          (b.topic && b.topic.toLowerCase().includes(q)) ||
+          (b.keywords && b.keywords.some((k) => k.toLowerCase().includes(q)))
       )
       .slice(0, 6);
+
+    if (matches.length === 0 && global.HelixAPI && typeof global.HelixAPI.computeFuzzyScore === 'function') {
+      matches = pool
+        .map((b) => ({ b, s: global.HelixAPI.computeFuzzyScore(b, q) }))
+        .filter((x) => x.s >= 18)
+        .sort((a, b) => b.s - a.s)
+        .slice(0, 5)
+        .map((x) => x.b);
+    }
 
     if (matches.length === 0) {
       box.innerHTML = `<button class="suggestion-row" data-query="${escapeHtml(val.trim())}" onclick="HelixApp.searchQuery(this.dataset.query)"><span>Search global libraries for "<strong>${escapeHtml(val.trim())}</strong>"</span><span>→</span></button>`;
     } else {
       box.innerHTML = matches
-        .map(
-          (b) => `
+        .map((b) => {
+          const lbl = global.HelixCatalog.getAvailabilityLabel ? global.HelixCatalog.getAvailabilityLabel(b) : (b.public_domain ? 'Public Domain' : 'Preview Available');
+          const isFull = b.isCustom || b.availabilityStatus === 'full_text' || b.availabilityStatus === 'open_access';
+          return `
         <button class="suggestion-row" data-book-id="${escapeHtml(b.id)}" onclick="document.getElementById('header-suggestions').classList.remove('show'); HelixApp.openBookDetails(this.dataset.bookId);">
           <div>
             <strong>${escapeHtml(b.title)}</strong>
-            <div style="font-size:0.75rem; color:var(--text3);">${escapeHtml(b.author)} · ${escapeHtml(b.topic)}${b.isbn ? ' · ISBN ' + escapeHtml(b.isbn) : ''}</div>
+            <div style="font-size:0.75rem; color:var(--text3);">${escapeHtml(b.author)} · ${escapeHtml(b.topic)}${b.publisher ? ' · ' + escapeHtml(b.publisher) : ''}${b.isbn ? ' · ISBN ' + escapeHtml(b.isbn) : ''}</div>
           </div>
-          <span class="status-tag ${b.public_domain ? '' : 'preview'}">${b.public_domain ? 'Full Text' : 'Preview'}</span>
-        </button>`
-        )
-        .join('');
+          <span class="status-tag ${isFull ? '' : 'preview'}">${escapeHtml(lbl)}</span>
+        </button>`;
+        })
+        .join('') + `<button class="suggestion-row" data-query="${escapeHtml(val.trim())}" onclick="HelixApp.searchQuery(this.dataset.query)" style="border-top:1px solid var(--border); background:var(--bg2);"><span>Search worldwide registries for "<strong>${escapeHtml(val.trim())}</strong>"</span><span>🌐 →</span></button>`;
     }
     box.classList.add('show');
   };
@@ -764,8 +778,10 @@
 
   App.renderBrowsePage = function () {
     const allLocal = [...App.masterBooks, ...App.customBooks];
+    const allVisiblePool = [...allLocal, ...(App.dynamicSearchCache || [])];
     const genres = ['All', ...global.HelixCatalog.SUPPORTED_GENRES];
-    const languages = ['All', ...Array.from(new Set(allLocal.map((b) => b.language).filter(Boolean))).sort()];
+    const normLang = (l) => (global.HelixCatalog.normalizeLanguageCode ? global.HelixCatalog.normalizeLanguageCode(l) : String(l || 'English'));
+    const languages = ['All', ...Array.from(new Set(allVisiblePool.map((b) => normLang(b.language)).filter(Boolean))).sort()];
 
     const genreRow = document.getElementById('browse-genre-chips');
     if (genreRow) {
@@ -843,7 +859,7 @@
 
     let filtered = pool.filter((b) => {
       if (App.activeSearchGenre !== 'All' && (b.genre || b.topic) !== App.activeSearchGenre) return false;
-      if (App.activeSearchLanguage !== 'All' && (b.language || '').toLowerCase() !== App.activeSearchLanguage.toLowerCase()) return false;
+      if (App.activeSearchLanguage !== 'All' && normLang(b.language).toLowerCase() !== normLang(App.activeSearchLanguage).toLowerCase()) return false;
       if (!matchesAvailability(b)) return false;
       if (!matchesProvider(b)) return false;
       if (!matchesYearRange(b.year)) return false;
@@ -959,7 +975,7 @@
           }
           App.renderBrowsePage();
         },
-        { page, provider: App.activeSearchProvider || 'all' }
+        { page, provider: App.activeSearchProvider || 'all', language: App.activeSearchLanguage || 'All' }
       );
       if (query !== App.activeSearchQuery) return;
       if (append) {
@@ -994,7 +1010,7 @@
     if (!book) return;
 
     if (global.HelixTelemetry) {
-      global.HelixTelemetry.emit('INFO', 'Books', 'BOOK_DETAILS_OPEN', `Opened book details: ${book.title}`, {
+      global.HelixTelemetry.emit('INFO', 'Books', 'BOOK_DETAILS_OPEN', `Opened book details (${book.id})`, {
         meta: { id: book.id, source: book.contentSource || book.source || 'Catalog' }
       });
     }
@@ -1040,13 +1056,45 @@
       ? global.HelixCoverResolver.getImmediateCoverDescriptor(book, 'L')
       : { url: cover, source: book.coverSource || 'Open Library', attribution: book.coverAttribution || '' };
 
-    let availText = 'Preview Only';
-    if (book.isCustom) availText = 'Personal Imported Full Text';
-    else if (book.availabilityStatus === 'full_text' || book.fullTextAvailable) availText = 'Fully Readable In-App';
-    else if (book.availabilityStatus === 'externally_borrowable') availText = 'Externally Borrowable (Open Library / Archive)';
-    else if (book.availabilityStatus === 'unavailable') availText = 'Metadata Only';
+    const availText = global.HelixCatalog.getAvailabilityLabel
+      ? global.HelixCatalog.getAvailabilityLabel(book)
+      : 'Preview Available';
 
     const allBooks = [...App.masterBooks, ...App.customBooks];
+    const normTa = `${book.title.toLowerCase().replace(/[^a-z0-9]+/g, '')}::${book.author.toLowerCase().replace(/[^a-z0-9]+/g, '')}`;
+    const siblingEditions = [...allBooks, ...(App.dynamicSearchCache || [])]
+      .filter((b) => `${b.title.toLowerCase().replace(/[^a-z0-9]+/g, '')}::${b.author.toLowerCase().replace(/[^a-z0-9]+/g, '')}` === normTa)
+      .map((b) => ({
+        id: b.id,
+        editionId: b.editionId || b.olid || b.id,
+        isbn: b.isbn || '',
+        olid: b.olid || '',
+        gutenbergId: b.gutenbergId || b.gutenberg_id || null,
+        wikisourceTitle: b.wikisourceTitle || b.wikisource_title || '',
+        archiveId: b.archiveId || b.archive_id || '',
+        publisher: b.publisher || b.contentSource || b.source || '',
+        year: b.publicationYear || b.year || '',
+        language: b.language || 'English',
+        contentSource: b.contentSource || b.source || 'Catalog',
+        availabilityStatus: b.availabilityStatus,
+        availabilityLabel: global.HelixCatalog.getAvailabilityLabel ? global.HelixCatalog.getAvailabilityLabel(b) : availText,
+        coverUrl: b.coverUrl || '',
+        googleInfoUrl: b.googleInfoUrl || '',
+        purchaseUrl: b.purchaseUrl || '',
+        ol_work_url: b.ol_work_url || ''
+      }));
+    const rawEditions = Array.isArray(book.editions) && book.editions.length > 0 ? [...book.editions, ...siblingEditions] : siblingEditions;
+    const editionsList = [];
+    const seenEdKeys = new Set();
+    for (const ed of rawEditions) {
+      const k = `${ed.editionId || ed.id}::${ed.isbn || ''}::${ed.contentSource || ''}`;
+      if (!seenEdKeys.has(k)) {
+        seenEdKeys.add(k);
+        editionsList.push(ed);
+      }
+    }
+    book._resolvedEditions = editionsList;
+    const activeEdIdx = Math.max(0, editionsList.findIndex((e) => e.id === book.id || (book.editionId && e.editionId === book.editionId)));
     const sameAuthor = allBooks.filter((b) => b.id !== book.id && b.author.toLowerCase() === book.author.toLowerCase()).slice(0, 6);
     const similarBooks = allBooks.filter((b) => b.id !== book.id && b.topic === book.topic && b.author.toLowerCase() !== book.author.toLowerCase()).slice(0, 6);
     const legalLinks = global.HelixAPI.buildLegalLinks(book);
@@ -1086,7 +1134,14 @@
 
           <div class="detail-meta-grid">
             <div class="meta-cell"><div class="meta-cell-label">Publication Info</div><div class="meta-cell-val">${escapeHtml(pubInfo + translatorLine)}${book.publisher ? ` · ${escapeHtml(book.publisher)}` : ''}</div></div>
-            <div class="meta-cell"><div class="meta-cell-label">Editions &amp; Identifiers</div><div class="meta-cell-val">${escapeHtml([book.editionId, book.olid ? `OL:${book.olid}` : '', book.gutenbergId ? `PG #${book.gutenbergId}` : '', book.isbn ? `ISBN ${book.isbn}` : ''].filter(Boolean).join(' · ') || book.id)}</div></div>
+            <div class="meta-cell">
+              <div class="meta-cell-label">Editions &amp; Identifiers (${editionsList.length || 1})</div>
+              <div class="meta-cell-val">${escapeHtml([book.editionId, book.olid ? `OL:${book.olid}` : '', book.gutenbergId ? `PG #${book.gutenbergId}` : '', book.isbn ? `ISBN ${book.isbn}` : ''].filter(Boolean).join(' · ') || book.id)}</div>
+              ${editionsList.length > 1 ? `
+                <select id="detail-edition-select" class="editorial-select" aria-label="Select book edition" style="width:100%; margin-top:0.4rem; padding:0.3rem 0.45rem; font-size:0.75rem;" data-book-id="${escapeHtml(book.id)}" onchange="HelixApp.switchBookEdition(this.dataset.bookId, Number(this.value))">
+                  ${editionsList.map((ed, idx) => `<option value="${idx}" ${idx === activeEdIdx ? 'selected' : ''}>${escapeHtml(ed.contentSource)} · ${escapeHtml(ed.year || '')} ${ed.isbn ? '(ISBN ' + escapeHtml(ed.isbn) + ')' : ''} — ${escapeHtml(ed.availabilityLabel)}</option>`).join('')}
+                </select>` : ''}
+            </div>
             <div class="meta-cell"><div class="meta-cell-label">Available Languages</div><div class="meta-cell-val">${escapeHtml(book.language || 'English')}</div></div>
             <div class="meta-cell"><div class="meta-cell-label">Reading Duration</div><div class="meta-cell-val">${escapeHtml(durationText)}</div></div>
             <div class="meta-cell"><div class="meta-cell-label">Available Formats</div><div class="meta-cell-val">${escapeHtml(formats)}</div></div>
@@ -1253,6 +1308,36 @@
     App.showNotification('Removed offline copy from local browser storage.');
     App.refreshOfflineDetailButton(bookId);
     if (App.currentPage === 'settings') App.renderSettingsPage();
+  };
+
+  App.switchBookEdition = function (bookId, idx) {
+    const book = App.findBookById(bookId);
+    if (!book || !Array.isArray(book._resolvedEditions) || !book._resolvedEditions[idx]) return;
+    const ed = book._resolvedEditions[idx];
+    if (ed.id && App.findBookById(ed.id) && ed.id !== book.id) {
+      App.openBookDetails(ed.id);
+      return;
+    }
+    book.editionId = ed.editionId;
+    book.isbn = ed.isbn || book.isbn;
+    book.publisher = ed.publisher || book.publisher;
+    book.year = ed.year || book.year;
+    book.publicationYear = ed.year || book.publicationYear;
+    book.language = ed.language || book.language;
+    book.contentSource = ed.contentSource || book.contentSource;
+    book.availabilityStatus = ed.availabilityStatus || book.availabilityStatus;
+    book.fullTextAvailable = book.availabilityStatus === 'full_text';
+    book.gutenbergId = ed.gutenbergId || book.gutenbergId;
+    book.gutenberg_id = ed.gutenbergId || book.gutenberg_id;
+    book.wikisourceTitle = ed.wikisourceTitle || book.wikisourceTitle;
+    book.wikisource_title = ed.wikisourceTitle || book.wikisource_title;
+    book.archiveId = ed.archiveId || book.archiveId;
+    book.archive_id = ed.archiveId || book.archive_id;
+    if (ed.coverUrl) book.coverUrl = ed.coverUrl;
+    if (ed.googleInfoUrl) book.googleInfoUrl = ed.googleInfoUrl;
+    if (ed.purchaseUrl) book.purchaseUrl = ed.purchaseUrl;
+    if (ed.ol_work_url) book.ol_work_url = ed.ol_work_url;
+    App.openBookDetails(book.id);
   };
 
   App.toggleLibraryMembership = function (bookId) {

@@ -730,6 +730,76 @@ async function run() {
     assert(homeControlsAudit.hasHomeGlobalSearch && homeControlsAudit.sbGlobalSearch && homeControlsAudit.fixedFullTextFilter && homeControlsAudit.hasEditionsMeta, 'Home & detail polish check failed: ' + JSON.stringify(homeControlsAudit));
     logPass('REDESIGN_VISUAL_AND_RESPONSIVE', { visualAudit, homeControlsAudit });
 
+    // 16. Milestone 17: Worldwide Federated Search, Edition Clustering, Multilingual, Validation & Privacy
+    const fedAudit = await evalJs(`(async () => {
+      const isbnOk = HelixAPI.normalizeIsbnQuery('978-0-14-143951-8') === '9780141439518';
+      const langNormOk = HelixCatalog.normalizeLanguageCode('fr') === 'French' && HelixCatalog.normalizeLanguageCode('es') === 'Spanish';
+      const spoofed = HelixCatalog.normalizeBook({ id: 'spoof-1', title: 'Unverified Book', author: 'Test', availabilityStatus: 'full_text', description: 'Just metadata' });
+      const spoofRejected = spoofed.availabilityStatus !== 'full_text' && !spoofed.fullTextAvailable;
+
+      const origFetch = window.fetch;
+      window.fetch = async (url) => {
+        const s = String(url);
+        const mkRes = (obj) => new Response(JSON.stringify(obj), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        if (s.includes('openlibrary.org')) {
+          return mkRes({ numFound: 41200, docs: [{ key: '/works/OL1W', title: 'SecretSearchQueryXYZ_99Novel', author_name: ['Miguel de Cervantes'], publisher: ['Castilla Press'], first_publish_year: 1605, isbn: ['9780142437230'], edition_key: ['OL1M'], ia: ['donquixote_ol'], public_scan_b: true, language: ['spa'] }] });
+        }
+        if (s.includes('gutendex.com')) {
+          return mkRes({ count: 74100, results: [{ id: 996, title: 'SecretSearchQueryXYZ_99Novel', authors: [{ name: 'Cervantes, Miguel de', death_year: 1616 }], languages: ['en'], subjects: ['Fiction'], formats: { 'application/epub+zip': 'https://example.org/996.epub' } }] });
+        }
+        if (s.includes('googleapis.com')) {
+          return mkRes({ totalItems: 8200, items: [{ id: 'gb99', volumeInfo: { title: 'SecretSearchQueryXYZ_99Novel', authors: ['Miguel de Cervantes'], publisher: 'Penguin Classics', publishedDate: '2003', language: 'en', industryIdentifiers: [{ type: 'ISBN_13', identifier: '9780142437230' }], description: 'Classic edition' }, saleInfo: { buyLink: 'https://books.google.com/buy' }, accessInfo: { viewability: 'PARTIAL' } }] });
+        }
+        if (s.includes('wikisource.org')) {
+          return mkRes({ query: { searchinfo: { totalhits: 14 }, search: [] } });
+        }
+        if (s.includes('doabooks.org')) {
+          return mkRes([]);
+        }
+        if (s.includes('standardebooks.org')) {
+          return new Response('<feed><entry><title>Standard Ebooks Test</title><author><name>Editor</name></author><id>/ebooks/test</id><summary>CC0</summary></entry></feed>', { status: 200, headers: { 'Content-Type': 'application/xml' } });
+        }
+        return origFetch(url);
+      };
+
+      try {
+        HelixApp.searchQuery('SecretSearchQueryXYZ_99');
+        const results = await HelixAPI.searchGlobalCatalog('SecretSearchQueryXYZ_99', null, null, { provider: 'all', language: 'All' });
+        HelixApp.dynamicSearchCache = results;
+        const primary = results.find(r => r.title === 'SecretSearchQueryXYZ_99Novel');
+        const clusteredEditions = primary && Array.isArray(primary.editions) ? primary.editions.length : 0;
+        const provStats = HelixAPI.getLastProviderStats();
+        await HelixApp.openBookDetails(primary.id);
+        const edSel = document.getElementById('detail-edition-select');
+        const hasEdSwitcher = Boolean(edSel && edSel.options.length >= 2);
+        if (hasEdSwitcher) {
+          HelixApp.switchBookEdition(primary.id, 1);
+        }
+        HelixApp.renderSearchSuggestions('SecretSearchQueryXYZ');
+        const sugHasHit = document.getElementById('header-suggestions')?.classList.contains('show');
+        const dumpedTel = HelixTelemetry.exportEventsJson();
+        const rawQueryNeverLogged = !dumpedTel.includes('SecretSearchQueryXYZ_99');
+        HelixApp.activeSearchQuery = '';
+        HelixApp.dynamicSearchCache = [];
+        HelixApp.navigate('home');
+        return {
+          isbnOk,
+          langNormOk,
+          spoofRejected,
+          clusteredEditions,
+          hasLiveStats: provStats['Open Library']?.totalFound === 41200 && provStats['Gutendex']?.totalFound === 74100,
+          hasStandardEbooks: results.some(r => r.contentSource === 'Standard Ebooks'),
+          hasEdSwitcher,
+          sugHasHit,
+          rawQueryNeverLogged
+        };
+      } finally {
+        window.fetch = origFetch;
+      }
+    })()`);
+    assert(fedAudit.isbnOk && fedAudit.langNormOk && fedAudit.spoofRejected && fedAudit.clusteredEditions >= 2 && fedAudit.hasLiveStats && fedAudit.hasStandardEbooks && fedAudit.hasEdSwitcher && fedAudit.sugHasHit && fedAudit.rawQueryNeverLogged, 'Worldwide discovery federated suite failed: ' + JSON.stringify(fedAudit));
+    logPass('WORLDWIDE_DISCOVERY_AND_EDITIONS', fedAudit);
+
     // Optional real screenshot capture for README documentation
     if (process.env.CAPTURE_SCREENSHOTS === '1') {
       const shotDir = path.join(REPO_ROOT, 'docs', 'screenshots');

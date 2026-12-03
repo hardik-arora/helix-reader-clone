@@ -310,7 +310,7 @@
 
           <div class="search-controls-bar">
             <input type="text" id="browse-search-input" class="header-search-input" style="border-radius:var(--radius-sm); padding-left:0.9rem;" placeholder="Search by title, author, publisher, genre, or ISBN..." oninput="HelixApp.handleHeaderSearch(this.value)" />
-            <select id="browse-lang-select" class="editorial-select" aria-label="Filter by language" onchange="HelixApp.activeSearchLanguage=this.value; HelixApp.renderBrowsePage();"></select>
+            <select id="browse-lang-select" class="editorial-select" aria-label="Filter by language" onchange="HelixApp.activeSearchLanguage=this.value; HelixApp.browsePageNum=1; HelixApp.lastGlobalQuery=''; HelixApp.renderBrowsePage();"></select>
             <select id="browse-avail-select" class="editorial-select" aria-label="Filter by availability" onchange="HelixApp.activeSearchAvailability=this.value; HelixApp.browsePageNum=1; HelixApp.renderBrowsePage();">
               <option value="All">All Editions</option>
               <option value="full_text">Full Book Available</option>
@@ -329,6 +329,7 @@
               <option value="Project Gutenberg">Project Gutenberg / Gutendex</option>
               <option value="Google Books">Google Books</option>
               <option value="Wikisource">Wikisource</option>
+              <option value="Standard Ebooks">Standard Ebooks</option>
               <option value="DOAB">DOAB Open Access</option>
             </select>
             <select id="browse-year-select" class="editorial-select" aria-label="Filter by publication era" onchange="HelixApp.activeSearchYearRange=this.value; HelixApp.browsePageNum=1; HelixApp.renderBrowsePage();">

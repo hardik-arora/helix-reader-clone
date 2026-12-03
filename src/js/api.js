@@ -11,6 +11,54 @@
   const remoteSearchCache = new Map();
   const sessionBookTextCache = new Map();
   let lastProviderStats = {};
+  const providerWindows = new Map();
+
+  const PROVIDER_RATE_LIMITS = {
+    'Open Library': { max: 55, windowMs: 300000 },
+    'Google Books': { max: 40, windowMs: 60000 },
+    'Gutendex': { max: 30, windowMs: 60000 },
+    'Wikisource': { max: 45, windowMs: 60000 },
+    'DOAB': { max: 25, windowMs: 60000 },
+    'Standard Ebooks': { max: 20, windowMs: 60000 }
+  };
+
+  function checkRateLimit(provider) {
+    const rule = PROVIDER_RATE_LIMITS[provider];
+    if (!rule) return true;
+    const now = Date.now();
+    const list = (providerWindows.get(provider) || []).filter((ts) => now - ts < rule.windowMs);
+    if (list.length >= rule.max) {
+      return false;
+    }
+    list.push(now);
+    providerWindows.set(provider, list);
+    return true;
+  }
+
+  function normalizeIsbnQuery(raw) {
+    const stripped = String(raw || '').replace(/[-\s]/g, '');
+    return /^(\d{9}[\dXx]|\d{13})$/.test(stripped) ? stripped.toUpperCase() : '';
+  }
+
+  function langNameToIso(lang) {
+    const map = {
+      english: { ol: 'eng', bcp: 'en' },
+      french: { ol: 'fre', bcp: 'fr' },
+      spanish: { ol: 'spa', bcp: 'es' },
+      german: { ol: 'ger', bcp: 'de' },
+      italian: { ol: 'ita', bcp: 'it' },
+      portuguese: { ol: 'por', bcp: 'pt' },
+      russian: { ol: 'rus', bcp: 'ru' },
+      arabic: { ol: 'ara', bcp: 'ar' },
+      latin: { ol: 'lat', bcp: 'la' },
+      greek: { ol: 'gre', bcp: 'el' },
+      chinese: { ol: 'chi', bcp: 'zh' },
+      japanese: { ol: 'jpn', bcp: 'ja' },
+      hindi: { ol: 'hin', bcp: 'hi' }
+    };
+    const key = String(lang || '').trim().toLowerCase();
+    return map[key] || null;
+  }
 
   function getTelemetry() {
     return global.HelixTelemetry || null;
@@ -46,6 +94,10 @@
     if (isSimulatedOffline()) {
       recordProviderCall(provider, { ok: false, latencyMs: 0, error: 'Simulated offline mode' });
       throw new Error('Offline simulation mode active');
+    }
+    if (!checkRateLimit(provider)) {
+      recordProviderCall(provider, { ok: false, latencyMs: 0, error: 'Client rate limit reached (cooldown)' });
+      throw new Error(`Client rate-limit guard active for ${provider}`);
     }
     const start = performance.now();
     try {
@@ -249,10 +301,12 @@
     return score;
   }
 
-  async function searchGutendex(query, signal, page = 1) {
+  async function searchGutendex(query, signal, page = 1, options = {}) {
     const t = withTimeoutSignal(signal, 4800);
     try {
-      const url = `https://gutendex.com/books/?search=${encodeURIComponent(query)}&page=${Math.max(1, page)}`;
+      const iso = options.language && options.language !== 'All' ? langNameToIso(options.language) : null;
+      const langParam = iso ? `&languages=${iso.bcp}` : '';
+      const url = `https://gutendex.com/books/?search=${encodeURIComponent(query)}${langParam}&page=${Math.max(1, page)}`;
       const { res, latencyMs } = await trackedFetch('Gutendex', url, { signal: t.signal });
       if (!res.ok) return [];
       const data = await res.json();
@@ -301,10 +355,13 @@
     }
   }
 
-  async function searchOpenLibrary(query, signal, page = 1) {
+  async function searchOpenLibrary(query, signal, page = 1, options = {}) {
     const t = withTimeoutSignal(signal, 5500);
     try {
-      const url = `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&page=${Math.max(1, page)}&limit=14&fields=key,title,author_name,publisher,first_publish_year,cover_i,isbn,edition_key,subject,ia,public_scan_b,number_of_pages_median,language`;
+      const isbn = normalizeIsbnQuery(query);
+      const iso = options.language && options.language !== 'All' ? langNameToIso(options.language) : null;
+      const baseParam = isbn ? `isbn=${encodeURIComponent(isbn)}` : `q=${encodeURIComponent(query)}${iso ? `&language=${iso.ol}` : ''}`;
+      const url = `https://openlibrary.org/search.json?${baseParam}&page=${Math.max(1, page)}&limit=14&fields=key,title,author_name,publisher,first_publish_year,cover_i,isbn,edition_key,subject,ia,public_scan_b,number_of_pages_median,language`;
       const { res, latencyMs } = await trackedFetch('Open Library', url, { signal: t.signal });
       if (!res.ok) return [];
       const data = await res.json();
@@ -355,11 +412,15 @@
     }
   }
 
-  async function searchGoogleBooksMetadata(query, signal, page = 1) {
+  async function searchGoogleBooksMetadata(query, signal, page = 1, options = {}) {
     const t = withTimeoutSignal(signal, 4800);
     try {
       const startIndex = Math.max(0, (Math.max(1, page) - 1) * 8);
-      const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&startIndex=${startIndex}&maxResults=8&fields=totalItems,items(id,saleInfo(buyLink,saleability),accessInfo(viewability),volumeInfo(title,authors,publisher,categories,publishedDate,language,pageCount,description,industryIdentifiers,infoLink,imageLinks))`;
+      const isbn = normalizeIsbnQuery(query);
+      const iso = options.language && options.language !== 'All' ? langNameToIso(options.language) : null;
+      const qExpr = isbn ? `isbn:${isbn}` : query;
+      const langParam = iso ? `&langRestrict=${iso.bcp}` : '';
+      const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(qExpr)}${langParam}&startIndex=${startIndex}&maxResults=8&fields=totalItems,items(id,saleInfo(buyLink,saleability),accessInfo(viewability),volumeInfo(title,authors,publisher,categories,publishedDate,language,pageCount,description,industryIdentifiers,infoLink,imageLinks))`;
       const { res, latencyMs } = await trackedFetch('Google Books', url, { signal: t.signal });
       if (!res.ok) return [];
       const data = await res.json();
@@ -495,12 +556,85 @@
     }
   }
 
+  async function searchStandardEbooks(query, signal) {
+    const t = withTimeoutSignal(signal, 4200);
+    try {
+      const url = `https://standardebooks.org/opds/all?query=${encodeURIComponent(query)}`;
+      const { res, latencyMs } = await trackedFetch('Standard Ebooks', url, { signal: t.signal });
+      if (!res.ok) return [];
+      const xmlText = await res.text();
+      const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+      const entries = Array.from(doc.querySelectorAll('entry')).slice(0, 6);
+      const mapped = entries.map((ent, idx) => {
+        const title = ent.querySelector('title')?.textContent?.trim() || '';
+        const author = ent.querySelector('author > name')?.textContent?.trim() || 'Standard Ebooks Contributor';
+        const link = ent.querySelector('link[rel="alternate"]')?.getAttribute('href') || ent.querySelector('id')?.textContent?.trim() || '';
+        const coverHref = ent.querySelector('link[rel*="image"]')?.getAttribute('href') || '';
+        const summary = ent.querySelector('summary, content')?.textContent?.trim() || 'Public-domain formatted edition from Standard Ebooks.';
+        const fullUrl = link.startsWith('http') ? link : `https://standardebooks.org${link}`;
+        const fullCover = coverHref ? (coverHref.startsWith('http') ? coverHref : `https://standardebooks.org${coverHref}`) : '';
+        return global.HelixCatalog.normalizeBook({
+          id: `se-${idx}-${title.toLowerCase().replace(/[^a-z0-9]+/g, '')}`,
+          title,
+          author,
+          publisher: 'Standard Ebooks',
+          genre: 'Fiction',
+          year: 1900,
+          language: 'English',
+          pages: 250,
+          editionId: `SE-${idx + 1}`,
+          ol_work_url: sanitizeUrl(fullUrl),
+          coverUrl: sanitizeUrl(fullCover),
+          coverSource: fullCover ? 'Standard Ebooks' : 'Typography Fallback',
+          public_domain: true,
+          availabilityStatus: 'open_access',
+          availableFormats: ['Standard Ebooks EPUB / Web'],
+          contentSource: 'Standard Ebooks',
+          copyrightStatus: 'CC0 / Public Domain Edition',
+          description: summary
+        });
+      }).filter(validateRemoteRecord);
+      recordProviderSearchStats('Standard Ebooks', { totalFound: entries.length, returnedCount: mapped.length, latencyMs, ok: true });
+      return mapped;
+    } catch (_) {
+      return [];
+    } finally {
+      t.cleanup();
+    }
+  }
+
+  function makeEditionEntry(b) {
+    return {
+      id: b.id,
+      title: b.title,
+      author: b.author,
+      editionId: b.editionId || b.olid || b.id,
+      isbn: b.isbn || '',
+      olid: b.olid || '',
+      gutenbergId: b.gutenbergId || b.gutenberg_id || null,
+      wikisourceTitle: b.wikisourceTitle || b.wikisource_title || '',
+      archiveId: b.archiveId || b.archive_id || '',
+      publisher: b.publisher || b.contentSource || b.source || '',
+      year: b.publicationYear || b.year || '',
+      language: b.language || 'English',
+      contentSource: b.contentSource || b.source || 'Catalog',
+      availabilityStatus: b.availabilityStatus,
+      availabilityLabel: global.HelixCatalog.getAvailabilityLabel ? global.HelixCatalog.getAvailabilityLabel(b) : b.availabilityStatus,
+      coverUrl: b.coverUrl || '',
+      coverSource: b.coverSource || '',
+      googleInfoUrl: b.googleInfoUrl || '',
+      purchaseUrl: b.purchaseUrl || '',
+      ol_work_url: b.ol_work_url || ''
+    };
+  }
+
   async function searchGlobalCatalog(query, signal, onPartial, options = {}) {
     const cleanQ = String(query || '').trim();
     if (!cleanQ) return [];
     const page = Math.max(1, Number(options.page || 1));
     const providerFilter = String(options.provider || 'all').toLowerCase();
-    const cacheKey = `${cleanQ.toLowerCase()}::p${page}::${providerFilter}`;
+    const langOpt = String(options.language || 'All');
+    const cacheKey = `${cleanQ.toLowerCase()}::p${page}::${providerFilter}::${langOpt.toLowerCase()}`;
 
     if (remoteSearchCache.has(cacheKey)) {
       const cached = remoteSearchCache.get(cacheKey);
@@ -514,16 +648,47 @@
 
     const searchStart = performance.now();
     const combined = [];
-    const seen = new Set();
+    const seenMap = new Map();
+
+    const availPriority = { full_text: 5, open_access: 4, externally_borrowable: 3, purchase_available: 2, preview_only: 1, unavailable: 0 };
 
     const mergeAndNotify = (list) => {
       let added = false;
       for (const b of list) {
         const isbnKey = b.isbn ? `isbn:${b.isbn.replace(/[^0-9Xx]/g, '')}` : '';
         const textKey = `${b.title.toLowerCase().replace(/[^a-z0-9]+/g, '')}::${b.author.toLowerCase().replace(/[^a-z0-9]+/g, '')}`;
-        if ((isbnKey && seen.has(isbnKey)) || seen.has(textKey)) continue;
-        if (isbnKey) seen.add(isbnKey);
-        seen.add(textKey);
+        const existing = (isbnKey && seenMap.get(isbnKey)) || seenMap.get(textKey);
+
+        if (existing) {
+          if (!Array.isArray(existing.editions)) existing.editions = [makeEditionEntry(existing)];
+          const candidateEd = makeEditionEntry(b);
+          if (!existing.editions.some((e) => e.id === candidateEd.id || (e.isbn && candidateEd.isbn && e.isbn === candidateEd.isbn))) {
+            existing.editions.push(candidateEd);
+          }
+          // Promote cover/ISBN/publisher metadata or higher full-text availability if primary lacked it
+          if (!existing.coverUrl && b.coverUrl) {
+            existing.coverUrl = b.coverUrl;
+            existing.coverSource = b.coverSource;
+          }
+          if (!existing.isbn && b.isbn) existing.isbn = b.isbn;
+          if (!existing.publisher && b.publisher) existing.publisher = b.publisher;
+          if ((availPriority[b.availabilityStatus] || 0) > (availPriority[existing.availabilityStatus] || 0)) {
+            existing.availabilityStatus = b.availabilityStatus;
+            existing.fullTextAvailable = b.fullTextAvailable;
+            existing.availabilityLabel = b.availabilityLabel;
+            existing.gutenbergId = existing.gutenbergId || b.gutenbergId;
+            existing.gutenberg_id = existing.gutenberg_id || b.gutenberg_id;
+            existing.wikisourceTitle = existing.wikisourceTitle || b.wikisourceTitle;
+            existing.wikisource_title = existing.wikisource_title || b.wikisource_title;
+            existing.archiveId = existing.archiveId || b.archiveId;
+            existing.archive_id = existing.archive_id || b.archive_id;
+          }
+          continue;
+        }
+
+        b.editions = [makeEditionEntry(b)];
+        if (isbnKey) seenMap.set(isbnKey, b);
+        seenMap.set(textKey, b);
         b._searchScore = computeFuzzyScore(b, cleanQ);
         combined.push(b);
         added = true;
@@ -536,13 +701,17 @@
 
     const tasks = [];
     const wantAll = providerFilter === 'all';
+    const providerOpts = { language: langOpt };
     if (wantAll || providerFilter.includes('wikisource')) tasks.push(searchWikisourceBooks(cleanQ, signal, page).then(mergeAndNotify));
-    if (wantAll || providerFilter.includes('open library')) tasks.push(searchOpenLibrary(cleanQ, signal, page).then(mergeAndNotify));
-    if (wantAll || providerFilter.includes('gutenberg') || providerFilter.includes('gutendex')) tasks.push(searchGutendex(cleanQ, signal, page).then(mergeAndNotify));
-    if (wantAll || providerFilter.includes('google')) tasks.push(searchGoogleBooksMetadata(cleanQ, signal, page).then(mergeAndNotify));
+    if (wantAll || providerFilter.includes('open library')) tasks.push(searchOpenLibrary(cleanQ, signal, page, providerOpts).then(mergeAndNotify));
+    if (wantAll || providerFilter.includes('gutenberg') || providerFilter.includes('gutendex')) tasks.push(searchGutendex(cleanQ, signal, page, providerOpts).then(mergeAndNotify));
+    if (wantAll || providerFilter.includes('google')) tasks.push(searchGoogleBooksMetadata(cleanQ, signal, page, providerOpts).then(mergeAndNotify));
     const expEnabled = getTelemetry()?.isFlag('experimentalFederatedSources');
     if ((wantAll && expEnabled) || providerFilter.includes('doab')) {
       tasks.push(searchDoabBooks(cleanQ, signal).then(mergeAndNotify));
+    }
+    if ((wantAll && expEnabled) || providerFilter.includes('standard')) {
+      tasks.push(searchStandardEbooks(cleanQ, signal).then(mergeAndNotify));
     }
 
     await Promise.allSettled(tasks);
@@ -1064,6 +1233,8 @@
     searchGlobalCatalog,
     getLastProviderStats,
     computeFuzzyScore,
+    normalizeIsbnQuery,
+    checkRateLimit,
     runProviderConnectivityChecks,
     parseChaptersFromPlainText,
     fetchLegalFullText,
