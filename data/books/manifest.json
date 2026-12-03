@@ -1,0 +1,142 @@
+{
+  "RES-FIC-0020": {
+    "file": "data/books/RES-FIC-0020.json",
+    "wordCount": 127237,
+    "chapterCount": 63,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-FIC-0021": {
+    "file": "data/books/RES-FIC-0021.json",
+    "wordCount": 74919,
+    "chapterCount": 28,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-MYS-0041": {
+    "file": "data/books/RES-MYS-0041.json",
+    "wordCount": 104433,
+    "chapterCount": 13,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-CHD-0042": {
+    "file": "data/books/RES-CHD-0042.json",
+    "wordCount": 26357,
+    "chapterCount": 12,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-PHI-0013": {
+    "file": "data/books/RES-PHI-0013.json",
+    "wordCount": 66835,
+    "chapterCount": 386,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-PHI-0012": {
+    "file": "data/books/RES-PHI-0012.json",
+    "wordCount": 216077,
+    "chapterCount": 22,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-FIC-0022": {
+    "file": "data/books/RES-FIC-0022.json",
+    "wordCount": 211335,
+    "chapterCount": 156,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-HOR-0043": {
+    "file": "data/books/RES-HOR-0043.json",
+    "wordCount": 160474,
+    "chapterCount": 29,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-FIC-0044": {
+    "file": "data/books/RES-FIC-0044.json",
+    "wordCount": 78888,
+    "chapterCount": 21,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-ROM-0045": {
+    "file": "data/books/RES-ROM-0045.json",
+    "wordCount": 185313,
+    "chapterCount": 40,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-ADV-0049": {
+    "file": "data/books/RES-ADV-0049.json",
+    "wordCount": 68113,
+    "chapterCount": 8,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-SCI-0056": {
+    "file": "data/books/RES-SCI-0056.json",
+    "wordCount": 32454,
+    "chapterCount": 11,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-FIC-0059": {
+    "file": "data/books/RES-FIC-0059.json",
+    "wordCount": 203409,
+    "chapterCount": 41,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide (Dostoevsky d. 1881; Garnett trans. 1914, d. 1946)"
+  },
+  "RES-FIC-0060": {
+    "file": "data/books/RES-FIC-0060.json",
+    "wordCount": 349763,
+    "chapterCount": 96,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide (Dostoevsky d. 1881; Garnett trans. 1912, d. 1946)"
+  },
+  "RES-FIC-0061": {
+    "file": "data/books/RES-FIC-0061.json",
+    "wordCount": 184232,
+    "chapterCount": 59,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide (Charles Dickens d. 1870)"
+  },
+  "RES-ROM-0062": {
+    "file": "data/books/RES-ROM-0062.json",
+    "wordCount": 115815,
+    "chapterCount": 34,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide (Emily Brontë d. 1848)"
+  },
+  "RES-SCI-0063": {
+    "file": "data/books/RES-SCI-0063.json",
+    "wordCount": 60074,
+    "chapterCount": 29,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide (H. G. Wells d. 1946)"
+  },
+  "RES-ADV-0064": {
+    "file": "data/books/RES-ADV-0064.json",
+    "wordCount": 459812,
+    "chapterCount": 117,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide (Alexandre Dumas d. 1870; 1846 translation)"
+  },
+  "RES-ADV-0065": {
+    "file": "data/books/RES-ADV-0065.json",
+    "wordCount": 70345,
+    "chapterCount": 37,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide (Mark Twain d. 1910)"
+  },
+  "RES-CHD-0066": {
+    "file": "data/books/RES-CHD-0066.json",
+    "wordCount": 185792,
+    "chapterCount": 48,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide (Louisa May Alcott d. 1888)"
+  }
+}

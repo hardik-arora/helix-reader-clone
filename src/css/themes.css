@@ -1,0 +1,179 @@
+/* ==========================================================================
+   Helix Reader — Editorial Theme System
+   Warm Ivory (Light) · Deep Charcoal (Dark) · Forest Green & Muted Gold
+   ========================================================================== */
+
+:root,
+body.ivory-theme,
+body.old-money-theme,
+body.light-theme {
+  /* Warm Ivory Editorial Palette (Default Light Mode) */
+  --bg: #faf7f2;
+  --bg2: #f3efe6;
+  --bg3: #eae3d5;
+  --surface: #ffffff;
+  --surface2: #f7f3eb;
+  --modal-bg: #ffffff;
+  --sidebar-bg: #f5f0e7;
+
+  --border: #e5ddd0;
+  --border2: #d4c8b6;
+
+  /* Forest Green Primary & Muted Gold Secondary Accents */
+  --accent: #1b4d3e;
+  --accent-hover: #143b2f;
+  --accent2: #a6834b;
+  --accent-soft: rgba(27, 77, 62, 0.09);
+  --gold-soft: rgba(166, 131, 75, 0.12);
+
+  --text: #1e1b18;
+  --text2: #554e46;
+  --text3: #7d7469;
+
+  --green: #1e6b4c;
+  --gold: #9a7438;
+  --coral: #b5413b;
+
+  --heading-font: 'Cormorant Garamond', 'EB Garamond', Georgia, serif;
+  --body-font: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --reader-font: 'Lora', Georgia, serif;
+  --mono-font: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --shadow-sm: 0 2px 8px rgba(30, 27, 24, 0.05);
+  --shadow: 0 6px 20px rgba(30, 27, 24, 0.07);
+  --shadow-lg: 0 16px 40px rgba(30, 27, 24, 0.12);
+  --transition: 0.22s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+/* Deep Charcoal Editorial Dark Mode */
+body.charcoal-theme,
+body.dark-theme {
+  --bg: #141312;
+  --bg2: #1b1a18;
+  --bg3: #24221f;
+  --surface: #1f1e1c;
+  --surface2: #272522;
+  --modal-bg: #1d1c1a;
+  --sidebar-bg: #181715;
+
+  --border: #302d28;
+  --border2: #443f38;
+
+  /* Forest-Sage & Muted Gold Accents for Charcoal */
+  --accent: #4c9178;
+  --accent-hover: #5da68b;
+  --accent2: #c5a065;
+  --accent-soft: rgba(76, 145, 120, 0.14);
+  --gold-soft: rgba(197, 160, 101, 0.14);
+
+  --text: #f4efe6;
+  --text2: #c2b9ac;
+  --text3: #8c8479;
+
+  --green: #4c9178;
+  --gold: #c5a065;
+  --coral: #e06c65;
+
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.25);
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+  --shadow-lg: 0 18px 44px rgba(0, 0, 0, 0.52);
+}
+
+/* Optional Warm Sepia Theme */
+body.sepia-theme {
+  --bg: #f3ebd9;
+  --bg2: #ebe1cb;
+  --bg3: #dfd3b8;
+  --surface: #faf4e6;
+  --surface2: #f1e7d3;
+  --modal-bg: #faf4e6;
+  --sidebar-bg: #eee4cf;
+  --border: #d9ccb0;
+  --border2: #c7b694;
+  --accent: #2c5545;
+  --accent-hover: #214235;
+  --accent2: #8c6632;
+  --accent-soft: rgba(44, 85, 69, 0.1);
+  --gold-soft: rgba(140, 102, 50, 0.12);
+  --text: #2e2416;
+  --text2: #5d4c36;
+  --text3: #847258;
+}
+
+/* ── Dedicated Reader Surface Themes (Inside Reading Studio) ── */
+.reader-surface-paper {
+  --r-bg: #ffffff;
+  --r-page: #fdfdfd;
+  --r-text: #1c1e21;
+  --r-muted: #5a6068;
+  --r-border: #e5e7eb;
+  --r-accent: #1b4d3e;
+}
+
+.reader-surface-ivory {
+  --r-bg: #faf7f2;
+  --r-page: #fdfbf7;
+  --r-text: #1e1b18;
+  --r-muted: #6e655a;
+  --r-border: #e5ddd0;
+  --r-accent: #1b4d3e;
+}
+
+.reader-surface-sepia {
+  --r-bg: #f2e9d5;
+  --r-page: #f7f0df;
+  --r-text: #3a2e1b;
+  --r-muted: #766447;
+  --r-border: #dfd2b6;
+  --r-accent: #8c6632;
+}
+
+.reader-surface-midnight,
+.reader-surface-charcoal {
+  --r-bg: #0d1117;
+  --r-page: #131922;
+  --r-text: #e6edf3;
+  --r-muted: #8b949e;
+  --r-border: #26303d;
+  --r-accent: #79c0ff;
+}
+
+.reader-surface-forest,
+.reader-surface-sage {
+  --r-bg: #0f2119;
+  --r-page: #152b21;
+  --r-text: #e6f0ea;
+  --r-muted: #93b0a0;
+  --r-border: #254537;
+  --r-accent: #82d1a8;
+}
+
+.reader-surface-grey {
+  --r-bg: #e5e7eb;
+  --r-page: #f1f3f5;
+  --r-text: #1f2328;
+  --r-muted: #57606a;
+  --r-border: #d0d7de;
+  --r-accent: #1b4d3e;
+}
+
+.reader-surface-highcontrast {
+  --r-bg: #000000;
+  --r-page: #000000;
+  --r-text: #ffffff;
+  --r-muted: #e5e7eb;
+  --r-border: #ffffff;
+  --r-accent: #ffe600;
+}
+
+.reader-surface-oled {
+  --r-bg: #000000;
+  --r-page: #050505;
+  --r-text: #dad6ce;
+  --r-muted: #8a847b;
+  --r-border: #22201d;
+  --r-accent: #4c9178;
+}
