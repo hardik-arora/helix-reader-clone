@@ -58,6 +58,9 @@
       <button class="sidebar-item" id="sb-browse" onclick="HelixApp.navigate('browse')">
         <span class="sidebar-item-icon">🔍</span><span>Browse Books</span>
       </button>
+      <button class="sidebar-item" id="sb-global-search" onclick="HelixApp.openGlobalSearch()">
+        <span class="sidebar-item-icon">🌐</span><span>Global Search</span>
+      </button>
 
       <div class="sidebar-section-label">Your Shelves</div>
       <button class="sidebar-item" id="sb-library" onclick="HelixApp.navigate('library')">
@@ -158,11 +161,14 @@
 
         <section class="shelf-section">
           <div class="section-header">
-            <h2 class="section-heading">Literary Classics</h2>
+            <div>
+              <h2 class="section-heading">Popular Classics</h2>
+              <p style="font-size:0.8rem; color:var(--text3);">Verified unabridged public-domain volumes ready to read in-app</p>
+            </div>
             <div class="section-controls">
               <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-classics', -1)" aria-label="Scroll left">‹</button>
               <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-classics', 1)" aria-label="Scroll right">›</button>
-              <button class="section-link" onclick="HelixApp.activeSearchAvailability='fulltext'; HelixApp.navigate('browse');">View all →</button>
+              <button class="section-link" onclick="HelixApp.activeSearchAvailability='full_text'; HelixApp.navigate('browse');">View all →</button>
             </div>
           </div>
           <div class="shelf-row" id="home-shelf-classics"></div>
@@ -170,7 +176,10 @@
 
         <section class="shelf-section">
           <div class="section-header">
-            <h2 class="section-heading">Recently Added</h2>
+            <div>
+              <h2 class="section-heading">Discover New Books</h2>
+              <p style="font-size:0.8rem; color:var(--text3);">Latest catalog additions, open editions &amp; personal imports</p>
+            </div>
             <div class="section-controls">
               <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-recent-added', -1)" aria-label="Scroll left">‹</button>
               <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-recent-added', 1)" aria-label="Scroll right">›</button>
@@ -837,6 +846,13 @@
 
       <div class="auth-form-side">
         <div class="auth-card">
+          <div class="auth-mobile-logo">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="var(--accent)" aria-hidden="true"><path d="M6 2h11a2 2 0 0 1 2 2v16a1 1 0 0 1-1.5.86L12 17.5l-5.5 3.36A1 1 0 0 1 5 20V4a2 2 0 0 1 1-2zm0 2v14.15l5.5-3.36a1 1 0 0 1 1 0L17 18.15V4H6z"/></svg>
+            <div>
+              <div style="font-family:var(--heading-font); font-size:1.35rem; font-weight:700; line-height:1;">Helix Reader</div>
+              <div style="font-size:0.72rem; color:var(--accent2); font-style:italic;">A thousand worlds await.</div>
+            </div>
+          </div>
           <h2 class="section-heading" style="text-align:center;">Sign In to Helix Reader</h2>
           <p style="font-size:0.83rem; color:var(--text3); text-align:center; margin-top:0.25rem;">Clone Firebase Auth &amp; salted local profile with JSON portability</p>
 
@@ -857,7 +873,7 @@
               </div>
               <div style="position:relative; display:flex; align-items:center;">
                 <input type="password" id="login-password" required autocomplete="current-password" style="padding-right:2.4rem;" />
-                <button type="button" onclick="HelixAuth.togglePasswordVisibility('login-password', this)" style="position:absolute; right:0.7rem;">👁️</button>
+                <button type="button" onclick="HelixAuth.togglePasswordVisibility('login-password', this)" aria-label="Show password" style="position:absolute; right:0.7rem;">👁️</button>
               </div>
             </div>
             <button type="submit" class="btn-primary" style="width:100%;">Sign In</button>
@@ -885,7 +901,10 @@
             </div>
             <div class="form-group">
               <label for="register-password">Password (min 6 chars)</label>
-              <input type="password" id="register-password" required autocomplete="new-password" />
+              <div style="position:relative; display:flex; align-items:center;">
+                <input type="password" id="register-password" required autocomplete="new-password" style="padding-right:2.4rem;" />
+                <button type="button" onclick="HelixAuth.togglePasswordVisibility('register-password', this)" aria-label="Show password" style="position:absolute; right:0.7rem;">👁️</button>
+              </div>
             </div>
             <div class="form-group">
               <label for="register-confirm-password">Confirm Password</label>
@@ -932,6 +951,7 @@
       <button onclick="HelixApp.closeMobileMoreSheet()">✕</button>
     </div>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.6rem;">
+      <button class="btn-secondary" onclick="HelixApp.openGlobalSearch()">🌐 Global Search</button>
       <button class="btn-secondary" onclick="HelixApp.navigate('continue')">📖 Continue Reading</button>
       <button class="btn-secondary" onclick="HelixApp.navigate('favorites')">♡ Favorites</button>
       <button class="btn-secondary" onclick="HelixApp.navigate('collections')">🗂️ Collections</button>

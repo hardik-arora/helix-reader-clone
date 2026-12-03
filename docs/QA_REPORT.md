@@ -50,6 +50,7 @@ Tested via ephemeral Node static server simulating GitHub Pages subpath (`/helix
 | **Cross-Tab Live Monitor (`CROSS_TAB_LIVE_MONITOR`)** | `PASS` | `monitor.html` renders 7 KPI cards, 6 real-data SVG charts, live `BroadcastChannel` + `storage` cross-tab sync, filters, JSON & CSV exports |
 | **Federated Browse Filters & Copilot (`BROWSE_FILTERS_FUZZY_AND_COPILOT`)** | `PASS` | Provider, Publication Era, and 8-state Availability filters active; typo fuzzy matching finds `Pride and Prejudice` from `"Prid and Prejudce"`; Copilot commands execute cleanly |
 | **Firebase Isolation, Auth UI & Rules (`FIREBASE_INTEGRATION_AND_RBAC` + `firebase_rules_test.mjs`)** | `PASS` | `firestore.rules` & `database.rules.json` verified across 13/13 RBAC cases; upstream project rejected via SHA-256 guard; Developer Settings Firebase diagnostics, consent toggles, and unprivileged Monitor rejection verified |
+| **Editorial Redesign & Responsive Visual Check (`REDESIGN_VISUAL_AND_RESPONSIVE`)** | `PASS` | `0` horizontal overflow on `auth`, `browse`, and `developer` pages across `375px`, `768px`, `1024px`, and `1440px`; mobile `.auth-mobile-logo` visible; Home Global Search, full-text classic filter, and Detail Editions verified |
 | **Python Integration Suite (`python3 verify_flow.py`)** | `PASS` | All `5/5` steps passed (`library.db` search, NLP readability, Easy Mode segmentation, recommendations, simulation check) |
 
 ---

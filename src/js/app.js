@@ -298,7 +298,7 @@
         <div class="book-card-body">
           <div class="book-card-title" title="${safeTitle}">${safeTitle}</div>
           <div class="book-card-author" title="${safeAuthor}">${safeAuthor}</div>
-          ${pct > 0 ? `<div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>` : ''}
+          ${pct > 0 ? `<div class="progress-row"><div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div><span class="progress-pct-lbl">${pct}%</span></div>` : ''}
           <div class="book-card-footer">
             <span class="${statusCls}">${statusLabel}</span>
             <span class="genre-tag">${safeGenre}</span>
@@ -383,7 +383,15 @@
     if (App.currentPage === 'activity') App.renderActivityPage();
   };
 
-  // ── HOME PAGE (All 10 Editorial Sections) ──
+  App.openGlobalSearch = function () {
+    App.navigate('browse');
+    setTimeout(() => {
+      const inp = document.getElementById('browse-search-input');
+      if (inp) inp.focus();
+    }, 60);
+  };
+
+  // ── HOME PAGE (All Editorial Sections + Global Search Launch) ──
   App.renderHomePage = function () {
     const allBooks = [...App.masterBooks, ...App.customBooks];
     const user = App.currentUser || 'Guest Reader';
@@ -391,7 +399,7 @@
     const goal = App.state.readingGoal || 12;
     const goalPct = Math.min(100, Math.round((completedCount / goal) * 100));
 
-    // 1. Welcome Banner
+    // 1. Welcome Banner + Global Search Launch
     const welcomeEl = document.getElementById('home-welcome-target');
     if (welcomeEl) {
       welcomeEl.innerHTML = `
@@ -399,7 +407,11 @@
           <div>
             <div class="welcome-eyebrow">Helix Reader · A thousand worlds await.</div>
             <h1 class="section-heading-lg">Welcome back, ${escapeHtml(user)}</h1>
-            <p class="welcome-sub">Curated literature, verified public-domain full texts, and your personal reading collection.</p>
+            <p class="welcome-sub">Curated world literature, verified public-domain full texts, federated open registries, and your personal reading studio.</p>
+            <form class="welcome-search-form" onsubmit="event.preventDefault(); const q=document.getElementById('home-global-search-input')?.value.trim(); if(q) HelixApp.searchQuery(q); else HelixApp.openGlobalSearch();">
+              <input type="text" id="home-global-search-input" class="welcome-search-input" placeholder="Search global catalogs (title, author, publisher, or ISBN)..." autocomplete="off" />
+              <button type="submit" class="btn-primary btn-sm">Search Global</button>
+            </form>
           </div>
           <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
             <button class="btn-primary" onclick="HelixApp.navigate('browse')">Browse Catalog</button>
@@ -471,10 +483,12 @@
     const featured = allBooks.filter((b) => b.public_domain).slice(0, 6);
     App.initFeaturedSlider(featured.length ? featured : allBooks.slice(0, 6));
 
-    // 5. Literary Classics Shelf
+    // 5. Popular Classics Shelf (sorted honestly by verified bundled completeness & chapter richness)
     const classicsEl = document.getElementById('home-shelf-classics');
     if (classicsEl) {
-      const classics = allBooks.filter((b) => b.public_domain);
+      const classics = allBooks
+        .filter((b) => b.public_domain)
+        .sort((a, b) => ((b.verifiedComplete ? 1 : 0) - (a.verifiedComplete ? 1 : 0)) || ((b.bundledChapters || 0) - (a.bundledChapters || 0)));
       classicsEl.innerHTML = classics.slice(0, 12).map(App.renderBookCard).join('');
     }
 
@@ -1071,8 +1085,8 @@
           <p style="font-size:0.95rem; line-height:1.7; color:var(--text2); margin-top:1rem;">${escapeHtml(book.summary || 'No description available for this edition.')}</p>
 
           <div class="detail-meta-grid">
-            <div class="meta-cell"><div class="meta-cell-label">Publication Info</div><div class="meta-cell-val">${escapeHtml(pubInfo + translatorLine)}</div></div>
-            <div class="meta-cell"><div class="meta-cell-label">Edition ID</div><div class="meta-cell-val">${escapeHtml(book.editionId || book.olid || book.id)}</div></div>
+            <div class="meta-cell"><div class="meta-cell-label">Publication Info</div><div class="meta-cell-val">${escapeHtml(pubInfo + translatorLine)}${book.publisher ? ` · ${escapeHtml(book.publisher)}` : ''}</div></div>
+            <div class="meta-cell"><div class="meta-cell-label">Editions &amp; Identifiers</div><div class="meta-cell-val">${escapeHtml([book.editionId, book.olid ? `OL:${book.olid}` : '', book.gutenbergId ? `PG #${book.gutenbergId}` : '', book.isbn ? `ISBN ${book.isbn}` : ''].filter(Boolean).join(' · ') || book.id)}</div></div>
             <div class="meta-cell"><div class="meta-cell-label">Available Languages</div><div class="meta-cell-val">${escapeHtml(book.language || 'English')}</div></div>
             <div class="meta-cell"><div class="meta-cell-label">Reading Duration</div><div class="meta-cell-val">${escapeHtml(durationText)}</div></div>
             <div class="meta-cell"><div class="meta-cell-label">Available Formats</div><div class="meta-cell-val">${escapeHtml(formats)}</div></div>

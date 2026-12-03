@@ -692,6 +692,44 @@ async function run() {
     assert(fbSuiteAudit.honestLocalMode && fbSuiteAudit.blockedUpstream && fbSuiteAudit.hasFbPanel && fbSuiteAudit.hasConsentUi && fbSuiteAudit.hasLifecycleEvents, 'Firebase integration & telemetry lifecycle audit failed: ' + JSON.stringify(fbSuiteAudit));
     logPass('FIREBASE_INTEGRATION_AND_RBAC', fbSuiteAudit);
 
+    // 15. Milestone 16: Editorial Redesign Visual & Multi-Page Responsive Verification (375, 768, 1024, 1440)
+    const visualAudit = {};
+    for (const [label, w, h, isMob] of [
+      ['Mobile_375', 375, 812, true],
+      ['Tablet_768', 768, 1024, false],
+      ['Laptop_1024', 1024, 768, false],
+      ['Desktop_1440', 1440, 900, false]
+    ]) {
+      await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: isMob });
+      await evalJs(`HelixApp.navigate('auth')`);
+      await sleep(120);
+      const authOv = await evalJs(`({ scrollW: document.documentElement.scrollWidth, innerW: window.innerWidth, mobileLogoDisplay: getComputedStyle(document.querySelector('#auth-page .auth-mobile-logo')).display })`);
+      await evalJs(`HelixApp.navigate('browse')`);
+      await sleep(120);
+      const browseOv = await evalJs(`document.documentElement.scrollWidth <= window.innerWidth + 1`);
+      await evalJs(`HelixApp.navigate('developer')`);
+      await sleep(140);
+      const devOv = await evalJs(`document.documentElement.scrollWidth <= window.innerWidth + 1`);
+      assert(authOv.scrollW <= authOv.innerW + 1 && browseOv && devOv, `Overflow detected on ${label}: auth=${JSON.stringify(authOv)}, browse=${browseOv}, dev=${devOv}`);
+      if (w <= 768) assert(authOv.mobileLogoDisplay === 'flex', `Mobile auth logo hidden at ${label}`);
+      visualAudit[label] = { authOk: true, browseOk: browseOv, devOk: devOv };
+    }
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    const homeControlsAudit = await evalJs(`(async () => {
+      HelixApp.navigate('home');
+      const hasHomeGlobalSearch = Boolean(document.getElementById('home-global-search-input'));
+      const sbGlobalSearch = Boolean(document.getElementById('sb-global-search'));
+      document.querySelector('#home-page .section-link').click();
+      const fixedFullTextFilter = HelixApp.activeSearchAvailability === 'full_text';
+      await HelixApp.openBookDetails('RES-FIC-0020');
+      const detailText = document.getElementById('book-detail-target')?.textContent || '';
+      const hasEditionsMeta = detailText.includes('Editions & Identifiers');
+      HelixApp.navigate('home');
+      return { hasHomeGlobalSearch, sbGlobalSearch, fixedFullTextFilter, hasEditionsMeta };
+    })()`);
+    assert(homeControlsAudit.hasHomeGlobalSearch && homeControlsAudit.sbGlobalSearch && homeControlsAudit.fixedFullTextFilter && homeControlsAudit.hasEditionsMeta, 'Home & detail polish check failed: ' + JSON.stringify(homeControlsAudit));
+    logPass('REDESIGN_VISUAL_AND_RESPONSIVE', { visualAudit, homeControlsAudit });
+
     // Optional real screenshot capture for README documentation
     if (process.env.CAPTURE_SCREENSHOTS === '1') {
       const shotDir = path.join(REPO_ROOT, 'docs', 'screenshots');
