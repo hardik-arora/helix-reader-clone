@@ -1132,6 +1132,54 @@ async function run() {
     );
     logPass('OBSERVABILITY_PLATFORM_AND_MOBILE_MONITOR', { ...obsAudit, ...mon2Audit });
 
+    // 21. Milestone 22: Accessibility, Performance Telemetry & Final Regression Verification
+    const a11yPerfAudit = await evalJs(`(async () => {
+      const navEntry = performance.getEntriesByType('navigation')[0];
+      const domReadyMs = navEntry ? Math.round(navEntry.domContentLoadedEventEnd) : 0;
+      const loadMs = navEntry ? Math.round(navEntry.loadEventEnd) : 0;
+
+      // Verify all icon-only buttons have accessible labels (aria-label or textContent)
+      const btns = Array.from(document.querySelectorAll('#reader-page .reader-btn, #reader-page .audio-btn, .top-header .icon-btn, #copilot-mic-btn'));
+      const missingLabels = btns.filter((b) => !(b.getAttribute('aria-label') || '').trim() && !(b.textContent || '').replace(/[🔍🔖📝✨🔊📜👁️⛶⏮⏭🎙️🌙📥✕☰]/g, '').trim()).length;
+
+      // Verify Escape dismissal closes active popups/sheets
+      HelixCopilot.toggleCopilot();
+      const wasCopilotOpen = document.getElementById('helix-copilot-drawer')?.classList.contains('show');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      const closedOnEscape = !document.getElementById('helix-copilot-drawer')?.classList.contains('show');
+
+      // Verify updated WCAG AA --text3 contrast tokens & mandatory core globals intact
+      HelixApp.applyTheme('ivory');
+      const ivoryMuted = getComputedStyle(document.body).getPropertyValue('--text3').trim().toLowerCase();
+      HelixApp.applyTheme('charcoal');
+      const charcoalMuted = getComputedStyle(document.body).getPropertyValue('--text3').trim().toLowerCase();
+      HelixApp.applyTheme('ivory');
+
+      const coreModulesOk = Boolean(
+        window.HelixSecurity && window.HelixTelemetry && window.HelixStorage &&
+        window.HelixCatalog && window.HelixAPI && window.HelixCoverResolver &&
+        window.HelixImporter && window.HelixReader && window.HelixTools &&
+        window.HelixCopilot && window.HelixAuth && window.HelixDevTools &&
+        window.HelixFirebase && window.HelixApp
+      );
+
+      return {
+        domReadyMs,
+        loadMs,
+        missingLabels,
+        wasCopilotOpen,
+        closedOnEscape,
+        contrastTokensUpdated: ivoryMuted === '#655d53' && charcoalMuted === '#a1988c',
+        coreModulesOk
+      };
+    })()`);
+    assert(
+      a11yPerfAudit.missingLabels === 0 && a11yPerfAudit.wasCopilotOpen &&
+      a11yPerfAudit.closedOnEscape && a11yPerfAudit.contrastTokensUpdated && a11yPerfAudit.coreModulesOk,
+      'A11y, Perf & Regression audit failed: ' + JSON.stringify(a11yPerfAudit)
+    );
+    logPass('A11Y_PERF_AND_REGRESSION_AUDIT', a11yPerfAudit);
+
     // Optional real screenshot capture for README documentation
     if (process.env.CAPTURE_SCREENSHOTS === '1') {
       const shotDir = path.join(REPO_ROOT, 'docs', 'screenshots');

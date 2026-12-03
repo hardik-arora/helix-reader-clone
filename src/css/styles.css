@@ -1624,6 +1624,14 @@ mark.helix-hl-pink   { background: rgba(236, 72, 153, 0.3); }
   }
 }
 
+/* ── Touch Target Accessibility on Touch Devices ── */
+@media (pointer: coarse) {
+  .reader-btn, .audio-btn, .shelf-nav-btn, .icon-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
 /* ── Responsive Breakpoints: 1024px, 768px, 375px ── */
 @media (max-width: 1024px) {
   .app-sidebar { width: 216px; padding: 1.1rem 0.75rem; }

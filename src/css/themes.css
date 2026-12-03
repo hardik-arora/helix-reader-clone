@@ -28,7 +28,7 @@ body.light-theme {
 
   --text: #1e1b18;
   --text2: #554e46;
-  --text3: #7d7469;
+  --text3: #655d53;
 
   --green: #1e6b4c;
   --gold: #9a7438;
@@ -71,7 +71,7 @@ body.dark-theme {
 
   --text: #f4efe6;
   --text2: #c2b9ac;
-  --text3: #8c8479;
+  --text3: #a1988c;
 
   --green: #4c9178;
   --gold: #c5a065;
@@ -100,7 +100,7 @@ body.sepia-theme {
   --gold-soft: rgba(140, 102, 50, 0.12);
   --text: #2e2416;
   --text2: #5d4c36;
-  --text3: #847258;
+  --text3: #685843;
 }
 
 /* ── Dedicated Reader Surface Themes (Inside Reading Studio) ── */

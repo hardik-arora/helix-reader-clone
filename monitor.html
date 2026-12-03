@@ -145,8 +145,8 @@
       </div>
 
       <div class="mon-filter-bar">
-        <input type="text" id="mon-search-input" class="header-search-input" style="border-radius:var(--radius-sm); padding-left:0.85rem;" placeholder="Search events, providers, or categories..." oninput="HelixMonitor.render()" />
-        <select id="mon-sev-filter" class="editorial-select" onchange="HelixMonitor.render()">
+        <input type="text" id="mon-search-input" class="header-search-input" aria-label="Search telemetry events" style="border-radius:var(--radius-sm); padding-left:0.85rem;" placeholder="Search events, providers, or categories..." oninput="HelixMonitor.render()" />
+        <select id="mon-sev-filter" class="editorial-select" aria-label="Filter by severity" onchange="HelixMonitor.render()">
           <option value="ALL">Severity: All</option>
           <option value="DEBUG">DEBUG</option>
           <option value="INFO">INFO</option>
@@ -155,10 +155,10 @@
           <option value="ERROR">ERROR</option>
           <option value="CRITICAL">CRITICAL</option>
         </select>
-        <select id="mon-comp-filter" class="editorial-select" onchange="HelixMonitor.render()">
+        <select id="mon-comp-filter" class="editorial-select" aria-label="Filter by component" onchange="HelixMonitor.render()">
           <option value="ALL">Component: All</option>
         </select>
-        <select id="mon-cat-filter" class="editorial-select" onchange="HelixMonitor.render()">
+        <select id="mon-cat-filter" class="editorial-select" aria-label="Filter by category" onchange="HelixMonitor.render()">
           <option value="ALL">Category: All</option>
         </select>
         <select id="mon-time-filter" class="editorial-select" aria-label="Time Range Filter" onchange="HelixMonitor.render()">
@@ -614,6 +614,7 @@
         else render();
       });
       window.addEventListener('offline', () => { render(); });
+      window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeEventDetail(); });
       render();
       if (tel) {
         tel.subscribe(() => {

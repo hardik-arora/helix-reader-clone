@@ -1285,7 +1285,7 @@
       ctrl.innerHTML = `
         <span style="display:inline-flex; align-items:center; gap:0.45rem;">
           <span id="offline-dl-pct-${safeId}" style="font-size:0.8rem; font-weight:700; color:var(--accent);">Downloading 0%</span>
-          <button class="btn-secondary btn-sm" onclick="HelixApp.cancelOfflineDownload('${safeId}')">Cancel</button>
+          <button class="btn-secondary btn-sm" data-book-id="${safeId}" onclick="HelixApp.cancelOfflineDownload(this.dataset.bookId)">Cancel</button>
         </span>
       `;
     }
@@ -2505,6 +2505,24 @@
       if (dd) dd.classList.remove('show');
       const sug = document.getElementById('header-suggestions');
       if (sug && !e.target.closest('.header-search-wrap')) sug.classList.remove('show');
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const dd = document.getElementById('profile-dropdown');
+      if (dd) dd.classList.remove('show');
+      const sug = document.getElementById('header-suggestions');
+      if (sug) sug.classList.remove('show');
+      App.closeMobileMoreSheet();
+      const citModal = document.getElementById('citation-modal');
+      if (citModal) citModal.classList.remove('show');
+      const copilotDrawer = document.getElementById('helix-copilot-drawer');
+      if (copilotDrawer && copilotDrawer.classList.contains('show')) copilotDrawer.classList.remove('show');
+      const transPanel = document.getElementById('translate-popup-panel');
+      if (transPanel) transPanel.classList.remove('show');
+      if (global.HelixReader && typeof global.HelixReader.hideDictPopup === 'function') {
+        global.HelixReader.hideDictPopup();
+      }
     });
 
     const [catalogBooks, customBooks] = await Promise.all([
