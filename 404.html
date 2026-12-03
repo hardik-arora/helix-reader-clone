@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Helix Reader — Redirecting</title>
+  <script>
+    (function () {
+      var VALID_PAGES = [
+        'home', 'discover', 'browse', 'library', 'continue',
+        'favorites', 'collections', 'activity', 'importer', 'tools', 'settings', 'auth'
+      ];
+      var path = window.location.pathname || '/';
+      var parts = path.split('/').filter(Boolean);
+      // Determine repo base prefix for project GitHub Pages (/helix-reader-clone/...)
+      var cloneIdx = parts.indexOf('helix-reader-clone');
+      var basePrefix = cloneIdx >= 0 ? '/' + parts.slice(0, cloneIdx + 1).join('/') + '/' : '/';
+      var tailParts = cloneIdx >= 0 ? parts.slice(cloneIdx + 1) : parts;
+      var routeSeg = (tailParts[0] || 'home').toLowerCase().replace(/\.html$/, '');
+      var targetHash = VALID_PAGES.indexOf(routeSeg) !== -1 ? '#' + routeSeg : '#home';
+      if (routeSeg === 'book' && tailParts[1]) {
+        targetHash = '#book/' + encodeURIComponent(tailParts[1]);
+      }
+      window.location.replace(window.location.origin + basePrefix + 'index.html' + targetHash);
+    })();
+  </script>
+</head>
+<body style="font-family:system-ui,sans-serif; padding:2rem; text-align:center;">
+  <p>Redirecting to Helix Reader...</p>
+  <p><a href="./index.html">Open Helix Reader</a></p>
+</body>
+</html>

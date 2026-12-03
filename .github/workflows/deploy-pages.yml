@@ -1,0 +1,64 @@
+name: Deploy Helix Reader Clone to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "pages-helix-reader-clone"
+  cancel-in-progress: false
+
+jobs:
+  build_and_verify:
+    if: github.repository == 'hardik-arora/helix-reader-clone'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - name: Checkout clone repository
+        uses: actions/checkout@v4
+
+      - name: Verify JS module syntax
+        run: |
+          for f in src/js/*.js; do
+            node --check "$f"
+          done
+
+      - name: Verify Python catalog and reading support suite
+        run: python3 verify_flow.py
+
+      - name: Assemble clean static production bundle
+        run: |
+          mkdir -p _site
+          cp .nojekyll index.html 404.html sw.js monitor.html presentation.html books.json digital_library_starter.csv _site/
+          cp helix_reader_presentation.pdf helix_reader_presentation.pptx Helix_Reader_Panel_Presentation_Pitch.pdf README.md _site/ 2>/dev/null || true
+          cp -r src data docs _site/
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload static artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+
+  deploy:
+    if: github.repository == 'hardik-arora/helix-reader-clone'
+    needs: build_and_verify
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

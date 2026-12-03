@@ -164,9 +164,20 @@
     if (dd) dd.classList.toggle('show');
   };
 
+  const HASH_ROUTES = new Set([
+    'home', 'discover', 'browse', 'library', 'continue',
+    'favorites', 'collections', 'activity', 'importer', 'tools', 'settings', 'auth'
+  ]);
+
   // ── Navigation Router ──
-  App.navigate = function (pageId) {
+  App.navigate = function (pageId, skipHashUpdate = false) {
     App.currentPage = pageId;
+    if (!skipHashUpdate && HASH_ROUTES.has(pageId)) {
+      const targetHash = `#${pageId}`;
+      if (window.location.hash !== targetHash && window.history && window.history.replaceState) {
+        try { window.history.replaceState(null, '', targetHash); } catch (_) {}
+      }
+    }
     const isFullScreen = pageId === 'auth' || pageId === 'reader';
     const sidebar = document.getElementById('app-sidebar');
     const header = document.getElementById('top-header');
@@ -1031,7 +1042,10 @@
       }
     `;
 
-    App.navigate('book');
+    App.navigate('book', true);
+    if (window.history && window.history.replaceState) {
+      try { window.history.replaceState(null, '', `#book/${encodeURIComponent(book.id)}`); } catch (_) {}
+    }
     if (global.HelixTools && typeof global.HelixTools.renderQuiz === 'function') {
       global.HelixTools.renderQuiz(book);
     }
@@ -2139,7 +2153,34 @@
     App.customBooks = customBooks;
     App.checkBadgesUnlock();
     App.updateSidebarCounts();
-    App.navigate('home');
+
+    const applyHashRoute = () => {
+      const rawHash = (window.location.hash || '').replace(/^#\/?/, '').trim();
+      if (!rawHash) {
+        App.navigate('home', true);
+        return;
+      }
+      if (rawHash.startsWith('book/')) {
+        const bid = decodeURIComponent(rawHash.slice(5));
+        if (App.findBookById(bid)) {
+          App.openBookDetails(bid);
+          return;
+        }
+      }
+      const route = rawHash.split('/')[0].toLowerCase();
+      if (HASH_ROUTES.has(route)) {
+        App.navigate(route, true);
+      } else {
+        App.navigate('home', true);
+      }
+    };
+
+    window.addEventListener('hashchange', applyHashRoute);
+    applyHashRoute();
+
+    if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost')) {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);

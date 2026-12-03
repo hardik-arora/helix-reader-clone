@@ -494,6 +494,63 @@ async function run() {
     assert(touchAudit.swipeTurned && touchAudit.selectionPreventedAccidentalTurn, 'Touch swipe vs selection test failed');
     logPass('RESPONSIVE_AND_TOUCH', { viewports: vpResults, touchAudit });
 
+    // 8. Subpath Hash Routing Reload & Scoped Service Worker Check
+    await evalJs(`HelixApp.navigate('discover')`);
+    await cdp('Page.reload', { ignoreCache: false });
+    for (let w = 0; w < 30; w++) {
+      const ready = await evalJs(`Boolean(window.HelixApp && window.HelixApp.currentPage === 'discover')`);
+      if (ready) break;
+      await sleep(150);
+    }
+    const routeSwAudit = await evalJs(`(async () => {
+      const regs = ('serviceWorker' in navigator) ? await navigator.serviceWorker.getRegistrations() : [];
+      const swScopes = regs.map(r => r.scope);
+      const swSrc = await (await fetch('./sw.js')).text();
+      return {
+        hashRestoredAfterReload: location.hash === '#discover' && document.getElementById('discover-page')?.classList.contains('active'),
+        swCount: regs.length,
+        swScopedToCloneOnly: regs.every(r => new URL(r.scope).pathname === '/helix-reader-clone/'),
+        swBlocksUpstream: swSrc.includes("'/helix-reader/'")
+      };
+    })()`);
+    assert(routeSwAudit.hashRestoredAfterReload && routeSwAudit.swBlocksUpstream && (routeSwAudit.swCount === 0 || routeSwAudit.swScopedToCloneOnly), 'Subpath routing or SW scope audit failed: ' + JSON.stringify(routeSwAudit));
+    logPass('SUBPATH_ROUTING_AND_SW', routeSwAudit);
+
+    // Optional real screenshot capture for README documentation
+    if (process.env.CAPTURE_SCREENSHOTS === '1') {
+      const shotDir = path.join(REPO_ROOT, 'docs', 'screenshots');
+      fs.mkdirSync(shotDir, { recursive: true });
+      await evalJs(`(async () => {
+        await HelixStorage.deleteAllLocalData(HelixApp.currentUser);
+        HelixApp.state = HelixStorage.createEmptyUserState();
+        HelixApp.customBooks = [];
+        HelixApp.state.reading = ['RES-FIC-0020'];
+        HelixApp.state.favorites = ['RES-FIC-0020', 'RES-PHI-0012'];
+        HelixApp.state.progress['RES-FIC-0020'] = 28;
+        HelixApp.saveCurrentState();
+      })()`);
+      await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+      await evalJs(`HelixApp.applyTheme('ivory'); HelixApp.navigate('home');`);
+      await sleep(1000);
+      const homeShot = await cdp('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(path.join(shotDir, 'home-desktop.png'), Buffer.from(homeShot.data, 'base64'));
+
+      await evalJs(`HelixReader.openBook('RES-FIC-0020');`);
+      await sleep(900);
+      await evalJs(`HelixReader.goToChapter(2); HelixReader.setSurface('sepia'); HelixReader.setMode('double');`);
+      await sleep(500);
+      const readerShot = await cdp('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(path.join(shotDir, 'reader-studio.png'), Buffer.from(readerShot.data, 'base64'));
+      await evalJs(`HelixReader.closeReader();`);
+
+      await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+      await evalJs(`HelixApp.applyTheme('charcoal'); HelixApp.navigate('library');`);
+      await sleep(700);
+      const mobileShot = await cdp('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(path.join(shotDir, 'mobile-library-dark.png'), Buffer.from(mobileShot.data, 'base64'));
+      logPass('SCREENSHOTS_CAPTURED', 'Saved home-desktop.png, reader-studio.png, mobile-library-dark.png');
+    }
+
     assert(exceptions.length === 0, 'Runtime JS exceptions detected: ' + exceptions.join(' | '));
     logPass('ZERO_JS_EXCEPTIONS', '0 uncaught runtime exceptions across entire suite');
     console.log('\n🎉 ALL QA SUITE CHECKS PASSED CLEANLY!');
