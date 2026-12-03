@@ -562,6 +562,10 @@ async function run() {
     // 10. Milestone 14 & Regression Fix: Authenticated Developer Mode (5-Click PBKDF2 Modal), Control Centre, HUD Overlay & Health Check
     const devAudit = await evalJs(`(async () => {
       const initHidden = getComputedStyle(document.getElementById('sb-developer')).display === 'none';
+      HelixApp.navigate('developer');
+      const lockedHtml = document.getElementById('developer-content-target')?.innerHTML || '';
+      const lockedPageProtected = lockedHtml.includes('promptUnlockAndOpen') && !lockedHtml.includes('setDevMode(true');
+      HelixApp.navigate('home');
       const brand = document.getElementById('sidebar-brand-trigger');
       for (let i = 0; i < 5; i++) brand.click();
       await new Promise(r => setTimeout(r, 150));
@@ -580,6 +584,7 @@ async function run() {
       const unlocked = HelixDevTools.isDevMode() && getComputedStyle(document.getElementById('sb-developer')).display !== 'none';
       const html = document.getElementById('developer-content-target')?.textContent || '';
       const has6Panels = ['System Information', 'Feature Flags', 'API Diagnostics', 'Storage Management', 'Reader Diagnostics', 'Debugging Tools'].every(s => html.includes(s));
+      const hasAuditFields = html.includes('Auth Domain') && html.includes('OAuth Callback URL') && html.includes('Realtime Database URL');
       const checks = await HelixDevTools.runHealthCheck();
       HelixDevTools.toggleFlag('readerDiagnosticsOverlay', true);
       await HelixReader.openBook('RES-FIC-0020');
@@ -587,38 +592,74 @@ async function run() {
       const hudText = document.getElementById('reader-diag-overlay')?.textContent || '';
       HelixReader.closeReader();
       HelixDevTools.toggleFlag('readerDiagnosticsOverlay', false);
-      return { initHidden, modalOpenedLocked, unlockedAfterSetup, wrongRejected, unlocked, has6Panels, healthPassed: checks.every(c => c.ok), hudVisible, hudHasEngine: hudText.includes('Engine:') };
+      return { initHidden, lockedPageProtected, modalOpenedLocked, unlockedAfterSetup, wrongRejected, unlocked, has6Panels, hasAuditFields, healthPassed: checks.every(c => c.ok), hudVisible, hudHasEngine: hudText.includes('Engine:') };
     })()`);
-    assert(devAudit.initHidden && devAudit.modalOpenedLocked && devAudit.unlockedAfterSetup && devAudit.wrongRejected && devAudit.unlocked && devAudit.has6Panels && devAudit.healthPassed && devAudit.hudVisible && devAudit.hudHasEngine, 'Developer control centre audit failed: ' + JSON.stringify(devAudit));
+    assert(devAudit.initHidden && devAudit.lockedPageProtected && devAudit.modalOpenedLocked && devAudit.unlockedAfterSetup && devAudit.wrongRejected && devAudit.unlocked && devAudit.has6Panels && devAudit.hasAuditFields && devAudit.healthPassed && devAudit.hudVisible && devAudit.hudHasEngine, 'Developer control centre audit failed: ' + JSON.stringify(devAudit));
     logPass('DEV_MODE_AND_SETTINGS', devAudit);
 
-    // 11. Milestone 14 & Regression Fix: Privacy Redaction, Original Auth Login UX & GitHub/Google OAuth parity
+    // 11. Milestone 14 & Firebase Auth Remediation: Privacy Redaction, Original Auth UX, CSP frame-src, Account Linking API & GitHub/Google OAuth parity
     const privacyAuthAudit = await evalJs(`(async () => {
       HelixApp.navigate('auth');
       const hasForgot = Boolean(document.querySelector('#auth-login-form .auth-forgot-link'));
-      const oauthBtns = document.querySelectorAll('#auth-page .auth-oauth-btn').length;
-      const hasOAuthFns = typeof HelixFirebase?.signInWithGoogle === 'function' && typeof HelixFirebase?.signInWithGitHub === 'function';
+      const oauthBtns = Array.from(document.querySelectorAll('#auth-page .auth-oauth-btn'));
+      const googleBtnOk = oauthBtns.some((b) => (b.getAttribute('aria-label') || '') === 'Continue with Google' && (b.textContent || '').includes('Continue with Google'));
+      const githubBtnOk = oauthBtns.some((b) => (b.getAttribute('aria-label') || '') === 'Continue with GitHub' && (b.textContent || '').includes('Continue with GitHub'));
+      const guestBtnOk = (document.querySelector('#auth-page .auth-guest-btn')?.textContent || '').includes('Continue as Guest');
+      const connPillText = document.getElementById('auth-fb-connectivity-pill')?.textContent || '';
+      const connPillHonest = connPillText.includes('Unconfigured') && connPillText.includes('Blocked');
+
+      HelixAuth.switchAuthTab('register');
+      const confInp = document.getElementById('register-confirm-password');
+      const confToggle = confInp?.nextElementSibling;
+      confToggle?.click();
+      const confToggledText = confInp?.type === 'text';
+      confToggle?.click();
+      HelixAuth.switchAuthTab('login');
+
+      const fbStatus = HelixFirebase.getStatus();
+      const statusFieldsOk = 'authDomain' in fbStatus && 'databaseURL' in fbStatus && 'oauthCallbackUrl' in fbStatus && Array.isArray(fbStatus.linkedProviders) && 'photoURL' in fbStatus;
+      const hasOAuthFns = typeof HelixFirebase?.signInWithGoogle === 'function' && typeof HelixFirebase?.signInWithGitHub === 'function' && typeof HelixFirebase?.linkOAuthProvider === 'function' && typeof HelixFirebase?.completePendingAccountLink === 'function';
+      const conflictMsg = HelixFirebase.friendlyAuthError({ code: 'auth/account-exists-with-different-credential' });
+      const cancelMsg = HelixFirebase.friendlyAuthError({ code: 'auth/popup-closed-by-user' });
+      const cspContent = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') || '';
+      const hasFrameSrc = cspContent.includes('frame-src') && cspContent.includes('firebaseapp.com');
+
       await HelixAuth.attemptExternalOAuth('GitHub');
       const githubNoticeHtml = document.getElementById('auth-oauth-notice')?.innerHTML || '';
       await HelixAuth.attemptExternalOAuth('Google');
       const noticeText = document.getElementById('auth-oauth-notice')?.textContent || '';
       const providerBadgeText = document.getElementById('profile-provider')?.textContent || '';
-      const dropdownCount = document.querySelectorAll('#profile-dropdown .dropdown-item').length;
+      const dropdownCount = document.querySelectorAll('#profile-dropdown .dropdown-action-btn').length;
       HelixTelemetry.emit('INFO', 'Auth', 'PRIVACY_TEST', 'Authorization: Bearer tok_123456 password=MySecretPass99 highlight=sensitive');
       const dumped = HelixTelemetry.exportEventsJson();
       HelixApp.navigate('home');
       return {
         hasForgot,
-        oauthBtns,
+        oauthBtnCount: oauthBtns.length,
+        googleBtnOk,
+        githubBtnOk,
+        guestBtnOk,
+        connPillHonest,
+        confToggledText,
+        statusFieldsOk,
         hasOAuthFns,
+        conflictMsgOk: conflictMsg.includes('already exists'),
+        cancelMsgOk: cancelMsg.includes('closed'),
+        hasFrameSrc,
         hasSetupAction: githubNoticeHtml.includes('Configure Clone Firebase'),
-        noticeSafe: noticeText.includes('never collects third-party passwords or PINs'),
+        noticeSafe: noticeText.includes('never substitutes fake logins'),
         providerBadgeOk: providerBadgeText.length > 0,
-        streamlinedDropdown: dropdownCount <= 4,
+        streamlinedDropdown: dropdownCount <= 5,
         redactsSecrets: !dumped.includes('tok_123456') && !dumped.includes('MySecretPass99') && dumped.includes('[REDACTED]')
       };
     })()`);
-    assert(privacyAuthAudit.hasForgot && privacyAuthAudit.oauthBtns === 2 && privacyAuthAudit.hasOAuthFns && privacyAuthAudit.hasSetupAction && privacyAuthAudit.noticeSafe && privacyAuthAudit.providerBadgeOk && privacyAuthAudit.streamlinedDropdown && privacyAuthAudit.redactsSecrets, 'Privacy redaction or Auth UX audit failed: ' + JSON.stringify(privacyAuthAudit));
+    assert(
+      privacyAuthAudit.hasForgot && privacyAuthAudit.oauthBtnCount === 2 && privacyAuthAudit.googleBtnOk && privacyAuthAudit.githubBtnOk &&
+      privacyAuthAudit.guestBtnOk && privacyAuthAudit.connPillHonest && privacyAuthAudit.confToggledText && privacyAuthAudit.statusFieldsOk &&
+      privacyAuthAudit.hasOAuthFns && privacyAuthAudit.conflictMsgOk && privacyAuthAudit.cancelMsgOk && privacyAuthAudit.hasFrameSrc &&
+      privacyAuthAudit.hasSetupAction && privacyAuthAudit.noticeSafe && privacyAuthAudit.providerBadgeOk && privacyAuthAudit.streamlinedDropdown && privacyAuthAudit.redactsSecrets,
+      'Privacy redaction or Auth UX audit failed: ' + JSON.stringify(privacyAuthAudit)
+    );
     logPass('PRIVACY_REDACTION_AND_AUTH', privacyAuthAudit);
 
     // 12. Milestone 14 & Regression Fix: Gated Cross-Tab Live Observability (monitor.html) & JSON/CSV Exports

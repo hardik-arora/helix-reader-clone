@@ -266,7 +266,7 @@
           <h1 class="section-heading-lg" style="margin-bottom:0.5rem;">Developer Mode Locked</h1>
           <p style="font-size:0.88rem; color:var(--text2); margin-bottom:1.1rem;">Click the Helix Reader sidebar logo 5 times quickly or unlock Developer Mode below to inspect local diagnostics, API status, feature flags, and the Live Telemetry Monitor.</p>
           <div style="display:flex; justify-content:center; gap:0.65rem;">
-            <button class="btn-primary btn-sm" onclick="HelixDevTools.setDevMode(true, true)">Enable Developer Mode</button>
+            <button class="btn-primary btn-sm" onclick="HelixDevTools.promptUnlockAndOpen()">Unlock Developer Mode</button>
             <button class="btn-secondary btn-sm" onclick="HelixApp.navigate('settings')">Back to Settings</button>
           </div>
         </div>`;
@@ -399,6 +399,9 @@
         <div class="dev-kv-grid" style="margin-bottom:0.9rem;">
           <div><span class="meta-cell-label">Firebase Mode</span><div class="dev-mono">${escapeHtml(fbStatus.mode.toUpperCase())} (${escapeHtml(fbStatus.configSource || 'unconfigured')})</div></div>
           <div><span class="meta-cell-label">Clone Project ID</span><div class="dev-mono">${escapeHtml(fbStatus.projectId || 'Unconfigured')}</div></div>
+          <div><span class="meta-cell-label">Auth Domain</span><div class="dev-mono">${escapeHtml(fbStatus.authDomain || 'Unconfigured')}</div></div>
+          <div><span class="meta-cell-label">Realtime Database URL</span><div class="dev-mono">${escapeHtml(fbStatus.databaseURL || 'Unconfigured')}</div></div>
+          <div><span class="meta-cell-label">OAuth Callback URL</span><div class="dev-mono">${escapeHtml(fbStatus.oauthCallbackUrl || 'Unconfigured')}</div></div>
           <div><span class="meta-cell-label">Auth Provider / UID</span><div class="dev-mono">${fbStatus.signedIn ? escapeHtml(`${fbStatus.providerId} (${fbStatus.uid.slice(0, 10)}...)`) : 'Not signed in (Local Fallback)'}</div></div>
           <div><span class="meta-cell-label">Email Verified</span><div class="dev-mono">${fbStatus.signedIn ? (fbStatus.emailVerified ? 'Verified' : (fbStatus.isAnonymous ? 'Guest / Anonymous' : 'Unverified')) : '—'}</div></div>
           <div><span class="meta-cell-label">Server Admin Claim</span><div class="dev-mono">${fbStatus.isAdmin ? 'GRANTED (token.claims.admin === true)' : 'Denied / Not Admin (Requires Server Claim)'}</div></div>

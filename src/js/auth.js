@@ -233,6 +233,67 @@
     app.showNotification('Local profile password updated with PBKDF2-SHA256. Sign in with your new password.');
   }
 
+  function renderAuthConnectivityStatus() {
+    const pill = document.getElementById('auth-fb-connectivity-pill');
+    const linkBox = document.getElementById('auth-pending-link-box');
+    const fb = global.HelixFirebase;
+    const status = fb && typeof fb.getStatus === 'function' ? fb.getStatus() : null;
+    const { escapeHtml } = global.HelixSecurity;
+
+    if (pill) {
+      if (status && status.configured) {
+        pill.textContent = `✓ Clone Firebase Connected · ${status.projectId} (${status.mode})`;
+        pill.style.borderColor = 'var(--accent)';
+        pill.style.color = 'var(--accent)';
+      } else {
+        pill.textContent = '⚠ Clone Firebase Unconfigured · Google/GitHub OAuth Blocked (Local Mode)';
+        pill.style.borderColor = 'var(--border)';
+        pill.style.color = 'var(--text2)';
+      }
+    }
+
+    if (linkBox) {
+      const pending = fb && typeof fb.getPendingAccountLink === 'function' ? fb.getPendingAccountLink() : null;
+      if (pending) {
+        linkBox.style.display = 'block';
+        const existingText = (pending.existingMethods && pending.existingMethods.length)
+          ? pending.existingMethods.join(', ')
+          : 'your previously used sign-in method';
+        linkBox.innerHTML = `<strong>Duplicate Email Detected (${escapeHtml(pending.emailMasked)}):</strong> An account already exists via <code>${escapeHtml(existingText)}</code>. Sign in with that existing provider below, and Helix Reader will link <strong>${escapeHtml(pending.requestedProvider)}</strong> cleanly.${status && status.signedIn && !status.isAnonymous ? `<div style="margin-top:0.5rem;"><button type="button" class="btn-primary btn-sm" onclick="HelixAuth.completePendingLink()">Complete Account Link Now</button></div>` : ''}`;
+      } else {
+        linkBox.style.display = 'none';
+        linkBox.innerHTML = '';
+      }
+    }
+  }
+
+  async function completePendingLink() {
+    const app = global.HelixApp;
+    const fb = global.HelixFirebase;
+    if (!fb || typeof fb.completePendingAccountLink !== 'function') return;
+    try {
+      await fb.completePendingAccountLink();
+      renderAuthConnectivityStatus();
+      app.showNotification('Accounts linked cleanly! You can now sign in with either provider.');
+    } catch (err) {
+      app.showNotification(err.message || 'Could not complete pending account link.');
+    }
+  }
+
+  async function linkExternalProvider(provider) {
+    const app = global.HelixApp;
+    const fb = global.HelixFirebase;
+    if (!fb || typeof fb.linkOAuthProvider !== 'function') return;
+    try {
+      await fb.linkOAuthProvider(provider);
+      renderAuthConnectivityStatus();
+      if (app.currentPage === 'settings') app.renderSettingsPage();
+      app.showNotification(`Linked ${provider} to your active Helix Firebase account.`);
+    } catch (err) {
+      app.showNotification(err.message || `Could not link ${provider}.`);
+    }
+  }
+
   async function attemptExternalOAuth(provider) {
     const app = global.HelixApp;
     const notice = document.getElementById('auth-oauth-notice');
@@ -244,9 +305,13 @@
         app.showNotification(`Opening official ${provider} OAuth window...`);
         const fbUser = provider === 'GitHub' ? await fb.signInWithGitHub() : await fb.signInWithGoogle();
         if (fbUser) {
+          if (fb.getStatus().hasPendingLink && typeof fb.completePendingAccountLink === 'function') {
+            await fb.completePendingAccountLink().catch(() => {});
+          }
           const fallbackName = provider === 'GitHub' ? 'GitHub Reader' : 'Google Reader';
           const label = fbUser.displayName || (fbUser.email ? fbUser.email.split('@')[0] : fallbackName);
           setActiveSession(label, `${provider} OAuth`);
+          renderAuthConnectivityStatus();
           app.showNotification(`Signed in via ${provider} as ${label}`);
           app.navigate('home');
         }
@@ -256,17 +321,19 @@
           notice.style.display = 'block';
           notice.textContent = err.message || `${provider} OAuth sign-in failed.`;
         }
-        app.showNotification(err.message || `${provider} sign-in failed.`);
+        renderAuthConnectivityStatus();
+        app.showNotification(err && err.cancelled ? `${provider} sign-in cancelled.` : (err.message || `${provider} sign-in failed.`));
         return;
       }
     }
 
     if (notice) {
       notice.style.display = 'block';
-      notice.innerHTML = `<strong>${global.HelixSecurity.escapeHtml(provider)} Sign-In Notice:</strong> Clone Firebase OAuth is not configured yet (see <code>docs/FIREBASE_SETUP.md</code> or Developer Settings). Helix Reader v2 never collects third-party passwords or PINs. <div style="display:flex; gap:0.45rem; flex-wrap:wrap; margin-top:0.45rem;"><button type="button" class="btn-secondary btn-sm" onclick="HelixAuth.continueAsGuest()">Continue Instant Guest Session →</button><button type="button" class="btn-secondary btn-sm" onclick="HelixDevTools.promptUnlockAndOpen()">Configure Clone Firebase</button></div>`;
+      notice.innerHTML = `<strong>${global.HelixSecurity.escapeHtml(provider)} Sign-In Blocked (Unconfigured):</strong> Clone Firebase OAuth is not configured yet (see <code>docs/FIREBASE_SETUP.md</code> or Developer Settings). Helix Reader never substitutes fake logins or collects third-party passwords or PINs. <div style="display:flex; gap:0.45rem; flex-wrap:wrap; margin-top:0.45rem;"><button type="button" class="btn-secondary btn-sm" onclick="HelixAuth.continueAsGuest()">Continue Instant Guest Session →</button><button type="button" class="btn-secondary btn-sm" onclick="HelixDevTools.promptUnlockAndOpen()">Configure Clone Firebase</button></div>`;
     }
+    renderAuthConnectivityStatus();
     if (global.HelixTelemetry) {
-      global.HelixTelemetry.emit('INFO', 'Auth', 'AUTH_OAUTH_NOTICE', `Displayed OAuth setup notice for ${provider} (zero credentials collected)`);
+      global.HelixTelemetry.emit('INFO', 'Auth', 'AUTH_OAUTH_NOTICE', `Displayed unconfigured OAuth status for ${provider} (zero credentials collected)`);
     }
     if (app) app.showNotification(`${provider} OAuth requires a Clone Firebase config; use Local Account, Guest Mode, or configure Firebase.`);
   }
@@ -461,6 +528,9 @@
     continueAsGuest,
     toggleRecoveryBox,
     handleLocalPasswordReset,
+    renderAuthConnectivityStatus,
+    linkExternalProvider,
+    completePendingLink,
     attemptExternalOAuth,
     resendVerification,
     handleChangePasswordUI,

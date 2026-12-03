@@ -12,14 +12,21 @@ Follow these steps to connect a **clone-specific Firebase project** (free Spark 
 
 ---
 
-## 2. Enable Firebase Authentication Providers
+## 2. Enable Firebase Authentication Providers & GitHub OAuth App
 1. Open **Build → Authentication → Sign-in method**.
 2. Enable **Email/Password** (Email link passwordless can stay off unless needed).
 3. Enable **Google** OAuth and set a project support email.
-4. *(Optional)* Enable **Anonymous** sign-in if you want guest sessions tracked anonymously.
-5. Under **Authentication → Settings → Authorized domains**, add:
-   - `127.0.0.1` and `localhost` (local development)
-   - `hardik-arora.github.io` (GitHub Pages deployment)
+4. **Configure Dedicated GitHub OAuth Application (Required for "Continue with GitHub")**:
+   1. In Firebase Console under **Sign-in method → Add new provider → GitHub**, copy the exact **Authorization callback URL** displayed by Firebase (format: `https://<YOUR-CLONE-PROJECT-ID>.firebaseapp.com/__/auth/handler` — also visible inside **Developer Settings → 2b. Firebase Health**).
+   2. Open [GitHub Developer Settings → OAuth Apps → New OAuth App](https://github.com/settings/developers).
+   3. Set **Application name** (`Helix Reader Clone`), **Homepage URL** (`https://hardik-arora.github.io/helix-reader-clone/`), and paste Firebase's exact **Authorization callback URL** (`https://<YOUR-CLONE-PROJECT-ID>.firebaseapp.com/__/auth/handler`).
+   4. Generate a **Client Secret** on GitHub, and paste **only inside Firebase Console → Sign-in method → GitHub** (`Client ID` and `Client secret`). **NEVER** commit the GitHub Client Secret or Service Account credentials to frontend source files (`src/js/`).
+   5. Click **Save** in Firebase Console.
+5. *(Optional)* Enable **Anonymous** sign-in if you want guest sessions tracked anonymously.
+6. Under **Authentication → Settings → Authorized domains**, verify BOTH of the following are present:
+   - `127.0.0.1` and `localhost` (local development & headless browser tests)
+   - `hardik-arora.github.io` (GitHub Pages clone deployment)
+7. *(Account Linking Behavior)* Under **Authentication → Settings → User account linking**, keep **"Link accounts that use the same email"** or rely on Helix Reader's built-in `auth/account-exists-with-different-credential` resolution (`linkOAuthProvider` / `completePendingAccountLink`).
 
 ---
 

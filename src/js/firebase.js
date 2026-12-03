@@ -39,6 +39,7 @@
   let rtdbStatus = 'unconfigured';
   let activeMode = 'local'; // 'local' | 'emulator' | 'cloud' | 'error'
   let activeProjectId = '';
+  let pendingLinkData = null; // Held strictly in-memory for duplicate-email OAuth credential linking
 
   const authListeners = new Set();
   const syncListeners = new Set();
@@ -307,10 +308,19 @@
           await authInst.setPersistence(fb.auth.Auth.Persistence.LOCAL).catch(() => {});
         }
         if (typeof authInst.getRedirectResult === 'function') {
-          const redir = await authInst.getRedirectResult().catch(() => null);
-          if (redir && redir.user) {
-            const pId = redir.user.providerData?.[0]?.providerId || 'oauth';
-            emitTel('SUCCESS', 'Auth', 'AUTH_SIGNIN', `Completed OAuth redirect sign-in (${pId})`);
+          try {
+            const redir = await authInst.getRedirectResult();
+            if (redir && redir.user) {
+              const pId = redir.user.providerData?.[0]?.providerId || 'oauth';
+              emitTel('SUCCESS', 'Auth', 'AUTH_SIGNIN', `Completed OAuth redirect sign-in (${pId})`);
+            }
+          } catch (redirErr) {
+            if (redirErr && redirErr.code === 'auth/account-exists-with-different-credential') {
+              await capturePendingLinkConflict(redirErr, 'OAuth');
+            } else if (redirErr && redirErr.code !== 'auth/popup-closed-by-user') {
+              lastErrorMsg = friendlyAuthError(redirErr);
+              emitTel('WARNING', 'Auth', 'AUTH_FAILURE', `OAuth redirect notice (${redirErr?.code || 'error'})`);
+            }
           }
         }
 
@@ -363,23 +373,38 @@
 
   function getStatus() {
     const setup = getEffectiveSetup();
+    const cfg = setup.firebaseConfig || {};
+    const resolvedProject = activeProjectId || cfg.projectId || 'Unconfigured';
+    const resolvedAuthDomain = cfg.authDomain || (resolvedProject !== 'Unconfigured' ? `${resolvedProject}.firebaseapp.com` : '');
+    const providerData = (currentUser && Array.isArray(currentUser.providerData)) ? currentUser.providerData : [];
+    const linkedProviders = providerData.map((p) => p && p.providerId).filter(Boolean);
+    const rawPhoto = (currentUser && currentUser.photoURL) || (providerData[0] && providerData[0].photoURL) || '';
+    const safePhoto = (global.HelixSecurity && typeof global.HelixSecurity.sanitizeUrl === 'function')
+      ? global.HelixSecurity.sanitizeUrl(rawPhoto)
+      : (/^https?:\/\//i.test(rawPhoto) ? rawPhoto : '');
     return {
       configured: activeMode === 'cloud' || activeMode === 'emulator',
       initialized: Boolean(appInst && authInst),
       mode: activeMode,
       configSource: setup.source,
       useEmulators: Boolean(setup.useEmulators),
-      projectId: activeProjectId || (setup.firebaseConfig && setup.firebaseConfig.projectId) || 'Unconfigured',
+      projectId: resolvedProject,
+      authDomain: resolvedAuthDomain || 'Unconfigured',
+      databaseURL: cfg.databaseURL || (setup.useEmulators ? `http://127.0.0.1:${(setup.emulatorHosts && setup.emulatorHosts.databasePort) || 9000}` : 'Unconfigured'),
+      oauthCallbackUrl: resolvedAuthDomain ? `https://${resolvedAuthDomain}/__/auth/handler` : 'Configure clone authDomain first',
       firestoreStatus,
       rtdbStatus,
       signedIn: Boolean(currentUser),
       isAnonymous: Boolean(currentUser && currentUser.isAnonymous),
       emailVerified: Boolean(currentUser && currentUser.emailVerified),
-      providerId: (currentUser && currentUser.providerData && currentUser.providerData[0] && currentUser.providerData[0].providerId) || (currentUser && currentUser.isAnonymous ? 'anonymous' : 'local'),
+      providerId: linkedProviders[0] || (currentUser && currentUser.isAnonymous ? 'anonymous' : 'local'),
+      linkedProviders,
+      photoURL: safePhoto || '',
       displayName: (currentUser && (currentUser.displayName || (currentUser.isAnonymous ? 'Guest Reader' : 'Helix Member'))) || '',
       uid: (currentUser && currentUser.uid) || '',
       isAdmin: isAdminClaim,
       adminClaimChecked,
+      hasPendingLink: Boolean(pendingLinkData && pendingLinkData.credential),
       lastConnectedAt,
       lastConnectionLatencyMs,
       lastError: (global.HelixTelemetry && typeof global.HelixTelemetry.redactString === 'function')
@@ -398,11 +423,66 @@
       'auth/email-already-in-use': 'An account with this email already exists.',
       'auth/weak-password': 'Password should be at least 6 characters.',
       'auth/popup-closed-by-user': 'OAuth sign-in window was closed before completing.',
-      'auth/account-exists-with-different-credential': 'An account already exists with the same email under a different sign-in provider.',
+      'auth/cancelled-popup-request': 'Previous OAuth sign-in popup was cancelled.',
+      'auth/popup-blocked': 'Browser blocked the sign-in popup; redirecting to complete sign-in.',
+      'auth/unauthorized-domain': 'This hostname is not yet listed under Firebase Authentication → Settings → Authorized domains.',
+      'auth/account-exists-with-different-credential': 'An account already exists with this email under another sign-in provider. Sign in with your existing method to link accounts.',
+      'auth/credential-already-in-use': 'That external provider account is already linked to a different Helix Firebase user.',
+      'auth/provider-already-linked': 'This sign-in provider is already linked to your active account.',
       'auth/requires-recent-login': 'Please sign out and sign in again before changing your password.',
       'auth/too-many-requests': 'Too many attempts. Please wait a moment and try again.'
     };
     return map[code] || (err && err.message) || 'Authentication failed.';
+  }
+
+  async function capturePendingLinkConflict(err, providerName) {
+    const email = (err && err.email) || '';
+    let existingMethods = [];
+    if (authInst && email && typeof authInst.fetchSignInMethodsForEmail === 'function') {
+      existingMethods = await authInst.fetchSignInMethodsForEmail(email).catch(() => []);
+    }
+    pendingLinkData = {
+      email,
+      credential: (err && err.credential) || null,
+      requestedProvider: providerName || 'OAuth',
+      existingMethods
+    };
+    emitTel('INFO', 'Auth', 'AUTH_LINK_CONFLICT', `Duplicate account email conflict detected for ${providerName}; existing methods=${existingMethods.join(',') || 'unknown'}`);
+    return getPendingAccountLink();
+  }
+
+  function getPendingAccountLink() {
+    if (!pendingLinkData || !pendingLinkData.credential) return null;
+    const raw = String(pendingLinkData.email || '');
+    const parts = raw.split('@');
+    const masked = parts.length === 2
+      ? `${parts[0].slice(0, 2)}***@${parts[1]}`
+      : 'existing account';
+    return {
+      emailMasked: masked,
+      requestedProvider: pendingLinkData.requestedProvider,
+      existingMethods: [...(pendingLinkData.existingMethods || [])]
+    };
+  }
+
+  function clearPendingAccountLink() {
+    pendingLinkData = null;
+  }
+
+  function buildOAuthProviderByName(providerName) {
+    if (!global.firebase || !global.firebase.auth) return null;
+    if (providerName === 'Google' && global.firebase.auth.GoogleAuthProvider) {
+      const p = new global.firebase.auth.GoogleAuthProvider();
+      p.setCustomParameters({ prompt: 'select_account' });
+      return p;
+    }
+    if (providerName === 'GitHub' && global.firebase.auth.GithubAuthProvider) {
+      const p = new global.firebase.auth.GithubAuthProvider();
+      p.addScope('read:user');
+      p.addScope('user:email');
+      return p;
+    }
+    return null;
   }
 
   async function signInWithOAuthProvider(providerName, buildProvider) {
@@ -420,27 +500,66 @@
         await authInst.signInWithRedirect(provider);
         return null;
       }
+      if (err && (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request')) {
+        emitTel('INFO', 'Auth', 'AUTH_CANCELLED', `${providerName} OAuth sign-in cancelled by user`);
+        const cancelErr = new Error(friendlyAuthError(err));
+        cancelErr.code = err.code;
+        cancelErr.cancelled = true;
+        throw cancelErr;
+      }
+      if (err && err.code === 'auth/account-exists-with-different-credential') {
+        const linkSummary = await capturePendingLinkConflict(err, providerName);
+        const linkErr = new Error(friendlyAuthError(err));
+        linkErr.code = err.code;
+        linkErr.pendingLink = linkSummary;
+        throw linkErr;
+      }
       emitTel('WARNING', 'Auth', 'AUTH_FAILURE', `${providerName} OAuth failed (${err?.code || 'error'})`);
-      throw new Error(friendlyAuthError(err));
+      const wrapped = new Error(friendlyAuthError(err));
+      wrapped.code = (err && err.code) || 'auth/error';
+      throw wrapped;
     }
   }
 
   function signInWithGoogle() {
-    return signInWithOAuthProvider('Google', () => {
-      if (!global.firebase?.auth?.GoogleAuthProvider) return null;
-      const p = new global.firebase.auth.GoogleAuthProvider();
-      p.setCustomParameters({ prompt: 'select_account' });
-      return p;
-    });
+    return signInWithOAuthProvider('Google', () => buildOAuthProviderByName('Google'));
   }
 
   function signInWithGitHub() {
-    return signInWithOAuthProvider('GitHub', () => {
-      if (!global.firebase?.auth?.GithubAuthProvider) return null;
-      const p = new global.firebase.auth.GithubAuthProvider();
-      p.addScope('read:user');
-      return p;
-    });
+    return signInWithOAuthProvider('GitHub', () => buildOAuthProviderByName('GitHub'));
+  }
+
+  async function linkOAuthProvider(providerName) {
+    await init();
+    if (!authInst || !currentUser || currentUser.isAnonymous) {
+      throw new Error('Sign in with a verified clone Firebase account first to link another provider.');
+    }
+    const provider = buildOAuthProviderByName(providerName);
+    if (!provider) throw new Error(`Provider ${providerName} unavailable.`);
+    try {
+      const res = await currentUser.linkWithPopup(provider);
+      notifyAuthListeners();
+      emitTel('SUCCESS', 'Auth', 'AUTH_PROVIDER_LINKED', `Linked ${providerName} provider to active Firebase account`);
+      return res.user;
+    } catch (err) {
+      if (err && err.code === 'auth/popup-blocked') {
+        await currentUser.linkWithRedirect(provider);
+        return null;
+      }
+      throw new Error(friendlyAuthError(err));
+    }
+  }
+
+  async function completePendingAccountLink() {
+    if (!currentUser || !pendingLinkData || !pendingLinkData.credential) {
+      throw new Error('Sign in with your existing provider first before linking pending credentials.');
+    }
+    const res = await currentUser.linkWithCredential(pendingLinkData.credential);
+    const linkedName = pendingLinkData.requestedProvider || 'OAuth';
+    pendingLinkData = null;
+    notifyAuthListeners();
+    emitTel('SUCCESS', 'Auth', 'AUTH_PROVIDER_LINKED', `Completed pending account link (${linkedName})`);
+    return res.user;
   }
 
   async function signInWithEmail(email, password) {
@@ -998,6 +1117,11 @@
     deleteAccountAndData,
     signInWithGoogle,
     signInWithGitHub,
+    linkOAuthProvider,
+    completePendingAccountLink,
+    getPendingAccountLink,
+    clearPendingAccountLink,
+    friendlyAuthError,
     signInWithEmail,
     registerWithEmail,
     resendVerificationEmail,

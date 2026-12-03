@@ -156,7 +156,20 @@
     const dropName = document.getElementById('profile-name');
     const dropXp = document.getElementById('profile-xp');
     const dropProvider = document.getElementById('profile-provider');
-    if (av) av.textContent = user.charAt(0).toUpperCase();
+    const fbStatus = global.HelixFirebase && typeof global.HelixFirebase.getStatus === 'function'
+      ? global.HelixFirebase.getStatus()
+      : null;
+    const safePhoto = fbStatus && fbStatus.signedIn && fbStatus.photoURL
+      ? sanitizeUrl(fbStatus.photoURL)
+      : '';
+    if (av) {
+      const initial = user.charAt(0).toUpperCase();
+      if (safePhoto) {
+        av.innerHTML = `<img src="${escapeHtml(safePhoto)}" alt="${escapeHtml(user)} avatar" onerror="this.parentElement.textContent=this.dataset.initial" data-initial="${escapeHtml(initial)}" />`;
+      } else {
+        av.textContent = initial;
+      }
+    }
     if (name) name.textContent = user;
     if (dropName) dropName.textContent = user;
     if (dropXp) dropXp.textContent = `${App.state.xp || 0} XP`;
@@ -229,6 +242,9 @@
     if (pageId === 'collections') App.renderCollectionsPage();
     if (pageId === 'activity') App.renderActivityPage();
     if (pageId === 'settings') App.renderSettingsPage();
+    if (pageId === 'auth' && global.HelixAuth && typeof global.HelixAuth.renderAuthConnectivityStatus === 'function') {
+      global.HelixAuth.renderAuthConnectivityStatus();
+    }
     if (pageId === 'developer' && global.HelixDevTools) global.HelixDevTools.renderDeveloperPage();
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2358,6 +2374,8 @@
           <button class="btn-secondary btn-sm" onclick="HelixAuth.logoutUser()">Sign Out</button>
           ${global.HelixFirebase && global.HelixFirebase.getStatus().signedIn ? `<button class="btn-secondary btn-sm" onclick="HelixFirebase.syncUserStateToCloud(HelixApp.state).then(r => HelixApp.showNotification(r.ok ? 'Synced cleanly to Firestore.' : (r.error || 'Queued for retry')))">Sync Cloud Now</button>` : ''}
           ${global.HelixFirebase && global.HelixFirebase.getStatus().signedIn && !global.HelixFirebase.getStatus().emailVerified && !global.HelixFirebase.getStatus().isAnonymous ? `<button class="btn-secondary btn-sm" onclick="HelixAuth.resendVerification()">Resend Verification Email</button>` : ''}
+          ${global.HelixFirebase && global.HelixFirebase.getStatus().signedIn && !global.HelixFirebase.getStatus().isAnonymous && !(global.HelixFirebase.getStatus().linkedProviders || []).includes('google.com') ? `<button class="btn-secondary btn-sm" onclick="HelixAuth.linkExternalProvider('Google')">Link Google Account</button>` : ''}
+          ${global.HelixFirebase && global.HelixFirebase.getStatus().signedIn && !global.HelixFirebase.getStatus().isAnonymous && !(global.HelixFirebase.getStatus().linkedProviders || []).includes('github.com') ? `<button class="btn-secondary btn-sm" onclick="HelixAuth.linkExternalProvider('GitHub')">Link GitHub Account</button>` : ''}
           <button class="btn-secondary btn-sm" onclick="HelixApp.clearRecentSearches(); HelixApp.showNotification('Search history cleared.');">Clear Search History</button>
           <button class="btn-secondary btn-sm" style="color:var(--coral);" onclick="HelixApp.confirmDeleteAllLocalData()">Delete All Local Data</button>
           <button class="btn-secondary btn-sm" id="settings-delete-account-btn" style="color:var(--coral); border-color:var(--coral);" onclick="HelixAuth.deleteAccount()">Delete Account</button>
@@ -2637,24 +2655,28 @@
 
     if (global.HelixFirebase && typeof global.HelixFirebase.init === 'function') {
       global.HelixFirebase.subscribeAuth(async (fbStatus) => {
-        if (fbStatus.signedIn && fbStatus.user) {
-          const fbName = (fbStatus.user.displayName || (fbStatus.user.email ? fbStatus.user.email.split('@')[0] : '') || 'Firebase Reader').trim();
-          const provId = fbStatus.user.providerData && fbStatus.user.providerData[0] ? fbStatus.user.providerData[0].providerId : '';
+        if (global.HelixAuth && typeof global.HelixAuth.renderAuthConnectivityStatus === 'function') {
+          global.HelixAuth.renderAuthConnectivityStatus();
+        }
+        if (fbStatus.signedIn) {
+          const provId = fbStatus.providerId || '';
           const providerLabel = provId.includes('google') ? 'Google OAuth (Firebase)'
             : provId.includes('github') ? 'GitHub OAuth (Firebase)'
-            : 'Firebase Email Account';
-          if (fbName && (!App.currentUser || App.currentUser === 'Guest Reader')) {
-            App.currentUser = fbName;
-            App.state = global.HelixStorage.loadLocalState(fbName);
-            global.HelixStorage.saveSessionUser(fbName);
+            : (fbStatus.isAnonymous ? 'Firebase Guest' : 'Firebase Email Account');
+          if (!fbStatus.isAnonymous) {
+            const fbName = (fbStatus.displayName || 'Helix Member').trim();
+            if (fbName && (!App.currentUser || App.currentUser === 'Guest Reader')) {
+              if (global.HelixAuth && typeof global.HelixAuth.setActiveSession === 'function') {
+                global.HelixAuth.setActiveSession(fbName, providerLabel);
+              } else {
+                App.loadUserSession(fbName);
+              }
+            } else {
+              global.HelixStorage.safeStore.setItem('helix_v2_auth_provider', providerLabel);
+            }
           }
-          try {
-            localStorage.setItem('helix_v2_auth_provider', providerLabel);
-          } catch (_) {}
           App.updateNavProfile();
-          if (global.HelixAuth && typeof global.HelixAuth.renderAccountStatus === 'function') {
-            global.HelixAuth.renderAccountStatus();
-          }
+          if (App.currentPage === 'settings') App.renderSettingsPage();
           const remote = await global.HelixFirebase.pullUserStateFromCloud();
           if (remote && typeof remote === 'object') {
             App.applyCloudSnapshotMerge(remote);
