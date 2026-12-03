@@ -113,6 +113,7 @@
 
   function determineAvailability(raw, yearNum) {
     if (raw.isCustom) return 'full_text';
+    if (raw.availabilityStatus) return raw.availabilityStatus;
     const isPd = Boolean(raw.public_domain || raw.gutenberg_id || raw.wikisource_title || (!isNaN(yearNum) && yearNum < 1928));
     if (isPd && (raw.wikisource_title || raw.gutenberg_id || raw.archive_id)) {
       return 'full_text';
@@ -124,6 +125,24 @@
       return 'preview_only';
     }
     return 'unavailable';
+  }
+
+  /**
+   * Maps a normalized book record into the 8-state clarity taxonomy required
+   * across Browse, Search, and Book Detail views while keeping internal filters compatible.
+   */
+  function getAvailabilityLabel(book) {
+    if (!book) return 'Metadata Only';
+    if (book.isCustom || book.availabilityStatus === 'imported') return 'Personal Import';
+    if (book.availabilityStatus === 'open_access' || (book.contentSource || '').includes('DOAB')) return 'Open Access';
+    if (book.availabilityStatus === 'full_text') {
+      return book.public_domain && !book.verifiedComplete ? 'Public Domain' : 'Full Book Available';
+    }
+    if (book.public_domain && (book.gutenbergId || book.wikisourceTitle)) return 'Public Domain';
+    if (book.availabilityStatus === 'externally_borrowable' || book.archiveId) return 'Borrow Available';
+    if (book.availabilityStatus === 'purchase_available' || book.purchaseUrl) return 'Purchase Available';
+    if (book.availabilityStatus === 'preview_only' || book.googleInfoUrl || book.description) return 'Preview Available';
+    return 'Metadata Only';
   }
 
   function normalizeBook(raw, index = 0) {
@@ -187,6 +206,7 @@
       title,
       author,
       translator: String(raw.translator || '').trim(),
+      publisher: String(raw.publisher || '').trim(),
       description,
       summary: description,
       coverUrl,
@@ -214,6 +234,19 @@
       availableFormats: formats,
       availabilityStatus,
       fullTextAvailable,
+      availabilityLabel: getAvailabilityLabel({
+        isCustom: Boolean(raw.isCustom),
+        availabilityStatus,
+        contentSource,
+        public_domain: isPublicDomain,
+        verifiedComplete: Boolean(raw.verifiedComplete),
+        gutenbergId: raw.gutenbergId || raw.gutenberg_id || null,
+        wikisourceTitle: raw.wikisourceTitle || raw.wikisource_title || '',
+        archiveId: raw.archiveId || raw.archive_id || '',
+        purchaseUrl: raw.purchaseUrl || '',
+        googleInfoUrl: raw.googleInfoUrl || '',
+        description
+      }),
       public_domain: isPublicDomain,
       contentSource,
       source: contentSource,
@@ -354,6 +387,7 @@
     FAMOUS_AUTHORS,
     loadCatalog,
     normalizeBook,
+    getAvailabilityLabel,
     mapToCanonicalGenre,
     inferContinent
   };

@@ -201,6 +201,8 @@
     contentEl.style.textAlign = prefs.textAlign || 'left';
     contentEl.classList.toggle('dyslexic-font', Boolean(prefs.dyslexic));
     contentEl.classList.toggle('reader-drop-caps', Boolean(prefs.dropCaps) && !prefs.bionic && !prefs.easyMode);
+    const expTypo = Boolean(global.HelixTelemetry && global.HelixTelemetry.isFlag('experimentalReaderTypography'));
+    shell.classList.toggle('reader-exp-typography', expTypo);
 
     const dir = resolveDirection();
     contentEl.setAttribute('dir', dir);
@@ -232,6 +234,29 @@
     }
 
     syncControlButtons();
+    renderDiagHud();
+  }
+
+  function renderDiagHud() {
+    const hud = document.getElementById('reader-diag-overlay');
+    if (!hud) return;
+    const enabled = Boolean(global.HelixTelemetry && global.HelixTelemetry.isFlag('readerDiagnosticsOverlay'));
+    if (!enabled) {
+      hud.style.display = 'none';
+      return;
+    }
+    const prefs = getPrefs();
+    const diag = (global.HelixTelemetry && global.HelixTelemetry.getMetrics().lastReaderDiag) || {};
+    const totalCh = (activePayload && activePayload.chapters && activePayload.chapters.length) || 0;
+    const engineLabel = activePdfDoc ? 'PDF.js Canvas' : (activeBook && activeBook.importFormat === 'epub' ? 'EPUB Reflow' : 'Helix Reflow');
+    hud.style.display = 'block';
+    hud.innerHTML = `
+      <div style="font-weight:700; margin-bottom:0.2rem; color:var(--accent);">Reader Diagnostics HUD</div>
+      <div>Engine: <strong>${escapeHtml(engineLabel)}</strong> · Format: ${escapeHtml((activeBook && activeBook.importFormat) || 'html')}</div>
+      <div>Chapter: ${activeChapterIdx + 1}/${totalCh} · Display Page: ${activePageIdx + 1}/${Math.max(1, chapterPages.length)}</div>
+      <div>Mode: ${escapeHtml(prefs.mode || 'scroll')} · Surface: ${escapeHtml(prefs.surface || 'match')} · Font: ${escapeHtml(prefs.fontFamily || 'lora')} ${prefs.fontSize || 19}px</div>
+      <div>Bionic: ${prefs.bionic ? 'ON' : 'OFF'} · Init: ${diag.loadDurationMs || 0}ms</div>
+    `;
   }
 
   function syncControlButtons() {
@@ -555,8 +580,10 @@
       </div>
     `;
 
+    const loadStart = performance.now();
     activePayload = await global.HelixAPI.fetchLegalFullText(book);
     if (!activeBook || activeBook.id !== book.id) return;
+    const loadDurationMs = Math.round(performance.now() - loadStart);
 
     // PDF Binary Handling via PDF.js
     if (book.importFormat === 'pdf') {
@@ -581,6 +608,17 @@
     updateBookmarkButton();
     markReaderActivity();
     startReadingTelemetry();
+    if (global.HelixTelemetry) {
+      const engineName = book.importFormat === 'epub' ? 'EPUB Reflow' : 'Helix Reflow';
+      global.HelixTelemetry.recordReaderInit({
+        engine: engineName,
+        format: book.importFormat || (book.contentSource || 'JSON').toLowerCase(),
+        chapterCount: (activePayload.chapters && activePayload.chapters.length) || 0,
+        totalPages: chapterPages.length || 1,
+        loadDurationMs,
+        formatNote: activePayload.isFullText ? 'Full Text Verified' : 'Preview / External Borrow'
+      });
+    }
   }
 
   // ── PDF.js Canvas Renderer ──
@@ -846,6 +884,14 @@
     updateProgressPct(remStats);
     renderTocDrawer();
     updateBookmarkButton();
+    if (global.HelixTelemetry) {
+      global.HelixTelemetry.updateReaderDiag({
+        currentChapter: activeChapterIdx + 1,
+        chapterCount: totalChapters,
+        totalPages: Math.max(1, chapterPages.length)
+      });
+    }
+    renderDiagHud();
     if (pagerEl) pagerEl.style.display = 'flex';
   }
 
@@ -1216,6 +1262,9 @@
     }
     st.bookmarks[activeBook.id] = list;
     getApp().saveCurrentState();
+    if (global.HelixTelemetry) {
+      global.HelixTelemetry.emit('INFO', 'Reader', 'BOOKMARK_TOGGLE', existingIdx > -1 ? 'Removed bookmark' : 'Added bookmark');
+    }
     updateBookmarkButton();
     renderTocDrawer();
     renderAnnotationsDrawer();

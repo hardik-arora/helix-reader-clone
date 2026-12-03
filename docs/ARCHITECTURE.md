@@ -12,7 +12,7 @@ helix-reader-clone/
 ├── digital_library_starter.csv # Starter CSV dataset aligned with SQLite/Python tools
 ├── data/
 │   ├── public_domain_catalog.json  # 40 verified public-domain metadata entries (16 genres, OLID/ISBN/Cover IDs, translator & copyrightScope)
-│   └── books/                      # 20 unabridged public-domain JSON editions + manifest.json (ingested via scripts/ingest_public_domain.py)
+│   └── books/                      # 40 unabridged public-domain JSON editions + manifest.json (ingested via scripts/ingest_public_domain.py)
 ├── scripts/
 │   └── ingest_public_domain.py     # Polite static mirror ingestion pipeline with completeness verification & licence metadata
 ├── src/
@@ -21,19 +21,24 @@ helix-reader-clone/
 │   │   └── styles.css          # Responsive layout, 2:3 editorial jackets, Kindle/Apple Books reader UI
 │   └── js/
 │       ├── security.js         # XSS sanitization, sanitizeBookHtml() allowlist, URL safety, PBKDF2 hashing
+│       ├── telemetry.js        # BroadcastChannel cross-tab local observability bus, redaction & feature flags
 │       ├── storage.js          # localStorage + IndexedDB (v3: bookTexts, customBooks, coverCache, bookFiles) & offline quota stats
-│       ├── catalog.js          # Canonical 16-category data model, deduplication, manifest completeness check
+│       ├── catalog.js          # Canonical 16-category data model, 8-state availability labels, deduplication
 │       ├── cover_resolver.js   # 5-tier cover matcher, attribution tracker, low-bandwidth & OL rate-limit guard
-│       ├── api.js              # Static bundle loader, streaming offline downloader, Gutendex/Open Library/Google Books/Wikisource
-│       ├── importer.js         # EPUB (JSZip/epub.js/CFI/embedded images/CSS), PDF (PDF.js), HTML, MD, TXT importer
-│       ├── reader.js           # Paginated & continuous reader, TOC, highlights, notes, bookmarks, TTS, soundscapes
+│       ├── api.js              # Federated Open Library/Gutendex/Google Books/Wikisource/DOAB search, fuzzy ranking & probes
+│       ├── importer.js         # EPUB (zip bomb guarded, embedded images/CSS), PDF (PDF.js), HTML, MD, TXT importer
+│       ├── reader.js           # Paginated & continuous reader, HUD diagnostics, TOC, highlights, notes, bookmarks, TTS
 │       ├── ai_tools.js         # Flesch-Kincaid NLP readability, summarizer, dictionary, quizzes, citations
-│       ├── copilot.js          # Command palette / AI assistant & voice control
-│       ├── auth.js             # Local-first accounts, Guest mode, profile sync/export
-│       └── app.js              # SPA router, Discover shelves, Search & Browse, Book Detail, My Library
+│       ├── copilot.js          # Command palette / AI assistant (incl. developer, telemetry, bionic) & voice control
+│       ├── auth.js             # Local-first salted PBKDF2 accounts, local recovery, Guest mode & non-harvesting OAuth notice
+│       ├── devtools.js         # 5-click Developer Mode unlock & 6-panel Developer Settings control centre
+│       └── app.js              # SPA router (#developer support), Discover, Search & Browse filters, Details, My Library
 ├── docs/
 │   ├── ARCHITECTURE.md
-│   └── PROGRESS.md
+│   ├── FEATURE_INVENTORY.md
+│   ├── BOOK_PROVIDERS.md
+│   ├── PROGRESS.md
+│   └── QA_REPORT.md
 ├── AGENTS.md
 └── verify_flow.py / app.py / db_setup.py / search.py / reading_support.py / ai_tools.py
 ```

@@ -45,6 +45,10 @@ Tested via ephemeral Node static server simulating GitHub Pages subpath (`/helix
 | **Offline, Dark Mode & Search** | `PASS` | IndexedDB `saveBookText` offline download + delete verified; `charcoal-theme` & `ivory-theme` toggling verified; `Austen` search & all `12` view navigations verified |
 | **Desktop, Tablet & Mobile Viewports** | `PASS` | Zero horizontal overflow across `iPhone_375` (`375/375`), `Android_412` (`412/412`), `iPad_Portrait_768` (`768/768`), `iPad_Landscape_1024` (`1017/1024`), and `Desktop_1440` (`1433/1440`) |
 | **Touch Swipe vs Text Selection** | `PASS` | Paginated horizontal touch swipe (`dx = -160`) turned page cleanly; swipe while text selection was active (`window.getSelection()`) did **not** trigger accidental page turns; `selectionchange` listener updates floating toolbar on touch |
+| **Developer Control Centre & HUD (`DEV_MODE_AND_SETTINGS`)** | `PASS` | 5-click sidebar brand unlocks Developer Mode without hardcoded passcodes; all 6 diagnostic panels render; `runHealthCheck()` passes 5/5 checks; `readerDiagnosticsOverlay` HUD toggles live in Studio Reader |
+| **Privacy Redaction & Login UX (`PRIVACY_REDACTION_AND_AUTH`)** | `PASS` | Secret/bearer/password strings redact to `[REDACTED]`; restored `Forgot Password?` local PBKDF2 reset + Google/GitHub UI buttons never request external passwords/PINs |
+| **Cross-Tab Live Monitor (`CROSS_TAB_LIVE_MONITOR`)** | `PASS` | `monitor.html` renders 7 KPI cards, 6 real-data SVG charts, live `BroadcastChannel` + `storage` cross-tab sync, filters, JSON & CSV exports |
+| **Federated Browse Filters & Copilot (`BROWSE_FILTERS_FUZZY_AND_COPILOT`)** | `PASS` | Provider, Publication Era, and 8-state Availability filters active; typo fuzzy matching finds `Pride and Prejudice` from `"Prid and Prejudce"`; Copilot commands execute cleanly |
 | **Python Integration Suite (`python3 verify_flow.py`)** | `PASS` | All `5/5` steps passed (`library.db` search, NLP readability, Easy Mode segmentation, recommendations, simulation check) |
 
 ---

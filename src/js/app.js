@@ -39,9 +39,12 @@
     activeSearchGenre: 'All',
     activeSearchLanguage: 'All',
     activeSearchAvailability: 'All',
+    activeSearchProvider: 'All',
+    activeSearchYearRange: 'All',
     activeSearchSort: 'relevance',
     browsePageNum: 1,
     browsePageSize: 24,
+    globalSearchPage: 1,
     activeLibTab: 'reading',
 
     // Carousel & timers
@@ -73,6 +76,12 @@
     App.state = global.HelixStorage.loadLocalState(App.currentUser);
     App.applyTheme(App.state.theme || 'ivory');
     App.updateNavProfile();
+    if (global.HelixDevTools && typeof global.HelixDevTools.syncDevNavVisibility === 'function') {
+      global.HelixDevTools.syncDevNavVisibility();
+    }
+    if (global.HelixTelemetry) {
+      global.HelixTelemetry.emit('INFO', 'System', 'SESSION_SWITCH', 'Reader profile workspace synced');
+    }
     App.updateSidebarCounts();
   };
 
@@ -166,12 +175,15 @@
 
   const HASH_ROUTES = new Set([
     'home', 'discover', 'browse', 'library', 'continue',
-    'favorites', 'collections', 'activity', 'importer', 'tools', 'settings', 'auth'
+    'favorites', 'collections', 'activity', 'importer', 'tools', 'settings', 'developer', 'auth'
   ]);
 
   // ── Navigation Router ──
   App.navigate = function (pageId, skipHashUpdate = false) {
     App.currentPage = pageId;
+    if (global.HelixTelemetry) {
+      global.HelixTelemetry.emit('INFO', 'Navigation', 'PAGE_NAV', `Navigated to ${pageId}`);
+    }
     if (!skipHashUpdate && HASH_ROUTES.has(pageId)) {
       const targetHash = `#${pageId}`;
       if (window.location.hash !== targetHash && window.history && window.history.replaceState) {
@@ -207,6 +219,7 @@
     if (pageId === 'collections') App.renderCollectionsPage();
     if (pageId === 'activity') App.renderActivityPage();
     if (pageId === 'settings') App.renderSettingsPage();
+    if (pageId === 'developer' && global.HelixDevTools) global.HelixDevTools.renderDeveloperPage();
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -240,21 +253,12 @@
     const isFav = (App.state.favorites || []).includes(book.id);
     const pct = (App.state.progress && App.state.progress[book.id]) || 0;
 
-    let statusLabel = 'Preview';
-    let statusCls = 'status-tag preview';
-    if (book.isCustom) {
-      statusLabel = 'Imported';
-      statusCls = 'status-tag';
-    } else if (book.availabilityStatus === 'full_text' || book.fullTextAvailable) {
-      statusLabel = 'Full Text';
-      statusCls = 'status-tag';
-    } else if (book.availabilityStatus === 'externally_borrowable') {
-      statusLabel = 'Borrow';
-      statusCls = 'status-tag preview';
-    } else if (book.availabilityStatus === 'unavailable') {
-      statusLabel = 'Metadata';
-      statusCls = 'status-tag preview';
-    }
+    const availLabel = global.HelixCatalog.getAvailabilityLabel
+      ? global.HelixCatalog.getAvailabilityLabel(book)
+      : 'Preview';
+    const isFullBadge = book.isCustom || book.availabilityStatus === 'full_text' || book.availabilityStatus === 'open_access' || book.fullTextAvailable;
+    const statusLabel = availLabel === 'Full Book Available' ? 'Full Book' : (availLabel === 'Personal Import' ? 'Imported' : (availLabel === 'Borrow Available' ? 'Borrow' : availLabel));
+    const statusCls = isFullBadge ? 'status-tag' : 'status-tag preview';
 
     return `
       <article class="book-card" role="button" tabindex="0" aria-label="${safeTitle} by ${safeAuthor}" data-book-id="${safeId}"
@@ -757,6 +761,15 @@
         .join('');
     }
 
+    const providerSelect = document.getElementById('browse-provider-select');
+    if (providerSelect) {
+      providerSelect.value = App.activeSearchProvider || 'All';
+    }
+    const yearSelect = document.getElementById('browse-year-select');
+    if (yearSelect) {
+      yearSelect.value = App.activeSearchYearRange || 'All';
+    }
+
     const recentEl = document.getElementById('browse-recent-searches');
     if (recentEl) {
       const recents = App.state.recentSearches || [];
@@ -775,25 +788,63 @@
       pool = [...pool, ...extra];
     }
 
-    const filtered = pool.filter((b) => {
+    const matchesYearRange = (y) => {
+      const yr = Number(y);
+      if (App.activeSearchYearRange === 'All' || isNaN(yr)) return true;
+      if (App.activeSearchYearRange === 'classic') return yr < 1800;
+      if (App.activeSearchYearRange === '19c') return yr >= 1800 && yr <= 1899;
+      if (App.activeSearchYearRange === 'early20') return yr >= 1900 && yr <= 1949;
+      if (App.activeSearchYearRange === 'mid20') return yr >= 1950 && yr <= 1999;
+      if (App.activeSearchYearRange === 'modern') return yr >= 2000;
+      return true;
+    };
+
+    const matchesProvider = (b) => {
+      const p = App.activeSearchProvider || 'All';
+      if (p === 'All') return true;
+      if (p === 'Local') return !String(b.id || '').match(/^(ol-|pg-|gb-|ws-|doab-)/);
+      const src = `${b.contentSource || ''} ${b.source || ''}`.toLowerCase();
+      return src.includes(p.toLowerCase());
+    };
+
+    const matchesAvailability = (b) => {
+      const a = App.activeSearchAvailability || 'All';
+      if (a === 'All') return true;
+      if (a === 'full_text') return Boolean(b.fullTextAvailable || b.availabilityStatus === 'full_text' || b.isCustom);
+      if (a === 'public_domain') return Boolean(b.public_domain);
+      if (a === 'open_access') return b.availabilityStatus === 'open_access';
+      if (a === 'externally_borrowable') return b.availabilityStatus === 'externally_borrowable';
+      if (a === 'purchase_available') return b.availabilityStatus === 'purchase_available' || Boolean(b.purchaseUrl);
+      if (a === 'preview_only') return b.availabilityStatus === 'preview_only';
+      if (a === 'unavailable') return b.availabilityStatus === 'unavailable';
+      if (a === 'imported') return Boolean(b.isCustom);
+      return true;
+    };
+
+    let filtered = pool.filter((b) => {
       if (App.activeSearchGenre !== 'All' && (b.genre || b.topic) !== App.activeSearchGenre) return false;
       if (App.activeSearchLanguage !== 'All' && (b.language || '').toLowerCase() !== App.activeSearchLanguage.toLowerCase()) return false;
-      if (App.activeSearchAvailability === 'full_text' && !b.fullTextAvailable && !b.isCustom) return false;
-      if (App.activeSearchAvailability === 'externally_borrowable' && b.availabilityStatus !== 'externally_borrowable') return false;
-      if (App.activeSearchAvailability === 'preview_only' && b.availabilityStatus !== 'preview_only') return false;
-      if (App.activeSearchAvailability === 'imported' && !b.isCustom) return false;
+      if (!matchesAvailability(b)) return false;
+      if (!matchesProvider(b)) return false;
+      if (!matchesYearRange(b.year)) return false;
 
       if (App.activeSearchQuery) {
         const terms = App.activeSearchQuery.toLowerCase().split(/\s+/).filter(Boolean);
-        return terms.every(
+        const exactMatch = terms.every(
           (t) =>
             b.title.toLowerCase().includes(t) ||
             b.author.toLowerCase().includes(t) ||
+            (b.publisher || '').toLowerCase().includes(t) ||
             (b.genre || b.topic || '').toLowerCase().includes(t) ||
             (b.isbn && b.isbn.toLowerCase().includes(t)) ||
             (b.summary || '').toLowerCase().includes(t) ||
             (b.keywords || []).some((k) => k.toLowerCase().includes(t))
         );
+        if (exactMatch) return true;
+        if (global.HelixAPI && typeof global.HelixAPI.computeFuzzyScore === 'function') {
+          return global.HelixAPI.computeFuzzyScore(b, App.activeSearchQuery) >= 18;
+        }
+        return false;
       }
       return true;
     });
@@ -803,11 +854,11 @@
     else if (App.activeSearchSort === 'oldest') filtered.sort((a, b) => (a.year || 1900) - (b.year || 1900));
     else if (App.activeSearchSort === 'newest') filtered.sort((a, b) => (b.year || 0) - (a.year || 0));
     else if (App.activeSearchQuery) {
-      const q = App.activeSearchQuery.toLowerCase();
+      const scoreFn = global.HelixAPI && global.HelixAPI.computeFuzzyScore;
       filtered.sort((a, b) => {
-        const aScore = (a.isbn === q ? 4 : 0) + (a.title.toLowerCase() === q ? 3 : 0) + (a.title.toLowerCase().startsWith(q) ? 1 : 0);
-        const bScore = (b.isbn === q ? 4 : 0) + (b.title.toLowerCase() === q ? 3 : 0) + (b.title.toLowerCase().startsWith(q) ? 1 : 0);
-        return bScore - aScore;
+        const sA = scoreFn ? scoreFn(a, App.activeSearchQuery) : 0;
+        const sB = scoreFn ? scoreFn(b, App.activeSearchQuery) : 0;
+        return sB - sA;
       });
     }
 
@@ -836,11 +887,15 @@
 
     const pagerEl = document.getElementById('browse-pagination-bar');
     if (pagerEl) {
-      if (totalPages > 1) {
+      const loadMoreHtml = App.activeSearchQuery
+        ? `<button class="btn-secondary btn-sm" id="browse-load-more-btn" onclick="HelixApp.loadMoreGlobalResults()">Load More Global Editions</button>`
+        : '';
+      if (totalPages > 1 || App.activeSearchQuery) {
         pagerEl.innerHTML = `
-          <button class="btn-secondary btn-sm" onclick="HelixApp.browsePageNum=${Math.max(1, App.browsePageNum - 1)}; HelixApp.renderBrowsePage(); window.scrollTo({top:0,behavior:'smooth'});" ${App.browsePageNum <= 1 ? 'disabled style="opacity:0.45"' : ''}>← Previous</button>
+          ${totalPages > 1 ? `<button class="btn-secondary btn-sm" onclick="HelixApp.browsePageNum=${Math.max(1, App.browsePageNum - 1)}; HelixApp.renderBrowsePage(); window.scrollTo({top:0,behavior:'smooth'});" ${App.browsePageNum <= 1 ? 'disabled style="opacity:0.45"' : ''}>← Previous</button>
           <span style="font-size:0.84rem; color:var(--text2); font-weight:600;">Page ${App.browsePageNum} of ${totalPages}</span>
-          <button class="btn-secondary btn-sm" onclick="HelixApp.browsePageNum=${Math.min(totalPages, App.browsePageNum + 1)}; HelixApp.renderBrowsePage(); window.scrollTo({top:0,behavior:'smooth'});" ${App.browsePageNum >= totalPages ? 'disabled style="opacity:0.45"' : ''}>Next →</button>
+          <button class="btn-secondary btn-sm" onclick="HelixApp.browsePageNum=${Math.min(totalPages, App.browsePageNum + 1)}; HelixApp.renderBrowsePage(); window.scrollTo({top:0,behavior:'smooth'});" ${App.browsePageNum >= totalPages ? 'disabled style="opacity:0.45"' : ''}>Next →</button>` : ''}
+          ${loadMoreHtml}
         `;
       } else {
         pagerEl.innerHTML = '';
@@ -848,31 +903,64 @@
     }
 
     if (App.activeSearchQuery && App.activeSearchQuery !== App.lastGlobalQuery) {
-      App.runLiveGlobalSearch(App.activeSearchQuery);
+      App.globalSearchPage = 1;
+      App.runLiveGlobalSearch(App.activeSearchQuery, 1);
     }
   };
 
-  App.runLiveGlobalSearch = async function (query) {
+  App.loadMoreGlobalResults = async function () {
+    if (!App.activeSearchQuery || App.isGlobalSearching) return;
+    App.globalSearchPage = (App.globalSearchPage || 1) + 1;
+    await App.runLiveGlobalSearch(App.activeSearchQuery, App.globalSearchPage, true);
+  };
+
+  App.runLiveGlobalSearch = async function (query, page = 1, append = false) {
     App.lastGlobalQuery = query;
     App.isGlobalSearching = true;
     const ind = document.getElementById('browse-global-status');
     if (ind) {
       ind.style.display = 'block';
-      ind.textContent = 'Searching Wikisource, Open Library, and Project Gutenberg...';
+      ind.textContent = `Querying federated registries (Wikisource, Open Library, Gutendex, Google Books${global.HelixTelemetry?.isFlag('experimentalFederatedSources') ? ', DOAB' : ''})...`;
     }
     if (App.searchAbort) App.searchAbort.abort();
     App.searchAbort = new AbortController();
 
     try {
-      const results = await global.HelixAPI.searchGlobalCatalog(query, App.searchAbort.signal, (partial) => {
-        if (query !== App.activeSearchQuery) return;
-        App.dynamicSearchCache = partial;
-        App.renderBrowsePage();
-      });
+      const results = await global.HelixAPI.searchGlobalCatalog(
+        query,
+        App.searchAbort.signal,
+        (partial) => {
+          if (query !== App.activeSearchQuery) return;
+          if (append) {
+            const existingIds = new Set(App.dynamicSearchCache.map((x) => x.id));
+            App.dynamicSearchCache = [...App.dynamicSearchCache, ...partial.filter((x) => !existingIds.has(x.id))];
+          } else {
+            App.dynamicSearchCache = partial;
+          }
+          App.renderBrowsePage();
+        },
+        { page, provider: App.activeSearchProvider || 'all' }
+      );
       if (query !== App.activeSearchQuery) return;
-      App.dynamicSearchCache = results;
+      if (append) {
+        const existingIds = new Set(App.dynamicSearchCache.map((x) => x.id));
+        App.dynamicSearchCache = [...App.dynamicSearchCache, ...results.filter((x) => !existingIds.has(x.id))];
+      } else {
+        App.dynamicSearchCache = results;
+      }
       App.isGlobalSearching = false;
-      if (ind) ind.style.display = 'none';
+      if (ind) {
+        const stats = global.HelixAPI.getLastProviderStats ? global.HelixAPI.getLastProviderStats() : {};
+        const providerSummaries = Object.entries(stats)
+          .filter(([, s]) => s && s.ok && s.totalFound > 0)
+          .map(([p, s]) => `${p}: ${Number(s.totalFound).toLocaleString()} indexed`);
+        if (providerSummaries.length > 0) {
+          ind.style.display = 'block';
+          ind.textContent = `Live provider counts · ${providerSummaries.join(' · ')}`;
+        } else {
+          ind.style.display = 'none';
+        }
+      }
       App.renderBrowsePage();
     } catch (_) {
       App.isGlobalSearching = false;
@@ -884,6 +972,12 @@
   App.openBookDetails = async function (bookId) {
     const book = App.findBookById(bookId);
     if (!book) return;
+
+    if (global.HelixTelemetry) {
+      global.HelixTelemetry.emit('INFO', 'Books', 'BOOK_DETAILS_OPEN', `Opened book details: ${book.title}`, {
+        meta: { id: book.id, source: book.contentSource || book.source || 'Catalog' }
+      });
+    }
 
     // Record in Recently Opened
     if (!App.state.recentBooks) App.state.recentBooks = [];
@@ -1983,6 +2077,15 @@
           <button class="btn-secondary btn-sm" style="color:var(--coral);" onclick="HelixApp.confirmDeleteAllLocalData()">Delete All Local Data</button>
         </div>
       </div>
+
+      <div class="editorial-card" style="margin-top:1.25rem;">
+        <h3 class="section-heading" style="margin-bottom:0.35rem;">Developer &amp; Observability Tools</h3>
+        <p style="font-size:0.85rem; color:var(--text2); margin-bottom:0.85rem;">Access local Developer Mode diagnostics, feature flags, provider API health checks, and the cross-tab Live Telemetry Monitor. You can also click the Helix Reader sidebar logo 5 times quickly to toggle Developer Mode.</p>
+        <div style="display:flex; gap:0.65rem; flex-wrap:wrap; align-items:center;">
+          <button class="btn-secondary btn-sm" onclick="if(window.HelixDevTools){const next=!HelixDevTools.isDevMode(); HelixDevTools.setDevMode(next, next); HelixApp.renderSettingsPage();}">${global.HelixDevTools && global.HelixDevTools.isDevMode() ? 'Disable Developer Mode' : 'Enable Developer Mode'}</button>
+          ${global.HelixDevTools && global.HelixDevTools.isDevMode() ? `<button class="btn-primary btn-sm" onclick="HelixApp.navigate('developer')">Open Developer Settings</button><a class="btn-secondary btn-sm" href="monitor.html" target="_blank" rel="noopener noreferrer">Open Live Monitor ↗</a>` : ''}
+        </div>
+      </div>
     `;
 
     global.HelixStorage.getOfflineStorageStats().then((stats) => {
@@ -2108,6 +2211,12 @@
     App.state = global.HelixStorage.loadLocalState(App.currentUser);
     App.applyTheme(App.state.theme || 'ivory');
     App.updateNavProfile();
+    if (global.HelixDevTools && typeof global.HelixDevTools.syncDevNavVisibility === 'function') {
+      global.HelixDevTools.syncDevNavVisibility();
+    }
+    if (global.HelixTelemetry) {
+      global.HelixTelemetry.emit('INFO', 'System', 'APP_BOOT', 'Helix Reader workspace initialized');
+    }
 
     const dropzone = document.getElementById('ebook-dropzone');
     const fileInput = document.getElementById('ebook-file-input');

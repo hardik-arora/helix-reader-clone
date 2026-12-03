@@ -557,6 +557,11 @@
     );
     const firstPara = (chapters[0] && chapters[0].paragraphs[0]) || '';
     const fmtUpper = (format || 'TXT').toUpperCase();
+    if (global.HelixTelemetry) {
+      global.HelixTelemetry.emit('SUCCESS', 'Importer', 'BOOK_IMPORT', `Parsed ${fmtUpper} personal import (${numPages || chapters.length} sections)`, {
+        meta: { format: fmtUpper, chapterCount: chapters.length, totalWords }
+      });
+    }
 
     return {
       id,

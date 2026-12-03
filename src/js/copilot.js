@@ -122,6 +122,22 @@
       setCopilotOutput(query, 'Opened Study Tools.', { action: 'NAVIGATE', page: 'tools' });
       return;
     }
+    if (q.includes('developer') || q.includes('dev mode') || q.includes('diagnostic')) {
+      if (global.HelixDevTools) global.HelixDevTools.setDevMode(true, true);
+      setCopilotOutput(query, 'Developer Mode unlocked and opened.', { action: 'OPEN_DEVELOPER_SETTINGS' });
+      return;
+    }
+    if (q.includes('telemetry') || q.includes('monitor')) {
+      if (global.HelixDevTools) global.HelixDevTools.setDevMode(true, false);
+      setCopilotOutput(query, 'Opening Live Telemetry Monitor (local browser channel).', { action: 'OPEN_MONITOR', target: 'monitor.html' });
+      window.open('monitor.html', '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if (q.includes('bionic')) {
+      global.HelixReader.toggleBionic();
+      setCopilotOutput(query, 'Toggled Bionic Reading mode.', { action: 'TOGGLE_BIONIC' });
+      return;
+    }
 
     if (q.startsWith('open ') || q.startsWith('read ')) {
       const targetTitle = q.replace(/^(open book|read book|open|read)\s+/i, '').trim();

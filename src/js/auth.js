@@ -121,7 +121,65 @@
   function setActiveSession(username, method) {
     global.HelixStorage.safeStore.setItem(SESSION_KEY, username);
     global.HelixStorage.recordLocalTelemetry(username, method);
+    if (global.HelixTelemetry) {
+      global.HelixTelemetry.emit('SUCCESS', 'Auth', 'AUTH_SIGNIN', `Activated local profile session via ${method}`, {
+        meta: { method, isGuest: username === 'Guest Reader' }
+      });
+    }
     global.HelixApp.loadUserSession(username);
+  }
+
+  function toggleRecoveryBox(forceState) {
+    const box = document.getElementById('auth-recovery-box');
+    if (!box) return;
+    const show = typeof forceState === 'boolean' ? forceState : box.style.display === 'none';
+    box.style.display = show ? 'block' : 'none';
+  }
+
+  async function handleLocalPasswordReset(e) {
+    if (e) e.preventDefault();
+    const app = global.HelixApp;
+    const idInput = document.getElementById('recovery-username');
+    const newPwInput = document.getElementById('recovery-new-password');
+    if (!idInput || !newPwInput) return;
+    const id = idInput.value.trim();
+    const newPw = newPwInput.value;
+    if (!id || newPw.length < 6) {
+      app.showNotification('Enter your existing local username and a new password (min 6 chars).');
+      return;
+    }
+    const users = getUsers();
+    const user = users.find((u) => u.username.toLowerCase() === id.toLowerCase() || (u.email && u.email.toLowerCase() === id.toLowerCase()));
+    if (!user) {
+      app.showNotification('No local account matches that username. You can create a new account or continue as Guest.');
+      return;
+    }
+    const derived = await global.HelixSecurity.hashPassword(newPw);
+    user.passwordHash = derived.hash;
+    user.passwordSalt = derived.salt;
+    user.alg = derived.alg;
+    user.updatedAt = new Date().toISOString();
+    saveUsers(users);
+    if (global.HelixTelemetry) {
+      global.HelixTelemetry.emit('INFO', 'Auth', 'AUTH_LOCAL_RESET', 'Updated salted PBKDF2 local profile hash');
+    }
+    idInput.value = '';
+    newPwInput.value = '';
+    toggleRecoveryBox(false);
+    app.showNotification('Local profile password updated with PBKDF2-SHA256. Sign in with your new password.');
+  }
+
+  function attemptExternalOAuth(provider) {
+    const app = global.HelixApp;
+    const notice = document.getElementById('auth-oauth-notice');
+    if (notice) {
+      notice.style.display = 'block';
+      notice.innerHTML = `<strong>${global.HelixSecurity.escapeHtml(provider)} Sign-In Notice:</strong> OAuth 2.0 client secrets cannot be bundled safely inside a static GitHub Pages client. To protect your credentials, Helix Reader v2 never prompts for third-party passwords or PINs. <button type="button" class="btn-secondary btn-sm" style="margin-top:0.45rem;" onclick="HelixAuth.continueAsGuest()">Continue Instant Guest Session →</button>`;
+    }
+    if (global.HelixTelemetry) {
+      global.HelixTelemetry.emit('INFO', 'Auth', 'AUTH_OAUTH_NOTICE', `Displayed static-host OAuth notice for ${provider} (zero credentials collected)`);
+    }
+    if (app) app.showNotification(`${provider} OAuth unavailable on static hosts; use Local Account or Guest Mode.`);
   }
 
   function getActiveUsername() {
@@ -187,6 +245,9 @@
     togglePasswordVisibility,
     handleAuthSubmit,
     continueAsGuest,
+    toggleRecoveryBox,
+    handleLocalPasswordReset,
+    attemptExternalOAuth,
     getActiveUsername,
     logoutUser,
     exportLibraryBackup,

@@ -3,80 +3,469 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Helix Reader — Local Activity Monitor</title>
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self';" />
+  <title>Helix Reader — Live Observability &amp; Telemetry Monitor</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📊</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="src/css/themes.css" />
   <link rel="stylesheet" href="src/css/styles.css" />
-  <script src="src/js/security.js" defer></script>
-  <script src="src/js/storage.js" defer></script>
+  <script src="src/js/security.js"></script>
+  <script src="src/js/telemetry.js"></script>
+  <style>
+    .mon-shell { max-width: 1320px; margin: 0 auto; padding: 1.5rem 1.25rem 3.5rem; }
+    .mon-topbar {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.9rem;
+      padding-bottom: 1rem; margin-bottom: 1.25rem; border-bottom: 1px solid var(--border);
+    }
+    .mon-local-pill {
+      display: inline-flex; align-items: center; gap: 0.45rem;
+      padding: 0.28rem 0.7rem; border-radius: 999px; font-size: 0.74rem; font-weight: 700;
+      background: var(--bg2); border: 1px solid var(--accent); color: var(--accent);
+    }
+    .mon-live-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--accent2);
+      display: inline-block; animation: monPulse 1.6s infinite;
+    }
+    .mon-live-dot.paused { background: var(--text3); animation: none; }
+    @keyframes monPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+    .mon-kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 0.85rem; margin-bottom: 1.35rem;
+    }
+    .mon-kpi-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.9rem 1rem;
+    }
+    .mon-kpi-val { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 1.75rem; font-weight: 700; line-height: 1.15; margin-top: 0.2rem; }
+    .mon-kpi-sub { font-size: 0.73rem; color: var(--text3); margin-top: 0.25rem; }
+    .mon-charts-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;
+    }
+    .mon-chart-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.95rem 1.05rem;
+    }
+    .mon-chart-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.55rem; }
+    .mon-chart-title { font-size: 0.86rem; font-weight: 700; }
+    .mon-chart-stat { font-family: 'JetBrains Mono', monospace; font-size: 0.74rem; color: var(--accent2); }
+    .mon-svg { width: 100%; height: 112px; display: block; overflow: visible; }
+    .mon-filter-bar {
+      display: grid; grid-template-columns: 1.5fr repeat(3, minmax(130px, 0.75fr)) auto auto;
+      gap: 0.55rem; margin-bottom: 0.85rem; align-items: center;
+    }
+    @media (max-width: 900px) {
+      .mon-filter-bar { grid-template-columns: 1fr 1fr; }
+    }
+    .mon-log-stream {
+      max-height: 440px; overflow-y: auto; border: 1px solid var(--border);
+      border-radius: var(--radius-md); background: var(--bg2);
+    }
+    .mon-log-row {
+      display: grid; grid-template-columns: 92px 84px 110px 1fr auto; gap: 0.6rem; align-items: center;
+      padding: 0.58rem 0.85rem; border-bottom: 1px solid var(--border); font-size: 0.78rem;
+    }
+    .mon-log-row:last-child { border-bottom: none; }
+    @media (max-width: 720px) {
+      .mon-log-row { grid-template-columns: 1fr auto; }
+    }
+    .sev-pill {
+      display: inline-block; padding: 0.14rem 0.48rem; border-radius: 999px; font-size: 0.68rem;
+      font-weight: 700; font-family: 'JetBrains Mono', monospace; text-align: center;
+    }
+    .sev-DEBUG { background: rgba(100,116,139,0.16); color: var(--text2); }
+    .sev-INFO { background: rgba(59,130,246,0.14); color: #2563eb; }
+    .sev-SUCCESS { background: rgba(22,163,74,0.14); color: var(--accent); }
+    .sev-WARNING { background: rgba(202,138,4,0.18); color: #b45309; }
+    .sev-ERROR, .sev-CRITICAL { background: rgba(220,38,38,0.15); color: #dc2626; }
+  </style>
 </head>
-<body class="dark-theme">
-  <div class="container" style="padding-bottom:3rem;">
-    <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:1rem; margin-bottom:2rem;">
+<body class="ivory-theme">
+  <div class="mon-shell">
+    <header class="mon-topbar">
       <div>
-        <h1 style="font-family:var(--heading-font); font-size:2rem; font-weight:800;">📊 Helix Local Activity Monitor</h1>
-        <p style="font-size:0.86rem; color:var(--text3);">100% client-side session log stored exclusively in your browser (isolated from external/upstream databases).</p>
+        <div class="welcome-eyebrow">Helix Reader v2 · Observability Subsystem</div>
+        <h1 class="section-heading-lg" style="margin-bottom:0.35rem;">Live Telemetry Monitor</h1>
+        <div class="mon-local-pill">
+          <span class="mon-live-dot" id="mon-live-dot"></span>
+          <span>Local Browser Observability · Real Session &amp; Cross-Tab Events (Zero External Backends)</span>
+        </div>
       </div>
-      <div style="display:flex; gap:0.6rem;">
-        <button class="btn-secondary btn-sm" onclick="refreshMonitor()">🔄 Refresh</button>
-        <button class="btn-secondary btn-sm" style="color:var(--coral);" onclick="clearLocalLogs()">🗑️ Clear Local Logs</button>
-        <a class="btn-primary btn-sm" href="index.html">← Back to Helix Reader</a>
+      <div style="display:flex; gap:0.55rem; flex-wrap:wrap; align-items:center;">
+        <button class="btn-secondary btn-sm" id="mon-stream-btn" onclick="HelixMonitor.toggleStream()">Live Streaming: ON</button>
+        <button class="btn-secondary btn-sm" id="mon-pause-btn" onclick="HelixMonitor.togglePause()">Pause Feed</button>
+        <button class="btn-secondary btn-sm" id="mon-autoscroll-btn" onclick="HelixMonitor.toggleAutoScroll()">Auto-Scroll: ON</button>
+        <button class="btn-secondary btn-sm" onclick="HelixMonitor.toggleTheme()">Theme</button>
+        <a class="btn-primary btn-sm" href="index.html#developer">Developer Settings</a>
+        <a class="btn-secondary btn-sm" href="index.html">Back to Library</a>
       </div>
-    </div>
+    </header>
 
-    <div class="dashboard-panel" style="margin-bottom:2rem;">
-      <div class="dash-stat-item"><div class="dash-stat-icon">👥</div><div><span class="dash-stat-val" id="stat-total">0</span><span class="dash-stat-lbl">Local Sessions</span></div></div>
-      <div class="dash-stat-item"><div class="dash-stat-icon">🔐</div><div><span class="dash-stat-val" id="stat-accounts">0</span><span class="dash-stat-lbl">Local Accounts</span></div></div>
-      <div class="dash-stat-item"><div class="dash-stat-icon">🍃</div><div><span class="dash-stat-val" id="stat-guest">0</span><span class="dash-stat-lbl">Guest Sessions</span></div></div>
-    </div>
+    <section aria-label="Live System Overview">
+      <div class="mon-kpi-grid" id="mon-kpi-grid"></div>
+    </section>
 
-    <div class="tool-card">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; margin-bottom:1rem;">
-        <h3 style="font-family:var(--heading-font); font-size:1.3rem;">Recent Local Events</h3>
-        <input type="text" id="monitor-filter" placeholder="Filter by user or method..." oninput="refreshMonitor()" style="padding:0.5rem 0.85rem; border-radius:8px; border:1px solid var(--border); background:var(--bg2);" />
+    <section aria-label="Real-Data Performance Charts">
+      <div class="mon-charts-grid" id="mon-charts-grid"></div>
+    </section>
+
+    <section class="editorial-card" aria-label="Streaming Event Log">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.65rem; margin-bottom:0.85rem;">
+        <div>
+          <h2 class="section-heading">Streaming Observability Log</h2>
+          <div style="font-size:0.76rem; color:var(--text3);" id="mon-stream-subtitle">Subscribed to BroadcastChannel + cross-tab localStorage updates. Sensitive data is redacted automatically.</div>
+        </div>
+        <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+          <button class="btn-secondary btn-sm" onclick="HelixMonitor.exportJson()">Export JSON</button>
+          <button class="btn-secondary btn-sm" onclick="HelixMonitor.exportCsv()">Export CSV</button>
+          <button class="btn-secondary btn-sm" style="color:var(--coral);" onclick="HelixMonitor.clearLogs()">Clear Logs</button>
+        </div>
       </div>
-      <div id="monitor-log-list"></div>
-    </div>
+
+      <div class="mon-filter-bar">
+        <input type="text" id="mon-search-input" class="header-search-input" style="border-radius:var(--radius-sm); padding-left:0.85rem;" placeholder="Search events, providers, or categories..." oninput="HelixMonitor.render()" />
+        <select id="mon-sev-filter" class="editorial-select" onchange="HelixMonitor.render()">
+          <option value="ALL">Severity: All</option>
+          <option value="DEBUG">DEBUG</option>
+          <option value="INFO">INFO</option>
+          <option value="SUCCESS">SUCCESS</option>
+          <option value="WARNING">WARNING</option>
+          <option value="ERROR">ERROR</option>
+          <option value="CRITICAL">CRITICAL</option>
+        </select>
+        <select id="mon-comp-filter" class="editorial-select" onchange="HelixMonitor.render()">
+          <option value="ALL">Component: All</option>
+        </select>
+        <select id="mon-cat-filter" class="editorial-select" onchange="HelixMonitor.render()">
+          <option value="ALL">Category: All</option>
+        </select>
+        <span class="dev-mono" id="mon-count-badge">0 events</span>
+      </div>
+
+      <div class="mon-log-stream" id="mon-log-stream" role="log" aria-live="polite"></div>
+    </section>
   </div>
 
   <script>
-    function refreshMonitor() {
+    (function () {
+      'use strict';
       const { escapeHtml } = window.HelixSecurity;
-      const logs = window.HelixStorage.getLocalTelemetry();
-      const users = JSON.parse(window.HelixStorage.safeStore.getItem('helix_v2_users') || '[]');
-      const filter = (document.getElementById('monitor-filter').value || '').toLowerCase().trim();
+      const tel = window.HelixTelemetry;
 
-      document.getElementById('stat-total').textContent = logs.length;
-      document.getElementById('stat-accounts').textContent = users.length;
-      document.getElementById('stat-guest').textContent = logs.filter((l) => String(l.method).toLowerCase().includes('guest')).length;
+      let streaming = true;
+      let paused = false;
+      let autoScroll = true;
 
-      const filtered = logs.filter(
-        (l) => !filter || String(l.user).toLowerCase().includes(filter) || String(l.method).toLowerCase().includes(filter)
-      );
-      const listEl = document.getElementById('monitor-log-list');
-      listEl.innerHTML = filtered.length
-        ? filtered
-            .map(
-              (l) => `
-          <div class="record-card">
-            <div>
-              <strong>${escapeHtml(l.user)}</strong>
-              <span class="detail-meta-chip" style="margin-left:0.5rem;">${escapeHtml(l.method)}</span>
-            </div>
-            <span style="font-size:0.8rem; color:var(--text3);">${escapeHtml(new Date(l.time).toLocaleString())}</span>
-          </div>`
-            )
-            .join('')
-        : '<p style="text-align:center; padding:2rem 0; color:var(--text3);">No local session activity recorded yet.</p>';
-    }
-
-    function clearLocalLogs() {
-      if (confirm('Clear local browser activity logs?')) {
-        window.HelixStorage.safeStore.removeItem('helix_v2_telemetry');
-        refreshMonitor();
+      function syncThemeFromApp() {
+        let prefTheme = 'ivory';
+        try {
+          const user = window.localStorage.getItem('helix_active_user') || 'Guest Reader';
+          const raw = window.localStorage.getItem(`helix_v2_state_${user}`);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.theme) prefTheme = parsed.theme;
+          }
+        } catch (_) {}
+        const dark = prefTheme === 'charcoal' || prefTheme === 'dark';
+        document.body.classList.remove('ivory-theme', 'charcoal-theme', 'sepia-theme');
+        document.body.classList.add(dark ? 'charcoal-theme' : (prefTheme === 'sepia' ? 'sepia-theme' : 'ivory-theme'));
       }
-    }
 
-    document.addEventListener('DOMContentLoaded', refreshMonitor);
+      function toggleTheme() {
+        const isDark = document.body.classList.contains('charcoal-theme');
+        document.body.classList.remove('ivory-theme', 'charcoal-theme', 'sepia-theme');
+        document.body.classList.add(isDark ? 'ivory-theme' : 'charcoal-theme');
+      }
+
+      function renderLineSvg(points, strokeColor, emptyLabel) {
+        if (!points || points.length === 0) {
+          return `<div style="height:112px; display:flex; align-items:center; justify-content:center; font-size:0.78rem; color:var(--text3);">${escapeHtml(emptyLabel)}</div>`;
+        }
+        const vals = points.map((p) => Number(p.v || 0));
+        const maxV = Math.max(1, ...vals);
+        const minV = Math.min(0, ...vals);
+        const range = Math.max(1, maxV - minV);
+        const w = 300;
+        const h = 96;
+        const coords = vals.map((v, idx) => {
+          const x = vals.length === 1 ? w / 2 : (idx / (vals.length - 1)) * w;
+          const y = h - ((v - minV) / range) * (h - 14) - 7;
+          return `${x.toFixed(1)},${y.toFixed(1)}`;
+        });
+        const dots = coords.map((pt, idx) => {
+          const [cx, cy] = pt.split(',');
+          return `<circle cx="${cx}" cy="${cy}" r="3" fill="${strokeColor}"><title>${vals[idx]}</title></circle>`;
+        }).join('');
+        return `
+          <svg class="mon-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+            <line x1="0" y1="${h - 7}" x2="${w}" y2="${h - 7}" stroke="var(--border)" stroke-width="1" />
+            <polyline fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${coords.join(' ')}" />
+            ${dots}
+          </svg>`;
+      }
+
+      function renderBarSvg(series, barColor, emptyLabel) {
+        if (!series || series.length === 0) {
+          return `<div style="height:112px; display:flex; align-items:center; justify-content:center; font-size:0.78rem; color:var(--text3);">${escapeHtml(emptyLabel)}</div>`;
+        }
+        const vals = series.slice(-24).map((p) => Number(p.v || 0));
+        const maxV = Math.max(1, ...vals);
+        const w = 300;
+        const h = 96;
+        const bw = Math.max(4, (w / Math.max(6, vals.length)) - 3);
+        const rects = vals.map((v, idx) => {
+          const bh = Math.max(4, (v / maxV) * (h - 16));
+          const x = idx * (w / Math.max(1, vals.length));
+          const y = h - bh - 4;
+          return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${barColor}"><title>${v}</title></rect>`;
+        }).join('');
+        return `<svg class="mon-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${rects}</svg>`;
+      }
+
+      function renderCacheChart(hits, misses) {
+        const total = hits + misses;
+        if (total === 0) {
+          return `<div style="height:112px; display:flex; align-items:center; justify-content:center; font-size:0.78rem; color:var(--text3);">No cache telemetry sampled yet</div>`;
+        }
+        const hitPct = Math.round((hits / total) * 100);
+        const missPct = 100 - hitPct;
+        return `
+          <div style="height:112px; display:flex; flex-direction:column; justify-content:center; gap:0.65rem;">
+            <div>
+              <div style="display:flex; justify-content:space-between; font-size:0.76rem; margin-bottom:0.2rem;">
+                <span>Cache Hits (${hits})</span><strong>${hitPct}%</strong>
+              </div>
+              <div style="height:12px; border-radius:999px; background:var(--bg2); overflow:hidden;">
+                <div style="height:100%; width:${hitPct}%; background:var(--accent);"></div>
+              </div>
+            </div>
+            <div>
+              <div style="display:flex; justify-content:space-between; font-size:0.76rem; margin-bottom:0.2rem;">
+                <span>Network Fetches / Misses (${misses})</span><strong>${missPct}%</strong>
+              </div>
+              <div style="height:12px; border-radius:999px; background:var(--bg2); overflow:hidden;">
+                <div style="height:100%; width:${missPct}%; background:var(--accent2);"></div>
+              </div>
+            </div>
+          </div>`;
+      }
+
+      function formatUptime(sec) {
+        const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+        const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        return `${h}:${m}:${s}`;
+      }
+
+      function syncDropdownOptions(events) {
+        const compSel = document.getElementById('mon-comp-filter');
+        const catSel = document.getElementById('mon-cat-filter');
+        if (compSel) {
+          const cur = compSel.value;
+          const comps = Array.from(new Set(events.map((e) => e.component).filter(Boolean))).sort();
+          compSel.innerHTML = `<option value="ALL">Component: All</option>` + comps.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+          if (comps.includes(cur)) compSel.value = cur;
+        }
+        if (catSel) {
+          const cur = catSel.value;
+          const cats = Array.from(new Set(events.map((e) => e.category).filter(Boolean))).sort();
+          catSel.innerHTML = `<option value="ALL">Category: All</option>` + cats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+          if (cats.includes(cur)) catSel.value = cur;
+        }
+      }
+
+      function render() {
+        if (!tel) return;
+        const m = tel.getMetrics();
+        const events = tel.getEvents();
+        syncDropdownOptions(events);
+
+        const recentErrs = events.filter((e) => e.severity === 'ERROR' || e.severity === 'CRITICAL').length;
+        const avgLat = m.latencySeries.length
+          ? Math.round(m.latencySeries.reduce((a, b) => a + Number(b.v || 0), 0) / m.latencySeries.length)
+          : 0;
+        const avgReader = m.readerInitSeries.length
+          ? Math.round(m.readerInitSeries.reduce((a, b) => a + Number(b.v || 0), 0) / m.readerInitSeries.length)
+          : 0;
+        const errRate = m.totalRequests > 0 ? ((m.failedRequests / m.totalRequests) * 100).toFixed(1) : '0.0';
+        const cacheTot = (m.cacheHits || 0) + (m.cacheMisses || 0);
+        const cacheRate = cacheTot > 0 ? Math.round((m.cacheHits / cacheTot) * 100) : 0;
+        const healthState = recentErrs > 2 ? 'Degraded' : (navigator.onLine ? 'Healthy' : 'Offline Mode');
+
+        const kpiGrid = document.getElementById('mon-kpi-grid');
+        if (kpiGrid) {
+          kpiGrid.innerHTML = `
+            <div class="mon-kpi-card"><span class="meta-cell-label">Application Health</span><div class="mon-kpi-val">${escapeHtml(healthState)}</div><div class="mon-kpi-sub">${recentErrs} error events in buffer</div></div>
+            <div class="mon-kpi-card"><span class="meta-cell-label">Active Session</span><div class="mon-kpi-val">${formatUptime(tel.getUptimeSeconds())}</div><div class="mon-kpi-sub">${navigator.onLine ? 'Network Online' : 'Offline'} · Local Tab Sync</div></div>
+            <div class="mon-kpi-card"><span class="meta-cell-label">API Requests</span><div class="mon-kpi-val">${m.totalRequests || 0}</div><div class="mon-kpi-sub">OK: ${m.successRequests || 0} · Fail: ${m.failedRequests || 0}</div></div>
+            <div class="mon-kpi-card"><span class="meta-cell-label">Avg Latency</span><div class="mon-kpi-val">${avgLat} ms</div><div class="mon-kpi-sub">Error rate: ${errRate}%</div></div>
+            <div class="mon-kpi-card"><span class="meta-cell-label">Cache Efficiency</span><div class="mon-kpi-val">${cacheRate}%</div><div class="mon-kpi-sub">${m.cacheHits || 0} hits / ${m.cacheMisses || 0} misses</div></div>
+            <div class="mon-kpi-card"><span class="meta-cell-label">Books Opened</span><div class="mon-kpi-val">${m.booksOpened || 0}</div><div class="mon-kpi-sub">Avg init: ${avgReader} ms</div></div>
+            <div class="mon-kpi-card"><span class="meta-cell-label">Searches Executed</span><div class="mon-kpi-val">${m.searchRequests || 0}</div><div class="mon-kpi-sub">Federated &amp; local queries</div></div>
+          `;
+        }
+
+        const chartsGrid = document.getElementById('mon-charts-grid');
+        if (chartsGrid) {
+          const latLatest = m.latencySeries.length ? m.latencySeries[m.latencySeries.length - 1].v + ' ms' : '—';
+          const errLatest = m.errorRateSeries.length ? m.errorRateSeries[m.errorRateSeries.length - 1].v + '%' : '0%';
+          const searchLatest = m.searchSeries.length ? m.searchSeries[m.searchSeries.length - 1].v + ' hits' : '0 hits';
+          const readerLatest = m.readerInitSeries.length ? m.readerInitSeries[m.readerInitSeries.length - 1].v + ' ms' : '—';
+          const resLatest = m.resourceSeries.length ? m.resourceSeries[m.resourceSeries.length - 1].v + ' ms' : '—';
+
+          chartsGrid.innerHTML = `
+            <div class="mon-chart-card">
+              <div class="mon-chart-head"><span class="mon-chart-title">API Latency Over Time</span><span class="mon-chart-stat">${latLatest}</span></div>
+              ${renderLineSvg(m.latencySeries, '#2f5d50', 'Run a search or API probe to capture latency samples')}
+            </div>
+            <div class="mon-chart-card">
+              <div class="mon-chart-head"><span class="mon-chart-title">Error Rate Over Time</span><span class="mon-chart-stat">${errLatest}</span></div>
+              ${renderLineSvg(m.errorRateSeries, '#b45309', 'No error samples recorded')}
+            </div>
+            <div class="mon-chart-card">
+              <div class="mon-chart-head"><span class="mon-chart-title">Search Result Volume</span><span class="mon-chart-stat">${searchLatest}</span></div>
+              ${renderBarSvg(m.searchSeries, '#a67c52', 'Execute catalog searches to record query volume')}
+            </div>
+            <div class="mon-chart-card">
+              <div class="mon-chart-head"><span class="mon-chart-title">Reader Initialization Speed</span><span class="mon-chart-stat">${readerLatest}</span></div>
+              ${renderLineSvg(m.readerInitSeries, '#2563eb', 'Open a book in Studio Reader to capture init timings')}
+            </div>
+            <div class="mon-chart-card">
+              <div class="mon-chart-head"><span class="mon-chart-title">Cache Hit vs Cache Miss Ratio</span><span class="mon-chart-stat">${cacheRate}%</span></div>
+              ${renderCacheChart(m.cacheHits || 0, m.cacheMisses || 0)}
+            </div>
+            <div class="mon-chart-card">
+              <div class="mon-chart-head"><span class="mon-chart-title">Resource &amp; Asset Load Timings</span><span class="mon-chart-stat">${resLatest}</span></div>
+              ${renderBarSvg(m.resourceSeries, '#4f46e5', 'Bundled assets and resources will appear here')}
+            </div>
+          `;
+        }
+
+        const q = (document.getElementById('mon-search-input')?.value || '').trim().toLowerCase();
+        const sevFilter = document.getElementById('mon-sev-filter')?.value || 'ALL';
+        const compFilter = document.getElementById('mon-comp-filter')?.value || 'ALL';
+        const catFilter = document.getElementById('mon-cat-filter')?.value || 'ALL';
+
+        const filtered = events.filter((e) => {
+          if (sevFilter !== 'ALL' && e.severity !== sevFilter) return false;
+          if (compFilter !== 'ALL' && e.component !== compFilter) return false;
+          if (catFilter !== 'ALL' && e.category !== catFilter) return false;
+          if (q) {
+            const hay = `${e.severity} ${e.component} ${e.category} ${e.description} ${e.provider || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        const countBadge = document.getElementById('mon-count-badge');
+        if (countBadge) countBadge.textContent = `${filtered.length} / ${events.length} events`;
+
+        const streamEl = document.getElementById('mon-log-stream');
+        if (streamEl) {
+          if (filtered.length === 0) {
+            streamEl.innerHTML = `<div style="padding:2rem; text-align:center; color:var(--text3); font-size:0.84rem;">No telemetry events match your current filters.</div>`;
+          } else {
+            streamEl.innerHTML = filtered
+              .map((ev, idx) => {
+                const timeStr = new Date(ev.timestamp).toLocaleTimeString();
+                const dur = ev.durationMs !== null && ev.durationMs !== undefined ? ` · ${ev.durationMs}ms` : '';
+                return `
+                  <div class="mon-log-row" data-evt-id="${escapeHtml(ev.id)}">
+                    <span class="dev-mono">${escapeHtml(timeStr)}</span>
+                    <span class="sev-pill sev-${escapeHtml(ev.severity)}">${escapeHtml(ev.severity)}</span>
+                    <span style="font-weight:700;">${escapeHtml(ev.component)} <span style="opacity:0.65; font-weight:500;">· ${escapeHtml(ev.category)}</span></span>
+                    <span>${escapeHtml(ev.description)}${escapeHtml(dur)}</span>
+                    <button type="button" class="btn-secondary btn-sm" style="padding:0.18rem 0.5rem; font-size:0.7rem;" data-idx="${idx}" onclick="HelixMonitor.copyEvent('${escapeHtml(ev.id)}')">Copy</button>
+                  </div>`;
+              })
+              .join('');
+            if (autoScroll && !paused) streamEl.scrollTop = 0;
+          }
+        }
+      }
+
+      function toggleStream() {
+        streaming = !streaming;
+        const btn = document.getElementById('mon-stream-btn');
+        const dot = document.getElementById('mon-live-dot');
+        if (btn) btn.textContent = `Live Streaming: ${streaming ? 'ON' : 'OFF'}`;
+        if (dot) dot.classList.toggle('paused', !streaming || paused);
+        if (streaming && !paused) render();
+      }
+
+      function togglePause() {
+        paused = !paused;
+        const btn = document.getElementById('mon-pause-btn');
+        const dot = document.getElementById('mon-live-dot');
+        if (btn) btn.textContent = paused ? 'Resume Feed' : 'Pause Feed';
+        if (dot) dot.classList.toggle('paused', !streaming || paused);
+        if (!paused) render();
+      }
+
+      function toggleAutoScroll() {
+        autoScroll = !autoScroll;
+        const btn = document.getElementById('mon-autoscroll-btn');
+        if (btn) btn.textContent = `Auto-Scroll: ${autoScroll ? 'ON' : 'OFF'}`;
+      }
+
+      function copyEvent(evtId) {
+        if (!tel) return;
+        const ev = tel.getEvents().find((e) => e.id === evtId);
+        if (!ev) return;
+        const payload = JSON.stringify(ev, null, 2);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(payload).catch(() => {});
+        }
+      }
+
+      function downloadFile(content, mime, filename) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      function exportJson() {
+        if (!tel) return;
+        downloadFile(tel.exportEventsJson(), 'application/json', `helix-telemetry-${new Date().toISOString().slice(0, 10)}.json`);
+      }
+
+      function exportCsv() {
+        if (!tel) return;
+        downloadFile(tel.exportEventsCsv(), 'text/csv;charset=utf-8', `helix-telemetry-${new Date().toISOString().slice(0, 10)}.csv`);
+      }
+
+      function clearLogs() {
+        if (!tel || !window.confirm('Clear all local observability events and reset metrics?')) return;
+        tel.clearAllObservabilityLogs();
+        render();
+      }
+
+      window.HelixMonitor = {
+        render,
+        toggleStream,
+        togglePause,
+        toggleAutoScroll,
+        toggleTheme,
+        copyEvent,
+        exportJson,
+        exportCsv,
+        clearLogs
+      };
+
+      syncThemeFromApp();
+      render();
+      if (tel) {
+        tel.subscribe(() => {
+          if (streaming && !paused) render();
+        });
+      }
+      setInterval(() => {
+        if (streaming && !paused) render();
+      }, 1500);
+    })();
   </script>
 </body>
 </html>

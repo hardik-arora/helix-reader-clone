@@ -10,6 +10,12 @@
   - NEVER force-push, delete branches, or bypass repository protections.
   - NEVER merge to `main` or deploy without explicit user authorization.
 
+## Mandatory Preserved Features (Non-Negotiable)
+No future development milestone may remove, hide permanently, or disable **Developer Settings**, **Developer Mode**, **Live Telemetry Logs**, the **Monitoring Dashboard (`monitor.html`)**, **Global Federated Book Search**, the **Studio Reader** (including **Bionic Reading**, **Text-to-Speech**, **Dictionary**, **Highlights & Notes**, **Bookmarks**, **Reading Progress**, **Reading Customization**, **Comprehension Quizzes**, and **Personal Book Imports**), or the legitimate **Login Experience** without explicit user authorization.
+- **Developer Access & Safety**: Maintain clean Developer Mode unlock (including 5-click logo trigger and Settings access) without hardcoded plaintext developer passcodes. Feature flags must never bypass security controls, sanitization, authentication, or copyright restrictions.
+- **Observability Privacy**: Telemetry tools diagnose software health strictly in local/clone-authorized storage (`BroadcastChannel` + bounded `localStorage`) and must NEVER record or expose passwords, PINs, tokens, cookies, API keys, private document contents, highlights, notes, raw search strings, keystrokes, or precise locations. Do not portray local browser metrics as global worldwide traffic.
+- **Global Search Truthfulness**: Never fabricate or hardcode unverified global catalogue counts (such as `"158,000,000+"`). Only surface live provider-reported index totals alongside explicit provider attribution and accurate 8-state availability labels.
+
 ## Technical Constraints & Stack
 - **Static Hosting**: Must remain 100% compatible with GitHub Pages static hosting (no mandatory server runtime or build step required to open `index.html`).
 - **Modular Vanilla Architecture**: Keep `index.html` clean and modularized into `src/css/*.css`, `src/js/*.js`, and `data/*.json` using standard browser-native JavaScript (`defer` or ES modules/classic scripts compatible with both HTTP servers and static hosts) and CSS custom properties.

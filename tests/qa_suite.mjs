@@ -559,6 +559,106 @@ async function run() {
     assert(readReloadAudit.hashReadRestored && readReloadAudit.restoredChapterIdx === 3 && readReloadAudit.verifiedCount === 40 && Object.values(readReloadAudit.sampleOk).every(Boolean), 'Mid-reading reload or full manifest audit failed: ' + JSON.stringify(readReloadAudit));
     logPass('READ_RELOAD_AND_ALL_BUNDLES', readReloadAudit);
 
+    // 10. Milestone 14: Developer Mode 5-Click Activation, Control Centre, HUD Overlay & Health Check
+    const devAudit = await evalJs(`(async () => {
+      const initHidden = getComputedStyle(document.getElementById('sb-developer')).display === 'none';
+      const brand = document.getElementById('sidebar-brand-trigger');
+      for (let i = 0; i < 5; i++) brand.click();
+      await new Promise(r => setTimeout(r, 150));
+      const unlocked = HelixDevTools.isDevMode() && getComputedStyle(document.getElementById('sb-developer')).display !== 'none';
+      const html = document.getElementById('developer-content-target')?.textContent || '';
+      const has6Panels = ['System Information', 'Feature Flags', 'API Diagnostics', 'Storage Management', 'Reader Diagnostics', 'Debugging Tools'].every(s => html.includes(s));
+      const checks = await HelixDevTools.runHealthCheck();
+      HelixDevTools.toggleFlag('readerDiagnosticsOverlay', true);
+      await HelixReader.openBook('RES-FIC-0020');
+      const hudVisible = getComputedStyle(document.getElementById('reader-diag-overlay')).display !== 'none';
+      const hudText = document.getElementById('reader-diag-overlay')?.textContent || '';
+      HelixReader.closeReader();
+      HelixDevTools.toggleFlag('readerDiagnosticsOverlay', false);
+      return { initHidden, unlocked, has6Panels, healthPassed: checks.every(c => c.ok), hudVisible, hudHasEngine: hudText.includes('Engine:') };
+    })()`);
+    assert(devAudit.initHidden && devAudit.unlocked && devAudit.has6Panels && devAudit.healthPassed && devAudit.hudVisible && devAudit.hudHasEngine, 'Developer control centre audit failed: ' + JSON.stringify(devAudit));
+    logPass('DEV_MODE_AND_SETTINGS', devAudit);
+
+    // 11. Milestone 14: Privacy Redaction & Original Auth Login UX
+    const privacyAuthAudit = await evalJs(`(() => {
+      HelixApp.navigate('auth');
+      const hasForgot = Boolean(document.querySelector('#auth-login-form .auth-forgot-link'));
+      const oauthBtns = document.querySelectorAll('#auth-page .auth-oauth-btn').length;
+      HelixAuth.attemptExternalOAuth('Google');
+      const noticeText = document.getElementById('auth-oauth-notice')?.textContent || '';
+      HelixTelemetry.emit('INFO', 'Auth', 'PRIVACY_TEST', 'Authorization: Bearer tok_123456 password=MySecretPass99 highlight=sensitive');
+      const dumped = HelixTelemetry.exportEventsJson();
+      HelixApp.navigate('home');
+      return {
+        hasForgot,
+        oauthBtns,
+        noticeSafe: noticeText.includes('never prompts for third-party passwords'),
+        redactsSecrets: !dumped.includes('tok_123456') && !dumped.includes('MySecretPass99') && dumped.includes('[REDACTED]')
+      };
+    })()`);
+    assert(privacyAuthAudit.hasForgot && privacyAuthAudit.oauthBtns === 2 && privacyAuthAudit.noticeSafe && privacyAuthAudit.redactsSecrets, 'Privacy redaction or Auth UX audit failed: ' + JSON.stringify(privacyAuthAudit));
+    logPass('PRIVACY_REDACTION_AND_AUTH', privacyAuthAudit);
+
+    // 12. Milestone 14: Cross-Tab Live Observability (monitor.html) & JSON/CSV Exports
+    const monitorUrl = `http://127.0.0.1:${port}${SUBPATH}/monitor.html`;
+    const newTabRes = await fetch(`http://127.0.0.1:${cdpPort}/json/new?${encodeURIComponent(monitorUrl)}`, { method: 'PUT' });
+    const monTab = await newTabRes.json();
+    const monWs = new WebSocket(monTab.webSocketDebuggerUrl);
+    await new Promise((res, rej) => {
+      monWs.addEventListener('open', res, { once: true });
+      monWs.addEventListener('error', rej, { once: true });
+    });
+    let monMsgId = 1;
+    const monEval = (expression) => new Promise((resolve, reject) => {
+      const id = monMsgId++;
+      const handler = (ev) => {
+        const m = JSON.parse(ev.data);
+        if (m.id === id) {
+          monWs.removeEventListener('message', handler);
+          if (m.error) reject(new Error(m.error.message));
+          else resolve(m.result?.result?.value);
+        }
+      };
+      monWs.addEventListener('message', handler);
+      monWs.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
+    });
+    await monEval(`new Promise(r => { if (document.readyState === 'complete') r(); else window.addEventListener('load', r); })`);
+    await sleep(300);
+
+    const uniqueMarker = 'CROSS_TAB_PING_' + Date.now();
+    await evalJs(`HelixTelemetry.emit('SUCCESS', 'SyncTest', 'CROSS_TAB', '${uniqueMarker}')`);
+    await sleep(450);
+
+    const monAudit = await monEval(`(() => {
+      const kpiCount = document.querySelectorAll('#mon-kpi-grid .mon-kpi-card').length;
+      const chartCount = document.querySelectorAll('#mon-charts-grid .mon-chart-card').length;
+      const streamHtml = document.getElementById('mon-log-stream')?.textContent || '';
+      const csvOk = HelixTelemetry.exportEventsCsv().startsWith('timestamp,severity,component,category');
+      return { kpiCount, chartCount, syncedAcrossTabs: streamHtml.includes('${uniqueMarker}'), csvOk };
+    })()`);
+    try { monWs.close(); } catch (_) {}
+    await fetch(`http://127.0.0.1:${cdpPort}/json/close/${monTab.id}`, { method: 'PUT' }).catch(() => {});
+    assert(monAudit.kpiCount === 7 && monAudit.chartCount === 6 && monAudit.syncedAcrossTabs && monAudit.csvOk, 'Cross-tab live monitor audit failed: ' + JSON.stringify(monAudit));
+    logPass('CROSS_TAB_LIVE_MONITOR', monAudit);
+
+    // 13. Milestone 14: Federated Catalog Filters, Fuzzy Typo Matching & Copilot Commands
+    const browseCopilotAudit = await evalJs(`(() => {
+      const hasProv = document.querySelectorAll('#browse-provider-select option').length >= 6;
+      const hasYear = document.querySelectorAll('#browse-year-select option').length >= 6;
+      const has8Avail = document.querySelectorAll('#browse-avail-select option').length >= 9;
+      HelixApp.activeSearchQuery = 'Prid and Prejudce';
+      HelixApp.renderBrowsePage();
+      const fuzzyMatched = (document.getElementById('browse-results-grid')?.textContent || '').includes('Pride and Prejudice');
+      HelixApp.activeSearchQuery = '';
+      HelixCopilot.processInput('developer mode');
+      const copilotDev = document.getElementById('developer-page')?.classList.contains('active');
+      HelixApp.navigate('home');
+      return { hasProv, hasYear, has8Avail, fuzzyMatched, copilotDev };
+    })()`);
+    assert(browseCopilotAudit.hasProv && browseCopilotAudit.hasYear && browseCopilotAudit.has8Avail && browseCopilotAudit.fuzzyMatched && browseCopilotAudit.copilotDev, 'Browse filters or Copilot audit failed: ' + JSON.stringify(browseCopilotAudit));
+    logPass('BROWSE_FILTERS_FUZZY_AND_COPILOT', browseCopilotAudit);
+
     // Optional real screenshot capture for README documentation
     if (process.env.CAPTURE_SCREENSHOTS === '1') {
       const shotDir = path.join(REPO_ROOT, 'docs', 'screenshots');
