@@ -213,7 +213,9 @@
     const pagesNum = parseInt(raw.pages || raw.page_count, 10);
     const availabilityStatus = validateAvailabilitySource(raw, raw.availabilityStatus || determineAvailability(raw, pubYear));
     const fullTextAvailable = availabilityStatus === 'full_text';
-    const isPublicDomain = Boolean(raw.public_domain || raw.gutenberg_id || raw.wikisource_title || pubYear < 1928);
+    const isPublicDomain = raw.public_domain === false
+      ? false
+      : Boolean(raw.public_domain || raw.gutenberg_id || raw.wikisource_title || (!isNaN(yearNum) && yearNum < 1928));
 
     const formats = Array.isArray(raw.availableFormats) ? [...raw.availableFormats] : [];
     if (fullTextAvailable && !formats.includes('In-App Reader')) formats.push('In-App Reader');
@@ -306,6 +308,10 @@
       fullTextBundle: raw.fullTextBundle || (isPublicDomain && raw.id ? `data/books/${raw.id}.json` : ''),
       readingProgress: 0,
       excerpt: String(raw.excerpt || '').trim(),
+      purchaseUrl: String(raw.purchaseUrl || '').trim(),
+      googleInfoUrl: String(raw.googleInfoUrl || '').trim(),
+      ol_work_url: String(raw.ol_work_url || '').trim(),
+      previewLink: String(raw.previewLink || '').trim(),
       keywords,
       dictionary: dict,
       isCustom: Boolean(raw.isCustom),

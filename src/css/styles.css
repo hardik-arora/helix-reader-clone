@@ -1820,3 +1820,23 @@ mark.helix-hl-pink   { background: rgba(236, 72, 153, 0.3); }
   border-color: var(--accent);
   background: var(--bg2);
 }
+.showcase-row {
+  display: flex;
+  gap: 1rem;
+  overflow-x: auto;
+  padding: 0.25rem 0 0.75rem;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+.showcase-row > .book-card {
+  flex: 0 0 186px;
+  scroll-snap-align: start;
+}
+.profile-provider-badge {
+  display: inline-block;
+  margin-top: 0.2rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+

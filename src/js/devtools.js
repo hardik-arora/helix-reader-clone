@@ -7,6 +7,7 @@
 (function (global) {
   'use strict';
 
+  const DEV_PASSKEY_STORAGE = 'helix_v2_dev_passkey';
   const APP_VERSION = '2.4.0';
   const BUILD_VERSION = '2026.12.03-helix-v2';
   const GIT_COMMIT = 'helix-v2 (clone-isolated)';
@@ -14,6 +15,94 @@
   let logoClicks = 0;
   let logoResetTimer = null;
   let uptimeTimer = null;
+
+  function getSavedPasskeyRecord() {
+    try {
+      const raw = global.localStorage.getItem(DEV_PASSKEY_STORAGE);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function hasDevPasskey() {
+    const rec = getSavedPasskeyRecord();
+    return Boolean(rec && rec.passwordHash && rec.passwordSalt);
+  }
+
+  async function configureOrVerifyPasskey(passkeyInput) {
+    const val = String(passkeyInput || '').trim();
+    if (val.length < 6) {
+      throw new Error('Developer passkey must be at least 6 characters.');
+    }
+    const existing = getSavedPasskeyRecord();
+    if (!existing) {
+      const derived = await global.HelixSecurity.hashPassword(val);
+      const record = { passwordHash: derived.hash, passwordSalt: derived.salt, alg: derived.alg, createdAt: new Date().toISOString() };
+      global.localStorage.setItem(DEV_PASSKEY_STORAGE, JSON.stringify(record));
+      return { ok: true, setup: true };
+    }
+    const ok = await global.HelixSecurity.verifyPassword(val, existing);
+    if (!ok) {
+      if (global.HelixTelemetry) {
+        global.HelixTelemetry.emit('WARNING', 'Security', 'DEV_AUTH_DENIED', 'Rejected invalid developer passkey attempt');
+      }
+      throw new Error('Access denied: Incorrect developer passkey.');
+    }
+    return { ok: true, setup: false };
+  }
+
+  function closeDevAuthModal() {
+    const modal = document.getElementById('dev-auth-modal');
+    if (modal) modal.classList.remove('show');
+    const inp = document.getElementById('dev-passkey-input');
+    if (inp) inp.value = '';
+  }
+
+  function promptUnlockAndOpen() {
+    const fbStatus = global.HelixFirebase && global.HelixFirebase.getStatus();
+    if (fbStatus && fbStatus.isAdmin) {
+      setDevMode(true, true);
+      return;
+    }
+    const modal = document.getElementById('dev-auth-modal');
+    const desc = document.getElementById('dev-auth-desc');
+    const btn = document.getElementById('dev-auth-submit-btn');
+    const errEl = document.getElementById('dev-auth-error');
+    if (errEl) errEl.textContent = '';
+    if (!modal) {
+      return;
+    }
+    const configured = hasDevPasskey();
+    if (desc) {
+      desc.textContent = configured
+        ? 'Enter your clone PBKDF2-SHA256 Developer Passkey (or sign in with a Firebase Admin Custom Claim account) to unlock Developer Tools.'
+        : 'No local Developer Passkey is configured yet. Create a private clone Developer Passkey (min 6 characters, stored salted PBKDF2-SHA256) to protect Developer Settings & Local Monitor.';
+    }
+    if (btn) btn.textContent = configured ? 'Verify & Unlock' : 'Save Passkey & Unlock';
+    modal.classList.add('show');
+    setTimeout(() => document.getElementById('dev-passkey-input')?.focus(), 40);
+  }
+
+  async function submitDevAuth(e) {
+    if (e) e.preventDefault();
+    const inp = document.getElementById('dev-passkey-input');
+    const errEl = document.getElementById('dev-auth-error');
+    if (errEl) errEl.textContent = '';
+    try {
+      const res = await configureOrVerifyPasskey(inp ? inp.value : '');
+      closeDevAuthModal();
+      setDevMode(true, true);
+      if (global.HelixTelemetry) {
+        global.HelixTelemetry.emit('SUCCESS', 'Security', 'DEV_AUTH_OK', res.setup ? 'Configured clone developer passkey & unlocked Dev Mode' : 'Verified developer passkey & unlocked Dev Mode');
+      }
+      return true;
+    } catch (err) {
+      if (errEl) errEl.textContent = err.message || 'Verification failed.';
+      global.HelixApp?.showNotification(err.message || 'Verification failed.');
+      return false;
+    }
+  }
 
   function isDevMode() {
     return global.HelixTelemetry ? global.HelixTelemetry.isDevModeEnabled() : false;
@@ -55,13 +144,16 @@
 
     if (logoClicks >= 5) {
       logoClicks = 0;
-      const next = !isDevMode();
-      setDevMode(next, next);
+      if (isDevMode()) {
+        setDevMode(false, false);
+      } else {
+        promptUnlockAndOpen();
+      }
       return;
     }
     if (global.HelixApp) {
       if (logoClicks >= 3 && !isDevMode()) {
-        global.HelixApp.showNotification(`Developer Mode: ${5 - logoClicks} more brand click${5 - logoClicks === 1 ? '' : 's'}...`);
+        global.HelixApp.showNotification(`Developer Auth: ${5 - logoClicks} more brand click${5 - logoClicks === 1 ? '' : 's'}...`);
       } else {
         global.HelixApp.navigate('home');
       }
@@ -619,6 +711,11 @@
   global.HelixDevTools = {
     isDevMode,
     setDevMode,
+    hasDevPasskey,
+    configureOrVerifyPasskey,
+    promptUnlockAndOpen,
+    submitDevAuth,
+    closeDevAuthModal,
     syncDevNavVisibility,
     handleLogoClick,
     renderDeveloperPage,

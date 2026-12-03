@@ -118,11 +118,30 @@
         <button class="btn-secondary btn-sm" id="mon-pause-btn" onclick="HelixMonitor.togglePause()">Pause Feed</button>
         <button class="btn-secondary btn-sm" id="mon-autoscroll-btn" onclick="HelixMonitor.toggleAutoScroll()">Auto-Scroll: ON</button>
         <button class="btn-secondary btn-sm" onclick="HelixMonitor.toggleTheme()">Theme</button>
+        <button class="btn-secondary btn-sm" id="mon-lock-btn" onclick="HelixMonitor.lockMonitor()" title="Lock Developer Monitor">🔒 Lock</button>
         <a class="btn-primary btn-sm" href="index.html#developer">Developer Settings</a>
         <a class="btn-secondary btn-sm" href="index.html">Back to Library</a>
       </div>
     </header>
 
+    <section class="editorial-card" id="mon-auth-gate" style="max-width:560px; margin:2.5rem auto; padding:1.75rem; display:none;" aria-label="Observability Access Control">
+      <div class="welcome-eyebrow">Access Control · Authorized Personnel Only</div>
+      <h2 class="section-heading" style="margin-bottom:0.45rem;">Developer &amp; Admin Verification Required</h2>
+      <p style="font-size:0.85rem; color:var(--text2); line-height:1.6; margin-bottom:1rem;">
+        Live telemetry streams are disabled for unauthenticated visitors. Unlock <strong>local browser diagnostics</strong> with your PBKDF2 Developer Passkey, or sign in via Clone Firebase with an <code>admin === true</code> Custom Claim for centralized RTDB telemetry.
+      </p>
+      <form onsubmit="HelixMonitor.verifyMonitorPasskey(event)" style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.75rem;">
+        <input type="password" id="mon-gate-passkey" placeholder="Enter Developer Passkey..." autocomplete="current-password" required style="flex:1; min-width:190px; padding:0.5rem 0.75rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2);" />
+        <button type="submit" class="btn-primary btn-sm">Unlock Local Monitor</button>
+      </form>
+      <div id="mon-gate-error" style="font-size:0.78rem; color:var(--coral); margin-bottom:0.65rem;"></div>
+      <div style="display:flex; gap:0.5rem; flex-wrap:wrap; border-top:1px solid var(--border); padding-top:0.85rem;">
+        <button type="button" class="btn-secondary btn-sm" onclick="HelixMonitor.checkAdminClaimAccess()">Check Firebase Admin Claim</button>
+        <a class="btn-secondary btn-sm" href="index.html#auth">Sign In on Helix Auth</a>
+      </div>
+    </section>
+
+    <div id="mon-protected-workspace">
     <section aria-label="Live System Overview">
       <div class="mon-kpi-grid" id="mon-kpi-grid"></div>
     </section>
@@ -172,6 +191,7 @@
 
       <div class="mon-log-stream" id="mon-log-stream" role="log" aria-live="polite"></div>
     </section>
+    </div>
   </div>
 
   <div class="mon-modal-backdrop" id="mon-event-detail-modal" onclick="HelixMonitor.closeEventDetail()">
@@ -328,8 +348,83 @@
         }
       }
 
+      function isMonitorAuthorized() {
+        const fbStatus = window.HelixFirebase && window.HelixFirebase.getStatus();
+        if (fbStatus && fbStatus.isAdmin === true) return true;
+        return Boolean(tel && tel.isDevModeEnabled && tel.isDevModeEnabled());
+      }
+
+      async function verifyMonitorPasskey(e) {
+        if (e) e.preventDefault();
+        const inp = document.getElementById('mon-gate-passkey');
+        const errEl = document.getElementById('mon-gate-error');
+        if (errEl) errEl.textContent = '';
+        const val = (inp ? inp.value : '').trim();
+        if (val.length < 6) {
+          if (errEl) errEl.textContent = 'Developer passkey must be at least 6 characters.';
+          return false;
+        }
+        try {
+          const raw = window.localStorage.getItem('helix_v2_dev_passkey');
+          if (!raw) {
+            const derived = await window.HelixSecurity.hashPassword(val);
+            window.localStorage.setItem('helix_v2_dev_passkey', JSON.stringify({ passwordHash: derived.hash, passwordSalt: derived.salt, alg: derived.alg, createdAt: new Date().toISOString() }));
+          } else {
+            const ok = await window.HelixSecurity.verifyPassword(val, JSON.parse(raw));
+            if (!ok) {
+              if (tel) tel.emit('WARNING', 'Security', 'MONITOR_AUTH_DENIED', 'Rejected unauthorized telemetry monitor passkey');
+              if (errEl) errEl.textContent = 'Access denied: Incorrect developer passkey.';
+              return false;
+            }
+          }
+          if (tel) tel.setDevModeEnabled(true);
+          if (inp) inp.value = '';
+          render();
+          return true;
+        } catch (err) {
+          if (errEl) errEl.textContent = err.message || 'Verification failed.';
+          return false;
+        }
+      }
+
+      async function checkAdminClaimAccess() {
+        const errEl = document.getElementById('mon-gate-error');
+        if (!window.HelixFirebase) {
+          if (errEl) errEl.textContent = 'Firebase module unavailable.';
+          return false;
+        }
+        const res = await window.HelixFirebase.refreshTokenAndClaims();
+        if (res && res.isAdmin) {
+          render();
+          return true;
+        }
+        if (errEl) errEl.textContent = 'Access denied: No verified Firebase Admin Custom Claim (admin === true) found on active session.';
+        return false;
+      }
+
+      function lockMonitor() {
+        if (tel) tel.setDevModeEnabled(false);
+        render();
+      }
+
       function render() {
         if (!tel) return;
+        const gateEl = document.getElementById('mon-auth-gate');
+        const workEl = document.getElementById('mon-protected-workspace');
+        const authorized = isMonitorAuthorized();
+        if (gateEl) gateEl.style.display = authorized ? 'none' : 'block';
+        if (workEl) workEl.style.display = authorized ? 'block' : 'none';
+        if (!authorized) {
+          if (workEl) {
+            const kpiEl = document.getElementById('mon-kpi-grid');
+            const chartEl = document.getElementById('mon-charts-grid');
+            const streamEl = document.getElementById('mon-log-stream');
+            if (kpiEl) kpiEl.innerHTML = '';
+            if (chartEl) chartEl.innerHTML = '';
+            if (streamEl) streamEl.innerHTML = '';
+          }
+          return;
+        }
         const m = tel.getMetrics();
         const events = streamSource === 'firebase' ? remoteEvents : tel.getEvents();
         syncDropdownOptions(events);
@@ -591,6 +686,10 @@
 
       window.HelixMonitor = {
         render,
+        isMonitorAuthorized,
+        verifyMonitorPasskey,
+        checkAdminClaimAccess,
+        lockMonitor,
         switchSource,
         toggleStream,
         togglePause,

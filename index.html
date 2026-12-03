@@ -132,11 +132,10 @@
             <div style="padding-bottom:0.6rem; margin-bottom:0.6rem; border-bottom:1px solid var(--border);">
               <div style="font-weight:700; font-size:0.9rem;" id="profile-name">Guest Reader</div>
               <div style="font-size:0.76rem; color:var(--accent2); font-weight:700;" id="profile-xp">0 XP</div>
+              <div style="font-size:0.72rem; color:var(--text3); font-weight:600; margin-top:0.2rem;" id="profile-provider">👤 Guest Reader</div>
             </div>
-            <button class="dropdown-action-btn" onclick="HelixApp.navigate('settings')">⚙️ Settings &amp; Preferences</button>
+            <button class="dropdown-action-btn" onclick="HelixApp.navigate('settings')">⚙️ Account &amp; Settings</button>
             <button class="dropdown-action-btn" id="dropdown-dev-settings" style="display:none;" onclick="HelixApp.navigate('developer')">🛠️ Developer Settings</button>
-            <button class="dropdown-action-btn" onclick="HelixApp.navigate('auth')">🔑 Switch / Create Account</button>
-            <button class="dropdown-action-btn" onclick="HelixAuth.exportLibraryBackup()">📦 Export Backup (.json)</button>
             <a class="dropdown-action-btn" id="dropdown-dev-monitor" style="display:none;" href="monitor.html" target="_blank" rel="noopener noreferrer">📊 Live Telemetry Monitor ↗</a>
             <button class="dropdown-action-btn danger" onclick="HelixAuth.logoutUser()">🚪 Sign Out</button>
           </div>
@@ -200,6 +199,8 @@
           </div>
           <div class="shelf-row" id="home-shelf-recommended"></div>
         </section>
+
+        <div id="home-showcase-shelves"></div>
 
         <section class="shelf-section" id="home-recent-opened-section" style="display:none;">
           <div class="section-header">
@@ -1066,6 +1067,26 @@
     <button class="btn-primary btn-sm" onclick="const inp=document.getElementById('copilot-input'); HelixCopilot.processInput(inp.value); inp.value='';">Send</button>
   </div>
 </aside>
+
+<div class="modal-overlay" id="dev-auth-modal" onclick="HelixDevTools.closeDevAuthModal()">
+  <div class="modal-card" onclick="event.stopPropagation()" style="max-width:440px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+      <h3 class="section-heading">🔐 Developer Verification</h3>
+      <button onclick="HelixDevTools.closeDevAuthModal()" aria-label="Close Developer Verification">✕</button>
+    </div>
+    <p id="dev-auth-desc" style="font-size:0.84rem; color:var(--text2); line-height:1.55; margin-bottom:0.85rem;">
+      Enter your clone PBKDF2-SHA256 Developer Passkey (or sign in with a Firebase Admin Custom Claim account).
+    </p>
+    <form onsubmit="HelixDevTools.submitDevAuth(event)" style="display:flex; flex-direction:column; gap:0.65rem;">
+      <input type="password" id="dev-passkey-input" placeholder="Enter Developer Passkey (min 6 chars)" autocomplete="current-password" required style="padding:0.55rem 0.75rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2);" />
+      <div id="dev-auth-error" style="font-size:0.78rem; color:var(--coral); min-height:1rem;"></div>
+      <div style="display:flex; gap:0.5rem; justify-content:flex-end;">
+        <button type="button" class="btn-secondary btn-sm" onclick="HelixDevTools.closeDevAuthModal()">Cancel</button>
+        <button type="submit" class="btn-primary btn-sm" id="dev-auth-submit-btn">Verify &amp; Unlock</button>
+      </div>
+    </form>
+  </div>
+</div>
 
 <div class="toast" id="toast-notify" role="status" aria-live="polite">Saved</div>
 

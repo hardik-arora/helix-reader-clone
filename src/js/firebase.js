@@ -306,6 +306,13 @@
         if (typeof authInst.setPersistence === 'function' && fb.auth?.Auth?.Persistence?.LOCAL) {
           await authInst.setPersistence(fb.auth.Auth.Persistence.LOCAL).catch(() => {});
         }
+        if (typeof authInst.getRedirectResult === 'function') {
+          const redir = await authInst.getRedirectResult().catch(() => null);
+          if (redir && redir.user) {
+            const pId = redir.user.providerData?.[0]?.providerId || 'oauth';
+            emitTel('SUCCESS', 'Auth', 'AUTH_SIGNIN', `Completed OAuth redirect sign-in (${pId})`);
+          }
+        }
 
         firestoreStatus = dbInst ? 'ready' : 'unavailable';
         rtdbStatus = rtdbInst ? 'ready' : 'unavailable';
@@ -390,32 +397,50 @@
       'auth/invalid-credential': 'Invalid email or password.',
       'auth/email-already-in-use': 'An account with this email already exists.',
       'auth/weak-password': 'Password should be at least 6 characters.',
-      'auth/popup-closed-by-user': 'Google sign-in window was closed before completing.',
+      'auth/popup-closed-by-user': 'OAuth sign-in window was closed before completing.',
+      'auth/account-exists-with-different-credential': 'An account already exists with the same email under a different sign-in provider.',
       'auth/requires-recent-login': 'Please sign out and sign in again before changing your password.',
       'auth/too-many-requests': 'Too many attempts. Please wait a moment and try again.'
     };
     return map[code] || (err && err.message) || 'Authentication failed.';
   }
 
-  async function signInWithGoogle() {
+  async function signInWithOAuthProvider(providerName, buildProvider) {
     await init();
-    if (!authInst || !global.firebase?.auth?.GoogleAuthProvider) {
-      throw new Error('Firebase Authentication is not configured for this clone yet. See docs/FIREBASE_SETUP.md or Developer Settings.');
+    const provider = buildProvider();
+    if (!authInst || !provider) {
+      throw new Error(`Clone Firebase ${providerName} OAuth is not configured yet. Configure your clone project in Developer Settings or src/js/firebase-config.js.`);
     }
-    const provider = new global.firebase.auth.GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
     try {
       const cred = await authInst.signInWithPopup(provider);
-      emitTel('SUCCESS', 'Auth', 'AUTH_SIGNIN', 'Signed in via official Google OAuth');
+      emitTel('SUCCESS', 'Auth', 'AUTH_SIGNIN', `Signed in via official ${providerName} OAuth`);
       return cred.user;
     } catch (err) {
       if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment')) {
         await authInst.signInWithRedirect(provider);
         return null;
       }
-      emitTel('WARNING', 'Auth', 'AUTH_FAILURE', `Google OAuth failed (${err?.code || 'error'})`);
+      emitTel('WARNING', 'Auth', 'AUTH_FAILURE', `${providerName} OAuth failed (${err?.code || 'error'})`);
       throw new Error(friendlyAuthError(err));
     }
+  }
+
+  function signInWithGoogle() {
+    return signInWithOAuthProvider('Google', () => {
+      if (!global.firebase?.auth?.GoogleAuthProvider) return null;
+      const p = new global.firebase.auth.GoogleAuthProvider();
+      p.setCustomParameters({ prompt: 'select_account' });
+      return p;
+    });
+  }
+
+  function signInWithGitHub() {
+    return signInWithOAuthProvider('GitHub', () => {
+      if (!global.firebase?.auth?.GithubAuthProvider) return null;
+      const p = new global.firebase.auth.GithubAuthProvider();
+      p.addScope('read:user');
+      return p;
+    });
   }
 
   async function signInWithEmail(email, password) {
@@ -972,6 +997,7 @@
     updateProfileName,
     deleteAccountAndData,
     signInWithGoogle,
+    signInWithGitHub,
     signInWithEmail,
     registerWithEmail,
     resendVerificationEmail,

@@ -863,17 +863,31 @@
     return null;
   }
 
-  async function fetchFromInternetArchive(archiveId, bookTitle) {
-    if (!archiveId) return null;
+  async function fetchFromInternetArchive(archiveId, bookTitle, authorName = '') {
+    let targetId = archiveId;
+    if (!targetId && bookTitle) {
+      try {
+        const qStr = `title:(${bookTitle}) AND mediatype:(texts)${authorName ? ` AND creator:(${authorName})` : ''}`;
+        const srRes = await fetch(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(qStr)}&fl[]=identifier&rows=3&output=json`, {
+          signal: AbortSignal.timeout(4500)
+        });
+        if (srRes.ok) {
+          const srData = await srRes.json();
+          const docs = (srData.response && srData.response.docs) || [];
+          if (docs[0] && docs[0].identifier) targetId = docs[0].identifier;
+        }
+      } catch (_) {}
+    }
+    if (!targetId) return null;
     try {
-      const metaRes = await fetch(`https://archive.org/metadata/${encodeURIComponent(archiveId)}`);
+      const metaRes = await fetch(`https://archive.org/metadata/${encodeURIComponent(targetId)}`);
       if (!metaRes.ok) return null;
       const meta = await metaRes.json();
       const files = meta.files || [];
       const txtFile = files.find((f) => f.name && f.name.endsWith('_djvu.txt')) || files.find((f) => f.name && f.name.endsWith('.txt'));
       if (!txtFile) return null;
 
-      const txtRes = await fetch(`https://archive.org/download/${encodeURIComponent(archiveId)}/${encodeURIComponent(txtFile.name)}`);
+      const txtRes = await fetch(`https://archive.org/download/${encodeURIComponent(targetId)}/${encodeURIComponent(txtFile.name)}`);
       if (!txtRes.ok) return null;
       const rawText = await txtRes.text();
       if (!rawText || rawText.length < 300) return null;
@@ -882,7 +896,7 @@
       if (chapters.length > 0) {
         return {
           sourceLabel: 'Internet Archive Public Domain Text',
-          sourceUrl: `https://archive.org/details/${encodeURIComponent(archiveId)}`,
+          sourceUrl: `https://archive.org/details/${encodeURIComponent(targetId)}`,
           chapters
         };
       }
@@ -909,6 +923,8 @@
     }
     if (book.ol_work_url || book.olid) {
       links.push({ label: 'Open Library Edition', url: book.ol_work_url || `https://openlibrary.org/books/${book.olid}` });
+    } else if (book.previewLink) {
+      links.push({ label: 'Open External Preview', url: book.previewLink });
     } else if (book.isbn) {
       links.push({ label: 'Open Library (ISBN)', url: `https://openlibrary.org/isbn/${encodeURIComponent(book.isbn)}` });
     }
@@ -986,8 +1002,8 @@
         return resPayload;
       }
 
-      if (book.archive_id) {
-        const iaResult = await fetchFromInternetArchive(book.archive_id, book.title);
+      if (book.public_domain || book.availabilityStatus === 'public_domain' || book.availabilityStatus === 'full_text') {
+        const iaResult = await fetchFromInternetArchive(book.archive_id, book.title, book.author);
         if (iaResult && iaResult.chapters.length > 0) {
           const resPayload = {
             isFullText: true,

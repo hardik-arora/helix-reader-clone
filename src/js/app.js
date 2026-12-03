@@ -155,10 +155,14 @@
     const name = document.getElementById('header-username');
     const dropName = document.getElementById('profile-name');
     const dropXp = document.getElementById('profile-xp');
+    const dropProvider = document.getElementById('profile-provider');
     if (av) av.textContent = user.charAt(0).toUpperCase();
     if (name) name.textContent = user;
     if (dropName) dropName.textContent = user;
     if (dropXp) dropXp.textContent = `${App.state.xp || 0} XP`;
+    if (dropProvider && global.HelixAuth && typeof global.HelixAuth.getActiveProviderLabel === 'function') {
+      dropProvider.textContent = global.HelixAuth.getActiveProviderLabel();
+    }
   };
 
   App.updateSidebarCounts = function () {
@@ -526,6 +530,42 @@
     }
     if (recEl) {
       recEl.innerHTML = App.getRecommendedBooks().map(App.renderBookCard).join('');
+    }
+    const shelvesEl = document.getElementById('home-showcase-shelves');
+    if (shelvesEl) {
+      const shelfDefs = [
+        {
+          id: 'science',
+          title: 'Science & Discovery',
+          genreFilter: 'Science',
+          matcher: (b) => ['Science', 'Technology', 'Mathematics', 'Physics', 'Astronomy', 'Natural History'].includes(b.genre || b.topic)
+        },
+        {
+          id: 'philosophy',
+          title: 'Great Minds & Philosophy',
+          genreFilter: 'Philosophy',
+          matcher: (b) => ['Philosophy', 'History', 'Biography', 'Politics'].includes(b.genre || b.topic)
+        },
+        {
+          id: 'literature',
+          title: 'World Fiction & Literature',
+          genreFilter: 'Fiction',
+          matcher: (b) => ['Fiction', 'Classic', 'Romance', 'Poetry', 'Drama'].includes(b.genre || b.topic)
+        }
+      ];
+      shelvesEl.innerHTML = shelfDefs.map((shelf) => {
+        const books = allBooks.filter(shelf.matcher).slice(0, 8);
+        if (!books.length) return '';
+        return `
+          <section class="home-section">
+            <div class="section-header">
+              <h2 class="section-title">${escapeHtml(shelf.title)}</h2>
+              <button class="btn-secondary btn-sm" onclick="HelixApp.browseByGenre('${escapeHtml(shelf.genreFilter)}')">See all →</button>
+            </div>
+            <div class="showcase-row">${books.map(App.renderBookCard).join('')}</div>
+          </section>
+        `;
+      }).join('');
     }
 
     // 8. Genre Discovery (All 16 Supported Categories)
@@ -1165,7 +1205,8 @@
           </div>
 
           <div class="detail-actions">
-            <button class="btn-primary" data-book-id="${escapeHtml(book.id)}" onclick="HelixReader.openBook(this.dataset.bookId)">Read Now</button>
+            <button class="btn-primary" data-book-id="${escapeHtml(book.id)}" onclick="HelixReader.openBook(this.dataset.bookId)">${book.public_domain || book.isCustom || book.availabilityStatus === 'full_text' ? 'Read Full Book' : 'Read Preview'}</button>
+            ${!book.public_domain && !book.isCustom && book.availabilityStatus !== 'full_text' && legalLinks[0] ? `<a class="btn-secondary" href="${escapeHtml(legalLinks[0].url)}" target="_blank" rel="noopener noreferrer">↗ ${escapeHtml(legalLinks[0].label)}</a>` : ''}
             <button class="btn-secondary" data-book-id="${escapeHtml(book.id)}" onclick="HelixApp.toggleLibraryMembership(this.dataset.bookId)">${inLibrary ? '✓ In My Library' : '+ Add to Library'}</button>
             <button class="btn-secondary" data-book-id="${escapeHtml(book.id)}" onclick="HelixApp.toggleWantToRead(this.dataset.bookId)">${inWant ? '✓ Want to Read' : '+ Want to Read'}</button>
             ${
@@ -2332,7 +2373,7 @@
         <h3 class="section-heading" style="margin-bottom:0.35rem;">Developer &amp; Observability Tools</h3>
         <p style="font-size:0.85rem; color:var(--text2); margin-bottom:0.85rem;">Access local Developer Mode diagnostics, feature flags, provider API health checks, and the cross-tab Live Telemetry Monitor. You can also click the Helix Reader sidebar logo 5 times quickly to toggle Developer Mode.</p>
         <div style="display:flex; gap:0.65rem; flex-wrap:wrap; align-items:center;">
-          <button class="btn-secondary btn-sm" onclick="if(window.HelixDevTools){const next=!HelixDevTools.isDevMode(); HelixDevTools.setDevMode(next, next); HelixApp.renderSettingsPage();}">${global.HelixDevTools && global.HelixDevTools.isDevMode() ? 'Disable Developer Mode' : 'Enable Developer Mode'}</button>
+          <button class="btn-secondary btn-sm" onclick="if(window.HelixDevTools){ if(HelixDevTools.isDevMode()){ HelixDevTools.setDevMode(false, false); HelixApp.renderSettingsPage(); } else { HelixDevTools.promptUnlockAndOpen(); } }">${global.HelixDevTools && global.HelixDevTools.isDevMode() ? 'Lock Developer Mode' : 'Unlock Developer Mode'}</button>
           ${global.HelixDevTools && global.HelixDevTools.isDevMode() ? `<button class="btn-primary btn-sm" onclick="HelixApp.navigate('developer')">Open Developer Settings</button><a class="btn-secondary btn-sm" href="monitor.html" target="_blank" rel="noopener noreferrer">Open Live Monitor ↗</a>` : ''}
         </div>
       </div>
@@ -2523,6 +2564,9 @@
       if (global.HelixReader && typeof global.HelixReader.hideDictPopup === 'function') {
         global.HelixReader.hideDictPopup();
       }
+      if (global.HelixDevTools && typeof global.HelixDevTools.closeDevAuthModal === 'function') {
+        global.HelixDevTools.closeDevAuthModal();
+      }
     });
 
     const [catalogBooks, customBooks] = await Promise.all([
@@ -2593,7 +2637,24 @@
 
     if (global.HelixFirebase && typeof global.HelixFirebase.init === 'function') {
       global.HelixFirebase.subscribeAuth(async (fbStatus) => {
-        if (fbStatus.signedIn) {
+        if (fbStatus.signedIn && fbStatus.user) {
+          const fbName = (fbStatus.user.displayName || (fbStatus.user.email ? fbStatus.user.email.split('@')[0] : '') || 'Firebase Reader').trim();
+          const provId = fbStatus.user.providerData && fbStatus.user.providerData[0] ? fbStatus.user.providerData[0].providerId : '';
+          const providerLabel = provId.includes('google') ? 'Google OAuth (Firebase)'
+            : provId.includes('github') ? 'GitHub OAuth (Firebase)'
+            : 'Firebase Email Account';
+          if (fbName && (!App.currentUser || App.currentUser === 'Guest Reader')) {
+            App.currentUser = fbName;
+            App.state = global.HelixStorage.loadLocalState(fbName);
+            global.HelixStorage.saveSessionUser(fbName);
+          }
+          try {
+            localStorage.setItem('helix_v2_auth_provider', providerLabel);
+          } catch (_) {}
+          App.updateNavProfile();
+          if (global.HelixAuth && typeof global.HelixAuth.renderAccountStatus === 'function') {
+            global.HelixAuth.renderAccountStatus();
+          }
           const remote = await global.HelixFirebase.pullUserStateFromCloud();
           if (remote && typeof remote === 'object') {
             App.applyCloudSnapshotMerge(remote);

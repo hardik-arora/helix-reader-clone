@@ -559,12 +559,24 @@ async function run() {
     assert(readReloadAudit.hashReadRestored && readReloadAudit.restoredChapterIdx === 3 && readReloadAudit.verifiedCount === 40 && Object.values(readReloadAudit.sampleOk).every(Boolean), 'Mid-reading reload or full manifest audit failed: ' + JSON.stringify(readReloadAudit));
     logPass('READ_RELOAD_AND_ALL_BUNDLES', readReloadAudit);
 
-    // 10. Milestone 14: Developer Mode 5-Click Activation, Control Centre, HUD Overlay & Health Check
+    // 10. Milestone 14 & Regression Fix: Authenticated Developer Mode (5-Click PBKDF2 Modal), Control Centre, HUD Overlay & Health Check
     const devAudit = await evalJs(`(async () => {
       const initHidden = getComputedStyle(document.getElementById('sb-developer')).display === 'none';
       const brand = document.getElementById('sidebar-brand-trigger');
       for (let i = 0; i < 5; i++) brand.click();
       await new Promise(r => setTimeout(r, 150));
+      const modalOpenedLocked = document.getElementById('dev-auth-modal')?.classList.contains('show') && !HelixDevTools.isDevMode();
+      const inp = document.getElementById('dev-passkey-input');
+      inp.value = 'QaDevPass_2026!';
+      await HelixDevTools.submitDevAuth();
+      const unlockedAfterSetup = HelixDevTools.isDevMode() && getComputedStyle(document.getElementById('sb-developer')).display !== 'none';
+      HelixDevTools.setDevMode(false, false);
+      HelixDevTools.promptUnlockAndOpen();
+      document.getElementById('dev-passkey-input').value = 'WrongPass_000';
+      await HelixDevTools.submitDevAuth();
+      const wrongRejected = !HelixDevTools.isDevMode() && (document.getElementById('dev-auth-error')?.textContent || '').includes('Incorrect');
+      document.getElementById('dev-passkey-input').value = 'QaDevPass_2026!';
+      await HelixDevTools.submitDevAuth();
       const unlocked = HelixDevTools.isDevMode() && getComputedStyle(document.getElementById('sb-developer')).display !== 'none';
       const html = document.getElementById('developer-content-target')?.textContent || '';
       const has6Panels = ['System Information', 'Feature Flags', 'API Diagnostics', 'Storage Management', 'Reader Diagnostics', 'Debugging Tools'].every(s => html.includes(s));
@@ -575,32 +587,41 @@ async function run() {
       const hudText = document.getElementById('reader-diag-overlay')?.textContent || '';
       HelixReader.closeReader();
       HelixDevTools.toggleFlag('readerDiagnosticsOverlay', false);
-      return { initHidden, unlocked, has6Panels, healthPassed: checks.every(c => c.ok), hudVisible, hudHasEngine: hudText.includes('Engine:') };
+      return { initHidden, modalOpenedLocked, unlockedAfterSetup, wrongRejected, unlocked, has6Panels, healthPassed: checks.every(c => c.ok), hudVisible, hudHasEngine: hudText.includes('Engine:') };
     })()`);
-    assert(devAudit.initHidden && devAudit.unlocked && devAudit.has6Panels && devAudit.healthPassed && devAudit.hudVisible && devAudit.hudHasEngine, 'Developer control centre audit failed: ' + JSON.stringify(devAudit));
+    assert(devAudit.initHidden && devAudit.modalOpenedLocked && devAudit.unlockedAfterSetup && devAudit.wrongRejected && devAudit.unlocked && devAudit.has6Panels && devAudit.healthPassed && devAudit.hudVisible && devAudit.hudHasEngine, 'Developer control centre audit failed: ' + JSON.stringify(devAudit));
     logPass('DEV_MODE_AND_SETTINGS', devAudit);
 
-    // 11. Milestone 14: Privacy Redaction & Original Auth Login UX
-    const privacyAuthAudit = await evalJs(`(() => {
+    // 11. Milestone 14 & Regression Fix: Privacy Redaction, Original Auth Login UX & GitHub/Google OAuth parity
+    const privacyAuthAudit = await evalJs(`(async () => {
       HelixApp.navigate('auth');
       const hasForgot = Boolean(document.querySelector('#auth-login-form .auth-forgot-link'));
       const oauthBtns = document.querySelectorAll('#auth-page .auth-oauth-btn').length;
-      HelixAuth.attemptExternalOAuth('Google');
+      const hasOAuthFns = typeof HelixFirebase?.signInWithGoogle === 'function' && typeof HelixFirebase?.signInWithGitHub === 'function';
+      await HelixAuth.attemptExternalOAuth('GitHub');
+      const githubNoticeHtml = document.getElementById('auth-oauth-notice')?.innerHTML || '';
+      await HelixAuth.attemptExternalOAuth('Google');
       const noticeText = document.getElementById('auth-oauth-notice')?.textContent || '';
+      const providerBadgeText = document.getElementById('profile-provider')?.textContent || '';
+      const dropdownCount = document.querySelectorAll('#profile-dropdown .dropdown-item').length;
       HelixTelemetry.emit('INFO', 'Auth', 'PRIVACY_TEST', 'Authorization: Bearer tok_123456 password=MySecretPass99 highlight=sensitive');
       const dumped = HelixTelemetry.exportEventsJson();
       HelixApp.navigate('home');
       return {
         hasForgot,
         oauthBtns,
-        noticeSafe: noticeText.includes('never prompts for third-party passwords'),
+        hasOAuthFns,
+        hasSetupAction: githubNoticeHtml.includes('Configure Clone Firebase'),
+        noticeSafe: noticeText.includes('never collects third-party passwords or PINs'),
+        providerBadgeOk: providerBadgeText.length > 0,
+        streamlinedDropdown: dropdownCount <= 4,
         redactsSecrets: !dumped.includes('tok_123456') && !dumped.includes('MySecretPass99') && dumped.includes('[REDACTED]')
       };
     })()`);
-    assert(privacyAuthAudit.hasForgot && privacyAuthAudit.oauthBtns === 2 && privacyAuthAudit.noticeSafe && privacyAuthAudit.redactsSecrets, 'Privacy redaction or Auth UX audit failed: ' + JSON.stringify(privacyAuthAudit));
+    assert(privacyAuthAudit.hasForgot && privacyAuthAudit.oauthBtns === 2 && privacyAuthAudit.hasOAuthFns && privacyAuthAudit.hasSetupAction && privacyAuthAudit.noticeSafe && privacyAuthAudit.providerBadgeOk && privacyAuthAudit.streamlinedDropdown && privacyAuthAudit.redactsSecrets, 'Privacy redaction or Auth UX audit failed: ' + JSON.stringify(privacyAuthAudit));
     logPass('PRIVACY_REDACTION_AND_AUTH', privacyAuthAudit);
 
-    // 12. Milestone 14: Cross-Tab Live Observability (monitor.html) & JSON/CSV Exports
+    // 12. Milestone 14 & Regression Fix: Gated Cross-Tab Live Observability (monitor.html) & JSON/CSV Exports
     const monitorUrl = `http://127.0.0.1:${port}${SUBPATH}/monitor.html`;
     const newTabRes = await fetch(`http://127.0.0.1:${cdpPort}/json/new?${encodeURIComponent(monitorUrl)}`, { method: 'PUT' });
     const monTab = await newTabRes.json();
@@ -625,6 +646,21 @@ async function run() {
     });
     await monEval(`new Promise(r => { if (document.readyState === 'complete') r(); else window.addEventListener('load', r); })`);
     await sleep(300);
+
+    // Test lock-gate security first: force-lock monitor, verify public telemetry is hidden, reject wrong passkey, then unlock cleanly
+    const monGateAudit = await monEval(`(async () => {
+      HelixMonitor.lockMonitor();
+      const gateShownWhenLocked = getComputedStyle(document.getElementById('mon-auth-gate')).display !== 'none' && getComputedStyle(document.getElementById('mon-protected-workspace')).display === 'none';
+      const inp = document.getElementById('mon-gate-passkey');
+      inp.value = 'WrongPass_000';
+      await HelixMonitor.verifyMonitorPasskey();
+      const wrongRejected = getComputedStyle(document.getElementById('mon-protected-workspace')).display === 'none' && (document.getElementById('mon-gate-error')?.textContent || '').includes('Incorrect');
+      inp.value = 'QaDevPass_2026!';
+      await HelixMonitor.verifyMonitorPasskey();
+      const unlockedCleanly = getComputedStyle(document.getElementById('mon-auth-gate')).display === 'none' && getComputedStyle(document.getElementById('mon-protected-workspace')).display !== 'none';
+      return { gateShownWhenLocked, wrongRejected, unlockedCleanly };
+    })()`);
+    assert(monGateAudit.gateShownWhenLocked && monGateAudit.wrongRejected && monGateAudit.unlockedCleanly, 'Monitor access gate audit failed: ' + JSON.stringify(monGateAudit));
 
     const uniqueMarker = 'CROSS_TAB_PING_' + Date.now();
     await evalJs(`HelixTelemetry.emit('SUCCESS', 'SyncTest', 'CROSS_TAB', '${uniqueMarker}')`);
@@ -719,15 +755,23 @@ async function run() {
       HelixApp.navigate('home');
       const hasHomeGlobalSearch = Boolean(document.getElementById('home-global-search-input'));
       const sbGlobalSearch = Boolean(document.getElementById('sb-global-search'));
+      const showcaseShelvesCount = document.querySelectorAll('#home-showcase-shelves .showcase-row').length;
       document.querySelector('#home-page .section-link').click();
       const fixedFullTextFilter = HelixApp.activeSearchAvailability === 'full_text';
       await HelixApp.openBookDetails('RES-FIC-0020');
       const detailText = document.getElementById('book-detail-target')?.textContent || '';
       const hasEditionsMeta = detailText.includes('Editions & Identifiers');
+      const fullBookBtnOk = (document.querySelector('#book-detail-target .detail-actions .btn-primary')?.textContent || '').includes('Read Full Book');
+      const nonFullSample = HelixCatalog.normalizeBook({ id: 'preview-qa-1', title: 'Preview Edition Sample', author: 'Test Author', year: 2015, public_domain: false, availabilityStatus: 'preview', ol_work_url: 'https://openlibrary.org/works/OL1W', description: 'Preview sample edition.' });
+      HelixApp.dynamicSearchCache = [nonFullSample];
+      await HelixApp.openBookDetails('preview-qa-1');
+      const previewBtnOk = (document.querySelector('#book-detail-target .detail-actions .btn-primary')?.textContent || '').includes('Read Preview');
+      const previewExtLinkOk = Boolean(document.querySelector('#book-detail-target .detail-actions a.btn-secondary'));
+      HelixApp.dynamicSearchCache = [];
       HelixApp.navigate('home');
-      return { hasHomeGlobalSearch, sbGlobalSearch, fixedFullTextFilter, hasEditionsMeta };
+      return { hasHomeGlobalSearch, sbGlobalSearch, showcaseShelvesCount, fixedFullTextFilter, hasEditionsMeta, fullBookBtnOk, previewBtnOk, previewExtLinkOk };
     })()`);
-    assert(homeControlsAudit.hasHomeGlobalSearch && homeControlsAudit.sbGlobalSearch && homeControlsAudit.fixedFullTextFilter && homeControlsAudit.hasEditionsMeta, 'Home & detail polish check failed: ' + JSON.stringify(homeControlsAudit));
+    assert(homeControlsAudit.hasHomeGlobalSearch && homeControlsAudit.sbGlobalSearch && homeControlsAudit.showcaseShelvesCount >= 3 && homeControlsAudit.fixedFullTextFilter && homeControlsAudit.hasEditionsMeta && homeControlsAudit.fullBookBtnOk && homeControlsAudit.previewBtnOk && homeControlsAudit.previewExtLinkOk, 'Home & detail polish check failed: ' + JSON.stringify(homeControlsAudit));
     logPass('REDESIGN_VISUAL_AND_RESPONSIVE', { visualAudit, homeControlsAudit });
 
     // 16. Milestone 17: Worldwide Federated Search, Edition Clustering, Multilingual, Validation & Privacy
@@ -1106,6 +1150,7 @@ async function run() {
     await sleep(300);
 
     const mon2Audit = await monEval2(`(() => {
+      const gateHidden = getComputedStyle(document.getElementById('mon-auth-gate')).display === 'none';
       const mobileOverflow = document.documentElement.scrollWidth > document.documentElement.clientWidth;
       const chartTitles = Array.from(document.querySelectorAll('#mon-charts-grid .mon-chart-title')).map(el => el.textContent);
       const hasSyncChart = chartTitles.some(t => t.includes('Cloud Sync Performance'));
@@ -1120,13 +1165,13 @@ async function run() {
       const timeSel = document.getElementById('mon-time-filter');
       if (timeSel) { timeSel.value = '5m'; HelixMonitor.render(); }
       const timeCountOk = document.querySelectorAll('#mon-log-stream .mon-log-row').length >= 1;
-      return { mobileOverflow, chartCount: chartTitles.length, hasSyncChart, hasFreqChart, modalOpen, copiedOk, timeCountOk };
+      return { gateHidden, mobileOverflow, chartCount: chartTitles.length, hasSyncChart, hasFreqChart, modalOpen, copiedOk, timeCountOk };
     })()`);
     try { monWs2.close(); } catch (_) {}
     await fetch(`http://127.0.0.1:${cdpPort}/json/close/${monTab2.id}`, { method: 'PUT' }).catch(() => {});
     assert(
       obsAudit.redOk && obsAudit.hasAppVer && obsAudit.evRedacted && obsAudit.devHasNewFields && obsAudit.hasDownloadMgr &&
-      !mon2Audit.mobileOverflow && mon2Audit.chartCount === 7 && mon2Audit.hasSyncChart && mon2Audit.hasFreqChart &&
+      mon2Audit.gateHidden && !mon2Audit.mobileOverflow && mon2Audit.chartCount === 7 && mon2Audit.hasSyncChart && mon2Audit.hasFreqChart &&
       mon2Audit.modalOpen && mon2Audit.copiedOk && mon2Audit.timeCountOk,
       'Observability Platform & Mobile Monitor audit failed: ' + JSON.stringify({ obsAudit, mon2Audit })
     );
