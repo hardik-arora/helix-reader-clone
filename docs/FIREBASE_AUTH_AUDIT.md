@@ -1,46 +1,34 @@
-# Helix Reader V2 — Firebase Authentication & Connectivity Audit
+# Helix Reader V2 — Firebase Authentication & Connectivity Audit (`helix-reader-v2`)
 
 **Authorised Repository Only:** `https://github.com/hardik-arora/helix-reader-clone` (`helix-v2`)  
-**Upstream Separation:** Original production Firebase project (`helix-reader-8dba9`) is cryptographically blocked inside `src/js/firebase.js` and `tests/firebase_rules_test.mjs` and is never contacted.
+**Connected Clone Firebase Project:** `helix-reader-v2` (Project Number `88602523624`)  
+**Upstream Separation:** Original production Firebase project (`helix-reader-8dba9`) is cryptographically blocked inside `src/js/firebase.js` and `tests/firebase_rules_test.mjs` and was never modified or accessed.
 
 ---
 
-## 1. Clone Firebase Connectivity Audit
+## 1. Live Clone Firebase Connectivity Audit (`helix-reader-v2`)
 
-| Configuration Item | Current Value / State in Clone Repo | Audit Determination |
+| Configuration Item | Live Observed State in `helix-reader-v2` | Audit Determination |
 |---|---|---|
-| **Client Config (`src/js/firebase-config.js`)** | `firebaseConfig: null`, `useEmulators: false` | Intentionally unconfigured (`Blocked` for live cloud calls until operator supplies clone project keys) |
-| **Firebase CLI Project Link (`.firebaserc`)** | Absent | No clone Firebase project linked on disk |
-| **Project ID** | `Unconfigured` | Upstream `helix-reader-8dba9` rejected; clone project required |
-| **Auth Domain** | `Unconfigured` | Expected format once configured: `<your-clone-project>.firebaseapp.com` |
-| **Realtime Database URL** | `Unconfigured` | Expected format once configured: `https://<your-clone-project>-default-rtdb.firebaseio.com` |
-| **Expected Firebase OAuth Callback URL** | `https://<your-clone-project>.firebaseapp.com/__/auth/handler` | Displayed live inside **Developer Settings → 2b. Firebase Health** once `authDomain` is set |
-| **Cloud Firestore / RTDB Connectivity** | `unconfigured` (local fallback / IndexedDB active; offline rules validated via `firebase_rules_test.mjs`) | **Blocked** on live remote DB until `src/js/firebase-config.js` & `firebase deploy` are configured |
-| **Enabled Auth Providers (Google, GitHub, Email/Password)** | SDK v`10.14.1` adapters wired (`GoogleAuthProvider`, `GithubAuthProvider`, Email/Password, Anonymous Guest, Account Linking) | **Blocked** for live remote login until enabled in clone Firebase Console & OAuth app registered |
-| **Security Rules (`firestore.rules`, `database.rules.json`, `firebase.json`)** | Present and validated locally (`4/4` suites, `13/13` RBAC matrix checks) | Rules verified locally; remote deploy requires `firebase-tools` (`firebase deploy`) |
-| **CSP Policy (`index.html`, `monitor.html`)** | `frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://github.com http://127.0.0.1:9099` & `connect-src` updated | **Verified** (`hasFrameSrc: true`) so Firebase popup/iframe auth is not blocked by CSP |
+| **Client Config (`src/js/firebase-config.js`)** | Configured for `projectId: "helix-reader-v2"`, `authDomain: "helix-reader-v2.firebaseapp.com"`, `databaseURL: "https://helix-reader-v2-default-rtdb.asia-southeast1.firebasedatabase.app"` | **Connected (`cloud`)** |
+| **Firebase CLI Target (`.firebaserc`)** | `"default": "helix-reader-v2"` | **Configured exclusively to clone project** |
+| **Security Rules Deployment** | `firestore.rules`, `firestore.indexes.json`, and `database.rules.json` compiled & deployed to `helix-reader-v2` via `npx firebase-tools` | **Deployed & Enforced** |
+| **Cloud Firestore (`(default)`)** | Authenticated owner write/read verified (`liveSynced: true`, `livePulledProg: 64`, `firestoreOk: true`); unauthenticated read rejected (`403`) | **Verified Live** |
+| **Realtime Database (`helix-reader-v2-default-rtdb`)** | `.info/connected` WebSocket handshake succeeded (`rtdbOk: true`); unauthenticated telemetry read rejected (`401`) | **Verified Live** |
+| **Authorized Domains (`getProjectConfig`)** | `localhost`, `helix-reader-v2.firebaseapp.com`, `helix-reader-v2.web.app`, `hardik-arora.github.io` | **Verified** (`127.0.0.1` not listed; add if testing OAuth on raw `127.0.0.1`) |
+| **Auth Handler Iframe** | `https://helix-reader-v2.firebaseapp.com/__/auth/iframe` returns `200` | **Verified Live** |
+| **Expected OAuth Callback URL** | `https://helix-reader-v2.firebaseapp.com/__/auth/handler` | Use when configuring GitHub OAuth App |
+| **CSP Policy (`index.html`, `monitor.html`)** | `frame-src` + `script-src` + `connect-src` updated for `*.firebaseapp.com`, `*.firebasedatabase.app`, `accounts.google.com`, `github.com` | **Verified** (`hasFrameSrc: true`) |
 
 ---
 
-## 2. Authentication Feature Verification Status
+## 2. Authentication Feature Verification Matrix
 
-| Feature / Flow | Implementation Details | Current Status |
+| Feature / Flow | Verification Evidence | Status |
 |---|---|---|
-| **Login Page Restoration & Accessibility** | `#auth-page` split editorial card + Sign In / Create Account tabs, `Continue with Google`, `Continue with GitHub`, Email & Password login/registration, confirm-password toggle, Forgot Password recovery box, `Continue as Guest Reader →`, and honest `#auth-fb-connectivity-pill` status badge | **Verified** (`PRIVACY_REDACTION_AND_AUTH`: `PASS`) |
-| **Google OAuth (`GoogleAuthProvider`)** | Uses `firebase.auth.GoogleAuthProvider()` + `signInWithPopup` / `signInWithRedirect` fallback + `getRedirectResult()` | **Blocked** (requires clone Firebase Web Config + Google provider enabled in Firebase Console; SDK & error/UI paths **Verified**) |
-| **GitHub OAuth (`GithubAuthProvider`)** | Uses `firebase.auth.GithubAuthProvider()` (`read:user`, `user:email`) + `signInWithPopup` / `signInWithRedirect` fallback + `getRedirectResult()` | **Blocked** (requires clone Firebase Web Config + GitHub OAuth App Client ID & Secret in Firebase Console; SDK & error/UI paths **Verified**) |
-| **Email/Password Registration & Sign-In** | `createUserWithEmailAndPassword` + `updateProfile` + `sendEmailVerification` + `signInWithEmailAndPassword` when Firebase configured; salted PBKDF2-SHA256 (`100,000` iterations) when in Local Fallback Mode | **Local Mode Verified** / **Cloud Mode Blocked** pending clone Firebase keys |
-| **Password Reset & Email Verification** | `sendPasswordResetEmail` & `resendVerificationEmail` wired cleanly (`HelixFirebase`, `HelixAuth`, Settings button) | **Blocked** for live email delivery pending clone Firebase project; UI & local PBKDF2 reset **Verified** |
-| **Duplicate Account Conflict & Account Linking** | Captures `auth/account-exists-with-different-credential` in-memory (`pendingLinkData`, zero localStorage/telemetry), queries `fetchSignInMethodsForEmail`, exposes `linkOAuthProvider()` & `completePendingAccountLink()`, plus Settings `Link Google` / `Link GitHub` actions | **Error Handling & API Verified** / **Live Provider Merge Blocked** pending live clone OAuth keys |
-| **Cancellation & Popup-Blocking Resilience** | Handles `auth/popup-closed-by-user`, `auth/cancelled-popup-request`, `auth/popup-blocked` -> redirect, `auth/unauthorized-domain` | **Verified** (`conflictMsgOk: true`, `cancelMsgOk: true`) |
-| **Profile Avatar, Name, Cloud Library Restore & Secure Logout** | Renders validated `photoURL` (`http:`/`https:` only) inside `#header-avatar` with initial monogram fallback, restores `users/{uid}` library/progress/bookmarks/preferences on `subscribeAuth`, locks active `DevMode` on `logoutUser()`, zero third-party password collection or secret leakage | **Avatar/Logout/Redaction Verified** / **Live Firestore Round-Trip Blocked** pending clone Firebase project |
-
----
-
-## 3. Exact Console Instructions (What You Need to Configure)
-
-Complete instructions with exact URLs and commands live in [`docs/FIREBASE_SETUP.md`](FIREBASE_SETUP.md):
-1. Create a **brand-new clone Firebase project** (not `helix-reader-8dba9`), register a Web App, and paste `firebaseConfig` into `src/js/firebase-config.js` (or runtime **Developer Settings → 2b**).
-2. Enable **Email/Password**, **Google**, and **GitHub** under **Firebase Console → Authentication → Sign-in method**, and add `hardik-arora.github.io`, `127.0.0.1`, and `localhost` under **Authentication → Settings → Authorized domains**.
-3. Create a GitHub OAuth App at **GitHub → Developer Settings → OAuth Apps** using Firebase's exact callback URL (`https://<YOUR-CLONE-PROJECT>.firebaseapp.com/__/auth/handler`), and store the **Client ID** and **Client Secret** inside **Firebase Console → Sign-in method → GitHub** (never in repo source code).
-4. Run `firebase deploy --only firestore:rules,firestore:indexes,database` against your clone project and run `node scripts/set_admin_claim.mjs <UID> true` for admin telemetry access.
+| **Login Page Restoration & UX** | `#auth-page` renders `Continue with Google`, `Continue with GitHub`, Email/Password login, `Create Account` with password toggles, `Forgot Password?`, `Continue as Guest Reader →`, and connected pill (`Clone Firebase Connected · helix-reader-v2`) | **Verified (`PRIVACY_REDACTION_AND_AUTH`)** |
+| **Email/Password Sign-Up, Sign-In, Firestore Sync & Account Delete** | Live E2E test created test account in `helix-reader-v2` (`liveSignedUp: true`), signed out, signed back in (`liveSignedIn: true`), wrote & read back `users/{uid}` in Cloud Firestore (`livePulledProg: 64`), and cleanly deleted test user & user doc (`cleanedUp: true`) | **Verified Live (`FIREBASE_INTEGRATION_AND_RBAC`)** |
+| **Google OAuth (`GoogleAuthProvider`)** | SDK adapter, popup/redirect fallback, conflict/cancel handlers, and Firebase Auth iframe (`200`) verified; requires human browser interactive login + confirming **Google** is toggled on in Firebase Console (`Sign-in method`) | **Blocked for Automated E2E (Requires Interactive Human Google Login & Console Verification)** |
+| **GitHub OAuth (`GithubAuthProvider`)** | SDK adapter (`read:user`, `user:email`), popup/redirect fallback, conflict/cancel handlers verified; requires GitHub OAuth App Client ID & Secret entered in Firebase Console (`Sign-in method → GitHub`) + interactive GitHub login | **Blocked for Automated E2E (Requires GitHub OAuth Secret in Console & Interactive Login)** |
+| **Anonymous Guest Auth** | Direct REST probe (`accounts:signUp`) returned `ADMIN_ONLY_OPERATION`; Guest mode falls back cleanly to local `Guest Reader` profile until **Anonymous** sign-in is optionally enabled in Firebase Console | **Optional / Console Toggle Required** |
+| **Admin Telemetry Read (`monitor.html`)** | Verified non-admin sessions & unauthenticated visitors are blocked both locally (`#mon-auth-gate`) and remotely (`401`/`Administrator privilege denied`). Granting `admin === true` Custom Claim via `scripts/set_admin_claim.mjs` completes cloud monitoring setup | **RBAC Verified / Admin Claim Setup Manual** |

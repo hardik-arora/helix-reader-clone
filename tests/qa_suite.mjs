@@ -165,13 +165,15 @@ async function run() {
       const resources = performance.getEntriesByType('resource').map(r => r.name);
       const bookBundlesLoaded = resources.filter(u => u.includes('/data/books/RES-'));
       const thirdPartyScripts = Array.from(document.querySelectorAll('script[src]')).map(s => s.src).filter(s => !s.startsWith(location.origin));
+      const nonFirebaseThirdPartyScripts = thirdPartyScripts.filter(u => !u.startsWith('https://www.gstatic.com/firebasejs/'));
       const csp = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') || '';
       const telemetryRaw = localStorage.getItem('helix_v2_telemetry');
       return {
         catalogCount: window.HelixApp?.masterBooks?.length || 0,
         genresCount: window.HelixCatalog?.SUPPORTED_GENRES?.length || 0,
         bookBundlesLoadedCount: bookBundlesLoaded.length,
-        thirdPartyScriptCount: thirdPartyScripts.length,
+        firebaseSdkLoadedCount: thirdPartyScripts.length - nonFirebaseThirdPartyScripts.length,
+        thirdPartyScriptCount: nonFirebaseThirdPartyScripts.length,
         hasCsp: csp.includes("object-src 'none'") && csp.includes('connect-src'),
         telemetryEmptyByDefault: !telemetryRaw,
         hasAuthPasswordPromptForGoogle: /google password|enter .*pin/i.test(document.body.innerText)
@@ -180,7 +182,7 @@ async function run() {
     assert(bootStats.catalogCount >= 55, 'Catalog count < 55');
     assert(bootStats.genresCount === 16, 'Expected 16 genres');
     assert(bootStats.bookBundlesLoadedCount === 0, 'Book full-text JSON bundles leaked onto homepage load!');
-    assert(bootStats.thirdPartyScriptCount === 0, 'Third-party scripts loaded on initial boot');
+    assert(bootStats.thirdPartyScriptCount === 0, 'Unexpected non-Firebase third-party scripts loaded on initial boot: ' + bootStats.thirdPartyScriptCount);
     assert(bootStats.hasCsp, 'Missing Content-Security-Policy meta tag');
     assert(bootStats.telemetryEmptyByDefault, 'Unnecessary telemetry recorded by default');
     assert(!bootStats.hasAuthPasswordPromptForGoogle, 'Found prohibited Google password/PIN prompt');
@@ -606,7 +608,7 @@ async function run() {
       const githubBtnOk = oauthBtns.some((b) => (b.getAttribute('aria-label') || '') === 'Continue with GitHub' && (b.textContent || '').includes('Continue with GitHub'));
       const guestBtnOk = (document.querySelector('#auth-page .auth-guest-btn')?.textContent || '').includes('Continue as Guest');
       const connPillText = document.getElementById('auth-fb-connectivity-pill')?.textContent || '';
-      const connPillHonest = connPillText.includes('Unconfigured') && connPillText.includes('Blocked');
+      const connPillValid = connPillText.includes('helix-reader-v2') && connPillText.includes('Connected');
 
       HelixAuth.switchAuthTab('register');
       const confInp = document.getElementById('register-confirm-password');
@@ -617,17 +619,13 @@ async function run() {
       HelixAuth.switchAuthTab('login');
 
       const fbStatus = HelixFirebase.getStatus();
-      const statusFieldsOk = 'authDomain' in fbStatus && 'databaseURL' in fbStatus && 'oauthCallbackUrl' in fbStatus && Array.isArray(fbStatus.linkedProviders) && 'photoURL' in fbStatus;
+      const statusFieldsOk = fbStatus.configured && fbStatus.projectId === 'helix-reader-v2' && fbStatus.authDomain === 'helix-reader-v2.firebaseapp.com' && fbStatus.databaseURL.includes('helix-reader-v2-default-rtdb') && 'oauthCallbackUrl' in fbStatus && Array.isArray(fbStatus.linkedProviders) && 'photoURL' in fbStatus;
       const hasOAuthFns = typeof HelixFirebase?.signInWithGoogle === 'function' && typeof HelixFirebase?.signInWithGitHub === 'function' && typeof HelixFirebase?.linkOAuthProvider === 'function' && typeof HelixFirebase?.completePendingAccountLink === 'function';
       const conflictMsg = HelixFirebase.friendlyAuthError({ code: 'auth/account-exists-with-different-credential' });
       const cancelMsg = HelixFirebase.friendlyAuthError({ code: 'auth/popup-closed-by-user' });
       const cspContent = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') || '';
-      const hasFrameSrc = cspContent.includes('frame-src') && cspContent.includes('firebaseapp.com');
+      const hasFrameSrc = cspContent.includes('frame-src') && cspContent.includes('firebaseapp.com') && cspContent.includes('firebasedatabase.app');
 
-      await HelixAuth.attemptExternalOAuth('GitHub');
-      const githubNoticeHtml = document.getElementById('auth-oauth-notice')?.innerHTML || '';
-      await HelixAuth.attemptExternalOAuth('Google');
-      const noticeText = document.getElementById('auth-oauth-notice')?.textContent || '';
       const providerBadgeText = document.getElementById('profile-provider')?.textContent || '';
       const dropdownCount = document.querySelectorAll('#profile-dropdown .dropdown-action-btn').length;
       HelixTelemetry.emit('INFO', 'Auth', 'PRIVACY_TEST', 'Authorization: Bearer tok_123456 password=MySecretPass99 highlight=sensitive');
@@ -639,15 +637,13 @@ async function run() {
         googleBtnOk,
         githubBtnOk,
         guestBtnOk,
-        connPillHonest,
+        connPillValid,
         confToggledText,
         statusFieldsOk,
         hasOAuthFns,
         conflictMsgOk: conflictMsg.includes('already exists'),
         cancelMsgOk: cancelMsg.includes('closed'),
         hasFrameSrc,
-        hasSetupAction: githubNoticeHtml.includes('Configure Clone Firebase'),
-        noticeSafe: noticeText.includes('never substitutes fake logins'),
         providerBadgeOk: providerBadgeText.length > 0,
         streamlinedDropdown: dropdownCount <= 5,
         redactsSecrets: !dumped.includes('tok_123456') && !dumped.includes('MySecretPass99') && dumped.includes('[REDACTED]')
@@ -655,9 +651,9 @@ async function run() {
     })()`);
     assert(
       privacyAuthAudit.hasForgot && privacyAuthAudit.oauthBtnCount === 2 && privacyAuthAudit.googleBtnOk && privacyAuthAudit.githubBtnOk &&
-      privacyAuthAudit.guestBtnOk && privacyAuthAudit.connPillHonest && privacyAuthAudit.confToggledText && privacyAuthAudit.statusFieldsOk &&
+      privacyAuthAudit.guestBtnOk && privacyAuthAudit.connPillValid && privacyAuthAudit.confToggledText && privacyAuthAudit.statusFieldsOk &&
       privacyAuthAudit.hasOAuthFns && privacyAuthAudit.conflictMsgOk && privacyAuthAudit.cancelMsgOk && privacyAuthAudit.hasFrameSrc &&
-      privacyAuthAudit.hasSetupAction && privacyAuthAudit.noticeSafe && privacyAuthAudit.providerBadgeOk && privacyAuthAudit.streamlinedDropdown && privacyAuthAudit.redactsSecrets,
+      privacyAuthAudit.providerBadgeOk && privacyAuthAudit.streamlinedDropdown && privacyAuthAudit.redactsSecrets,
       'Privacy redaction or Auth UX audit failed: ' + JSON.stringify(privacyAuthAudit)
     );
     logPass('PRIVACY_REDACTION_AND_AUTH', privacyAuthAudit);
@@ -739,7 +735,7 @@ async function run() {
     assert(browseCopilotAudit.hasProv && browseCopilotAudit.hasYear && browseCopilotAudit.has8Avail && browseCopilotAudit.fuzzyMatched && browseCopilotAudit.copilotDev, 'Browse filters or Copilot audit failed: ' + JSON.stringify(browseCopilotAudit));
     logPass('BROWSE_FILTERS_FUZZY_AND_COPILOT', browseCopilotAudit);
 
-    // 14. Milestone 15: Firebase Isolation, Auth/Settings Controls & Expanded Telemetry Events
+    // 14. Milestone 15 & Live Clone Connect: Live helix-reader-v2 Connectivity, Auth Lifecycle (Register -> Sign Out -> Sign In -> Firestore Sync -> Cleanup) & Upstream Block
     const fbSuiteAudit = await evalJs(`(async () => {
       const status = HelixFirebase.getStatus();
       let blockedUpstream = false;
@@ -749,6 +745,37 @@ async function run() {
       } catch (e) {
         blockedUpstream = /Clone isolation/i.test(e.message);
       }
+
+      // Live Firebase Auth + Cloud Firestore + RTDB Connectivity E2E with immediate cleanup
+      const probeEmail = 'qa-e2e-' + Date.now() + '@example.invalid';
+      const probePw = 'QaProbePass_2026!';
+      let liveSignedUp = false;
+      let liveSignedIn = false;
+      let liveSynced = false;
+      let livePulledProg = 0;
+      let connRes = null;
+      let cleanedUp = false;
+      try {
+        const u1 = await HelixFirebase.registerWithEmail('QA Probe User', probeEmail, probePw);
+        liveSignedUp = Boolean(u1 && u1.uid);
+        await HelixFirebase.signOut();
+        const u2 = await HelixFirebase.signInWithEmail(probeEmail, probePw);
+        liveSignedIn = Boolean(u2 && u2.uid);
+        const testState = HelixStorage.createEmptyUserState();
+        testState.progress['RES-FIC-0020'] = 64;
+        const syncOut = await HelixFirebase.syncUserStateToCloud(testState);
+        liveSynced = Boolean(syncOut && syncOut.ok);
+        const pulled = await HelixFirebase.pullUserStateFromCloud();
+        livePulledProg = Number(pulled?.progress?.['RES-FIC-0020'] || 0);
+        connRes = await HelixFirebase.testConnectivity();
+      } finally {
+        if (HelixFirebase.getStatus().signedIn) {
+          const del = await HelixFirebase.deleteAccountAndData().catch(() => ({ ok: false }));
+          cleanedUp = Boolean(del && del.ok);
+        }
+        HelixApp.loadUserSession('Guest Reader');
+      }
+
       HelixApp.navigate('developer');
       await new Promise(r => setTimeout(r, 150));
       const devHtml = document.getElementById('developer-content-target')?.textContent || '';
@@ -759,14 +786,26 @@ async function run() {
       const cats = new Set(HelixTelemetry.getEvents().map(e => e.category));
       HelixApp.navigate('home');
       return {
-        honestLocalMode: status.mode === 'local' && !status.configured && !status.isAdmin,
+        liveCloudMode: status.mode === 'cloud' && status.configured && status.projectId === 'helix-reader-v2' && !status.isAdmin,
         blockedUpstream,
+        liveSignedUp,
+        liveSignedIn,
+        liveSynced,
+        livePulledProg,
+        firestoreOk: Boolean(connRes && connRes.firestoreOk),
+        rtdbOk: Boolean(connRes && connRes.rtdbOk),
+        cleanedUp,
         hasFbPanel,
         hasConsentUi,
         hasLifecycleEvents: cats.has('APP_INIT') && cats.has('CONTENT_LOAD') && cats.has('READER_INIT') && cats.has('FIREBASE_STATUS')
       };
     })()`);
-    assert(fbSuiteAudit.honestLocalMode && fbSuiteAudit.blockedUpstream && fbSuiteAudit.hasFbPanel && fbSuiteAudit.hasConsentUi && fbSuiteAudit.hasLifecycleEvents, 'Firebase integration & telemetry lifecycle audit failed: ' + JSON.stringify(fbSuiteAudit));
+    assert(
+      fbSuiteAudit.liveCloudMode && fbSuiteAudit.blockedUpstream && fbSuiteAudit.liveSignedUp && fbSuiteAudit.liveSignedIn &&
+      fbSuiteAudit.liveSynced && fbSuiteAudit.livePulledProg === 64 && fbSuiteAudit.firestoreOk && fbSuiteAudit.rtdbOk &&
+      fbSuiteAudit.cleanedUp && fbSuiteAudit.hasFbPanel && fbSuiteAudit.hasConsentUi && fbSuiteAudit.hasLifecycleEvents,
+      'Firebase integration & live connectivity audit failed: ' + JSON.stringify(fbSuiteAudit)
+    );
     logPass('FIREBASE_INTEGRATION_AND_RBAC', fbSuiteAudit);
 
     // 15. Milestone 16: Editorial Redesign Visual & Multi-Page Responsive Verification (375, 768, 1024, 1440)

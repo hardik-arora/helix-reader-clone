@@ -1010,12 +1010,13 @@
     if (!rtdbInst || !currentUser || telemetryQueue.length === 0) return;
     const batch = telemetryQueue.splice(0, MAX_BATCH_SIZE);
     try {
+      const eventsRef = rtdbInst.ref('telemetry_live/events');
       const updates = {};
       for (const item of batch) {
-        const key = rtdbInst.ref('telemetry_live/events').push().key;
-        updates[`telemetry_live/events/${key}`] = item;
+        const key = eventsRef.push().key;
+        updates[key] = item;
       }
-      await rtdbInst.ref().update(updates);
+      await eventsRef.update(updates);
     } catch (_) {
       // Drop silently if rate-limited or disconnected; local observability buffer retains copy
     }
@@ -1077,8 +1078,23 @@
     if (rtdbInst) {
       const t1 = performance.now();
       try {
-        const snap = await rtdbInst.ref('.info/connected').once('value');
-        res.rtdbOk = Boolean(snap.val());
+        const connected = await new Promise((resolve) => {
+          const infoRef = rtdbInst.ref('.info/connected');
+          let settled = false;
+          const finish = (val) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            try { infoRef.off('value', handler); } catch (_) {}
+            resolve(val);
+          };
+          const handler = (snap) => {
+            if (snap && snap.val() === true) finish(true);
+          };
+          const timer = setTimeout(() => finish(false), 4500);
+          infoRef.on('value', handler);
+        });
+        res.rtdbOk = Boolean(connected);
         res.rtdbLatencyMs = Math.round(performance.now() - t1);
         if (res.rtdbOk) {
           lastConnectedAt = new Date().toISOString();
