@@ -59,6 +59,7 @@ service cloud.firestore {
         'notes',
         'bookmarks',
         'vocab',
+        'characterNotes',
         'tags',
         'updatedAt'
       ])

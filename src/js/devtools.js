@@ -210,6 +210,9 @@
     const idbStats = await global.HelixStorage.getOfflineStorageStats();
     const cacheStats = await measureCacheStorageStats();
     const fbStatus = global.HelixFirebase ? global.HelixFirebase.getStatus() : { mode: 'local', configured: false, projectId: 'Unconfigured', firestoreStatus: 'unconfigured', rtdbStatus: 'unconfigured', isAdmin: false };
+    const syncDiag = (global.HelixFirebase && global.HelixFirebase.getSyncDiagnostics()) || {
+      state: 'local', lastSyncAt: null, lastSyncLatencyMs: 0, retryCount: 0, pendingOfflineSync: false, conflictMergesCount: 0, lastSyncError: ''
+    };
     const totalReq = metrics.totalRequests || 0;
     const cacheTotal = (metrics.cacheHits || 0) + (metrics.cacheMisses || 0);
     const globalCacheRate = cacheTotal > 0 ? Math.round((metrics.cacheHits / cacheTotal) * 100) : 0;
@@ -296,6 +299,10 @@
           <div><span class="meta-cell-label">Firestore / RTDB</span><div class="dev-mono">${escapeHtml(fbStatus.firestoreStatus)} / ${escapeHtml(fbStatus.rtdbStatus)}</div></div>
           <div><span class="meta-cell-label">Cloud Telemetry Consent</span><div class="dev-mono">${tel && tel.hasCloudConsent() ? 'Consented (Rate-limited batching)' : 'Disabled (Local BroadcastChannel only)'}</div></div>
           <div><span class="meta-cell-label">Security Rules</span><div class="dev-mono">firestore.rules + database.rules.json</div></div>
+          <div><span class="meta-cell-label">Cloud Sync State</span><div class="dev-mono" id="dev-sync-state">${escapeHtml(syncDiag.state)} (${syncDiag.lastSyncLatencyMs || 0}ms)</div></div>
+          <div><span class="meta-cell-label">Last Cloud Sync</span><div class="dev-mono" id="dev-sync-last">${syncDiag.lastSyncAt ? escapeHtml(new Date(syncDiag.lastSyncAt).toLocaleTimeString()) : 'Never synced'}</div></div>
+          <div><span class="meta-cell-label">Conflict Merges</span><div class="dev-mono" id="dev-sync-conflicts">${syncDiag.conflictMergesCount || 0} resolved</div></div>
+          <div><span class="meta-cell-label">Pending Retries</span><div class="dev-mono" id="dev-sync-retries">${syncDiag.pendingOfflineSync ? 'Queued (' + (syncDiag.retryCount || 0) + '/3)' : '0 queued'}</div></div>
         </div>
         <div id="dev-fb-diag-output" style="margin-bottom:0.85rem;"></div>
         <details style="border:1px solid var(--border); border-radius:var(--radius-sm); padding:0.65rem 0.85rem; background:var(--bg2);">

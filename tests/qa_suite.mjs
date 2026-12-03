@@ -952,6 +952,117 @@ async function run() {
     assert(!tabletOverflow && !mobileReaderOverflow, `Reader responsive overflow detected: tablet=${tabletOverflow}, mobile=${mobileReaderOverflow}`);
     logPass('STUDIO_READER_CONTROLS_AND_DIAGNOSTICS', { ...studioAudit, tabletOverflow, mobileReaderOverflow });
 
+    // 19. Milestone 20: Personal Reading Ecosystem, Conflict Resolution, Monthly Analytics & Account Management
+    const ecoAudit = await evalJs(`(async () => {
+      // A. Collections search, filter, sort
+      HelixApp.navigate('collections');
+      HelixApp.state.collections = [
+        { id: 'col-z', name: 'Zeta Classics', bookIds: ['RES-FIC-0020'] },
+        { id: 'col-a', name: 'Alpha Philosophy', bookIds: ['RES-PHI-0012', 'RES-PHI-0013'] },
+        { id: 'col-e', name: 'Empty Drawer', bookIds: [] }
+      ];
+      HelixApp.collectionSortBy = 'name';
+      HelixApp.renderCollectionsPage();
+      const firstSortedTitle = document.querySelector('#collections-list-target .collection-dropzone h3')?.textContent || '';
+      HelixApp.collectionShelfFilter = 'nonempty';
+      HelixApp.collectionSortBy = 'count';
+      HelixApp.renderCollectionsPage();
+      const visibleColsCount = document.querySelectorAll('#collections-list-target .collection-dropzone').length;
+
+      // B. Knowledge Center highlight color filter & inline Vocab Review
+      HelixApp.state.highlights = [
+        { bookId: 'RES-FIC-0020', book: 'Pride and Prejudice', chapterIdx: 0, color: 'blue', text: 'Truth universally acknowledged', tags: ['irony'] },
+        { bookId: 'RES-FIC-0020', book: 'Pride and Prejudice', chapterIdx: 1, color: 'yellow', text: 'You are over scrupulous', tags: ['dialogue'] }
+      ];
+      HelixApp.knowledgeFilterColor = 'blue';
+      HelixApp.knowledgeShowVocab = true;
+      HelixApp.navigate('library');
+      HelixApp.switchLibTab('highlights');
+      const blueCount = document.querySelectorAll('#lib-section-highlights .record-card').length;
+      const inlineVocabRendered = Boolean(document.getElementById('knowledge-vocab-preview'));
+      HelixApp.knowledgeFilterColor = 'All';
+
+      // C. Monthly Reading History Analytics & Goal Completion
+      HelixApp.navigate('activity');
+      const monthlyText = document.getElementById('activity-monthly-history')?.textContent || '';
+      const hasMonthlyHistory = monthlyText.includes('Monthly Reading History') && monthlyText.includes('Combined Goal Progress:');
+
+      // D. Two-Device Cloud Sync Conflict Resolution Simulation + Diagnostics Check
+      const devAState = HelixStorage.migrateUserState({
+        reading: ['RES-FIC-0020', 'custom-private-1'],
+        favorites: ['RES-FIC-0020'],
+        progress: { 'RES-FIC-0020': 65 },
+        chapterIndex: { 'RES-FIC-0020': 14 },
+        readingLocations: { 'RES-FIC-0020': { chapterIdx: 14, blockIdx: 8, pageIdx: 2, updatedAt: '2026-12-03T12:00:00Z' } },
+        collections: [{ id: 'col-shared', name: 'Classics', bookIds: ['RES-FIC-0020'] }],
+        readingStats: { totalActiveSeconds: 420, dailySeconds: { '2026-12-03': 420 }, chaptersCompleted: ['RES-FIC-0020:14'] },
+        bookmarks: { 'RES-FIC-0020': [{ chapterIdx: 14, pageIdx: 2, quote: 'Darcy' }] },
+        notesConsent: true,
+        highlights: [{ bookId: 'RES-FIC-0020', chapterIdx: 14, text: 'Device A quote', color: 'green' }],
+        vocab: [{ word: 'candor', def: 'openness', book: 'Pride and Prejudice' }],
+        updatedAt: '2026-12-03T12:00:00Z'
+      });
+      const devBState = HelixStorage.migrateUserState({
+        reading: ['RES-PHI-0012'],
+        favorites: ['RES-PHI-0012'],
+        wantToRead: ['RES-HOR-0043'],
+        progress: { 'RES-FIC-0020': 25, 'RES-PHI-0012': 40 },
+        chapterIndex: { 'RES-FIC-0020': 3, 'RES-PHI-0012': 4 },
+        readingLocations: { 'RES-FIC-0020': { chapterIdx: 3, blockIdx: 1, pageIdx: 0, updatedAt: '2026-12-03T10:00:00Z' } },
+        collections: [{ id: 'col-shared', name: 'Classics', bookIds: ['RES-PHI-0012'] }],
+        readingStats: { totalActiveSeconds: 180, dailySeconds: { '2026-12-03': 180, '2026-12-02': 90 }, chaptersCompleted: ['RES-PHI-0012:4'] },
+        bookmarks: { 'RES-PHI-0012': [{ chapterIdx: 4, pageIdx: 1, quote: 'Logos' }] },
+        notesConsent: true,
+        highlights: [{ bookId: 'RES-PHI-0012', chapterIdx: 4, text: 'Device B quote', color: 'yellow' }],
+        vocab: [{ word: 'ataraxia', def: 'tranquility', book: 'Meditations' }],
+        updatedAt: '2026-12-03T10:00:00Z'
+      });
+      const merged = HelixFirebase.mergeStatesWithConflictResolution(devBState, devAState);
+      const syncDiagAfter = HelixFirebase.getSyncDiagnostics();
+
+      // E. Explainable Recommendations & Privacy Guard (no private titles in monitor telemetry)
+      HelixApp.state = merged;
+      const recs = HelixApp.getRecommendedBooks();
+      const recsHaveReasons = recs.length > 0 && recs.every((r) => Boolean(r._recReason));
+      const allLogsDump = HelixTelemetry.exportEventsJson();
+      const telemetryLeaksTitles = allLogsDump.includes('custom-private-1') || allLogsDump.includes('Device A quote');
+
+      // F. Account Management & Profile Rename + Account Deletion + Dev Sync Panel Check
+      await HelixAuth.updateDisplayName('Alex Reader');
+      HelixApp.navigate('settings');
+      const profileNameSaved = (document.getElementById('header-username')?.textContent || '') === 'Alex Reader';
+      const hasDeleteAcctBtn = Boolean(document.getElementById('settings-delete-account-btn'));
+      HelixDevTools.renderDeveloperPage();
+      const devSyncConflictsTxt = document.getElementById('dev-sync-conflicts')?.textContent || '';
+      const hasSyncPill = Boolean(document.getElementById('sync-status-pill'));
+
+      await HelixAuth.deleteAccount(true);
+      const resetToGuest = HelixAuth.getActiveUsername() === 'Guest Reader';
+      HelixApp.navigate('home');
+
+      return {
+        colSortedFirst: firstSortedTitle === 'Alpha Philosophy',
+        nonEmptyFiltered: visibleColsCount === 2,
+        blueFilterOk: blueCount === 1 && inlineVocabRendered,
+        hasMonthlyHistory,
+        conflictChapterWon: merged.chapterIndex['RES-FIC-0020'] === 14 && merged.progress['RES-FIC-0020'] === 65 && merged.progress['RES-PHI-0012'] === 40,
+        unionPreserved: merged.favorites.includes('RES-FIC-0020') && merged.favorites.includes('RES-PHI-0012') && (merged.collections.find(c => c.id === 'col-shared')?.bookIds.length === 2),
+        statsMerged: merged.readingStats.totalActiveSeconds === 420 && merged.readingStats.dailySeconds['2026-12-02'] === 90 && merged.vocab.length === 2,
+        syncDiagOk: syncDiagAfter.conflictMergesCount >= 1 && devSyncConflictsTxt.includes('resolved') && hasSyncPill,
+        recsHaveReasons,
+        telemetrySafe: !telemetryLeaksTitles,
+        accountMgmtOk: profileNameSaved && hasDeleteAcctBtn && resetToGuest
+      };
+    })()`);
+    assert(
+      ecoAudit.colSortedFirst && ecoAudit.nonEmptyFiltered && ecoAudit.blueFilterOk &&
+      ecoAudit.hasMonthlyHistory && ecoAudit.conflictChapterWon && ecoAudit.unionPreserved &&
+      ecoAudit.statsMerged && ecoAudit.syncDiagOk && ecoAudit.recsHaveReasons &&
+      ecoAudit.telemetrySafe && ecoAudit.accountMgmtOk,
+      'Personal ecosystem or cross-device sync audit failed: ' + JSON.stringify(ecoAudit)
+    );
+    logPass('PERSONAL_ECOSYSTEM_AND_CROSS_DEVICE_SYNC', ecoAudit);
+
     // Optional real screenshot capture for README documentation
     if (process.env.CAPTURE_SCREENSHOTS === '1') {
       const shotDir = path.join(REPO_ROOT, 'docs', 'screenshots');

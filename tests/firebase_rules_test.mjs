@@ -28,6 +28,7 @@ assert.match(firestoreRules, /function isAdmin\(\)\s*\{\s*return isSignedIn\(\) 
 assert.match(firestoreRules, /match \/users\/\{uid\}[\s\S]*allow read:\s*if isOwner\(uid\);/, 'Users collection must restrict reads to UID owner');
 assert.match(firestoreRules, /match \/importedBooks\/\{bookId\}[\s\S]*allow read, write:\s*if false;/, 'Imported private books must never be stored in Firestore');
 assert.match(firestoreRules, /match \/annotations\/\{docId\}[\s\S]*allow create, update:\s*if isOwner\(uid\) && isSafeAnnotationsWrite/, 'Annotations sync must require owner + explicit notesConsent == true');
+assert.match(firestoreRules, /isSafeAnnotationsWrite[\s\S]*'characterNotes'/, 'Annotations write allowlist must permit consented characterNotes');
 assert.match(firestoreRules, /!\('customBooks' in data\)[\s\S]*!\('bookFiles' in data\)[\s\S]*!\('isAdmin' in data\)[\s\S]*!\('role' in data\)/, 'User writes must reject admin role escalation and binary books');
 assert.match(firestoreRules, /match \/telemetry\/\{eventId\}[\s\S]*allow read, delete:\s*if isAdmin\(\);/, 'Telemetry read/delete must require Custom Claim admin');
 assert.match(firestoreRules, /data\.serverTimestamp == request\.time/, 'Telemetry writes must enforce Firebase server timestamp');

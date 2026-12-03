@@ -39,12 +39,66 @@
   let activeProjectId = '';
 
   const authListeners = new Set();
+  const syncListeners = new Set();
   const telemetryQueue = [];
   let flushTimer = null;
   let rateWindowStart = Date.now();
   let rateWindowCount = 0;
   const MAX_EVENTS_PER_MIN = 60;
   const MAX_BATCH_SIZE = 10;
+
+  // Cloud Sync Diagnostics & Exponential Backoff Retry State (Zero Private Content)
+  const syncDiag = {
+    state: 'local', // 'local' | 'idle' | 'syncing' | 'synced' | 'offline_queued' | 'retry_scheduled' | 'error'
+    lastSyncAt: null,
+    lastSyncLatencyMs: 0,
+    retryCount: 0,
+    pendingOfflineSync: false,
+    conflictMergesCount: 0,
+    lastConflictAt: null,
+    lastSyncError: ''
+  };
+  let pendingSyncStateSnapshot = null;
+  let retryTimer = null;
+  let userDocUnsubscribe = null;
+
+  function notifySyncListeners() {
+    const labelMap = {
+      local: 'Local Mode',
+      idle: 'Cloud Ready',
+      syncing: 'Syncing...',
+      synced: '☁️ Synced',
+      offline_queued: '📴 Sync Queued',
+      retry_scheduled: '↻ Retry Queued',
+      error: '⚠ Sync Issue'
+    };
+    const pill = typeof document !== 'undefined' ? document.getElementById('sync-status-pill') : null;
+    if (pill) {
+      pill.textContent = labelMap[syncDiag.state] || 'Local Mode';
+      pill.title = syncDiag.lastSyncAt
+        ? `Last synced: ${new Date(syncDiag.lastSyncAt).toLocaleTimeString()} (${syncDiag.lastSyncLatencyMs}ms)`
+        : 'Library sync status';
+    }
+    const snap = getSyncDiagnostics();
+    syncListeners.forEach((cb) => {
+      try { cb(snap); } catch (_) {}
+    });
+  }
+
+  function getSyncDiagnostics() {
+    return {
+      ...syncDiag,
+      connected: Boolean(dbInst && currentUser),
+      mode: activeMode
+    };
+  }
+
+  function subscribeSyncStatus(cb) {
+    if (typeof cb !== 'function') return () => {};
+    syncListeners.add(cb);
+    cb(getSyncDiagnostics());
+    return () => syncListeners.delete(cb);
+  }
 
   async function sha256Hex(str) {
     const clean = String(str || '').trim().toLowerCase();
@@ -255,16 +309,33 @@
         rtdbStatus = rtdbInst ? 'ready' : 'unavailable';
 
         authInst.onAuthStateChanged(async (user) => {
+          if (userDocUnsubscribe) {
+            try { userDocUnsubscribe(); } catch (_) {}
+            userDocUnsubscribe = null;
+          }
           currentUser = user || null;
           if (user) {
+            syncDiag.state = navigator.onLine ? 'idle' : 'offline_queued';
             await refreshTokenAndClaims();
             emitTel('SUCCESS', 'Auth', 'AUTH_STATE', `Firebase session active (${user.isAnonymous ? 'Anonymous Guest' : (user.providerData?.[0]?.providerId || 'email')}, emailVerified=${Boolean(user.emailVerified)})`);
+            if (dbInst) {
+              userDocUnsubscribe = dbInst.collection('users').doc(user.uid).onSnapshot((snap) => {
+                if (snap && snap.exists && !snap.metadata?.hasPendingWrites) {
+                  const remote = snap.data();
+                  if (remote && global.HelixApp && typeof global.HelixApp.applyCloudSnapshotMerge === 'function') {
+                    global.HelixApp.applyCloudSnapshotMerge(remote);
+                  }
+                }
+              }, () => {});
+            }
           } else {
             isAdminClaim = false;
             adminClaimChecked = false;
+            syncDiag.state = activeMode === 'local' ? 'local' : 'idle';
             emitTel('INFO', 'Auth', 'AUTH_STATE', 'No active Firebase session');
           }
           notifyAuthListeners();
+          notifySyncListeners();
         });
 
         emitTel('SUCCESS', 'Firebase', 'FIREBASE_STATUS', `Initialized clone Firebase SDK (${activeMode}: ${activeProjectId})`);
@@ -424,12 +495,236 @@
     }
   }
 
+  async function updateProfileName(displayName) {
+    const clean = String(displayName || '').trim();
+    if (!clean || clean.length < 2) throw new Error('Display name must be at least 2 characters.');
+    if (currentUser && typeof currentUser.updateProfile === 'function') {
+      await currentUser.updateProfile({ displayName: clean });
+      emitTel('INFO', 'Auth', 'PROFILE_UPDATED', 'Updated Firebase account display profile');
+    }
+    return clean;
+  }
+
+  async function deleteAccountAndData() {
+    if (!currentUser) return { ok: false, reason: 'not_signed_in' };
+    const uid = currentUser.uid;
+    try {
+      if (dbInst) {
+        await dbInst.collection('users').doc(uid).collection('annotations').doc('default').delete().catch(() => {});
+        await dbInst.collection('users').doc(uid).delete();
+      }
+      await currentUser.delete();
+      emitTel('WARNING', 'Auth', 'ACCOUNT_DELETED', 'Deleted user cloud profile and Firebase Auth account');
+      return { ok: true };
+    } catch (err) {
+      if (err && err.code === 'auth/requires-recent-login') {
+        throw new Error('For security, please sign out and sign in again before deleting your Firebase account.');
+      }
+      throw new Error(friendlyAuthError(err));
+    }
+  }
+
+  // ── Multi-Device Conflict Resolution Engine ──
+  function mergeStatesWithConflictResolution(localState, remoteState) {
+    if (!remoteState || typeof remoteState !== 'object') return localState;
+    const local = localState || {};
+    const remote = remoteState || {};
+    let conflictResolved = false;
+
+    const unionArr = (a, b, filterCustom = false) => {
+      const merged = Array.from(new Set([...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])]));
+      return filterCustom ? merged.filter((id) => !String(id).startsWith('custom-')) : merged;
+    };
+
+    const localTs = Date.parse(local.updatedAt || '') || 0;
+    const remoteTs = Date.parse(remote.updatedAt || '') || 0;
+    if (localTs && remoteTs && Math.abs(localTs - remoteTs) > 500) conflictResolved = true;
+
+    // 1. Reading Locations & Chapter Progress (newer updatedAt or further reading position wins per book)
+    const locIds = new Set([
+      ...Object.keys(local.readingLocations || {}),
+      ...Object.keys(remote.readingLocations || {})
+    ]);
+    const mergedLocations = {};
+    const mergedProgress = { ...(local.progress || {}) };
+    const mergedChapterIdx = { ...(local.chapterIndex || {}) };
+
+    for (const bid of locIds) {
+      const lLoc = (local.readingLocations || {})[bid];
+      const rLoc = (remote.readingLocations || {})[bid];
+      if (lLoc && !rLoc) {
+        mergedLocations[bid] = lLoc;
+      } else if (!lLoc && rLoc) {
+        mergedLocations[bid] = rLoc;
+      } else if (lLoc && rLoc) {
+        const lTime = Date.parse(lLoc.updatedAt || '') || 0;
+        const rTime = Date.parse(rLoc.updatedAt || '') || 0;
+        const lScore = (lLoc.chapterIdx || 0) * 10000 + (lLoc.blockIdx || 0) * 10 + (lLoc.pageIdx || 0);
+        const rScore = (rLoc.chapterIdx || 0) * 10000 + (rLoc.blockIdx || 0) * 10 + (rLoc.pageIdx || 0);
+        if (lScore !== rScore || lTime !== rTime) conflictResolved = true;
+        const win = rTime > lTime || (rTime === lTime && rScore >= lScore) ? rLoc : lLoc;
+        mergedLocations[bid] = win;
+        mergedChapterIdx[bid] = win.chapterIdx || 0;
+      }
+    }
+    for (const bid of new Set([...Object.keys(local.progress || {}), ...Object.keys(remote.progress || {})])) {
+      const lp = Number((local.progress || {})[bid] || 0);
+      const rp = Number((remote.progress || {})[bid] || 0);
+      if (lp !== rp && lp > 0 && rp > 0) conflictResolved = true;
+      mergedProgress[bid] = Math.max(lp, rp);
+      if (mergedChapterIdx[bid] === undefined) {
+        mergedChapterIdx[bid] = (remote.chapterIndex || {})[bid] ?? (local.chapterIndex || {})[bid] ?? 0;
+      }
+    }
+
+    // 2. Collections Union by ID
+    const colMap = new Map();
+    for (const c of [...(local.collections || []), ...(remote.collections || [])]) {
+      if (!c || !c.id) continue;
+      if (!colMap.has(c.id)) {
+        colMap.set(c.id, { ...c, bookIds: [...(c.bookIds || [])] });
+      } else {
+        const cur = colMap.get(c.id);
+        cur.bookIds = unionArr(cur.bookIds, c.bookIds);
+        conflictResolved = true;
+      }
+    }
+
+    // 3. Reading Analytics & Goals Merge (Max Active Time per Day — Zero Fabrication)
+    const lStats = local.readingStats || {};
+    const rStats = remote.readingStats || {};
+    const mergedDaily = { ...(lStats.dailySeconds || {}) };
+    for (const [day, sec] of Object.entries(rStats.dailySeconds || {})) {
+      mergedDaily[day] = Math.max(Number(mergedDaily[day] || 0), Number(sec || 0));
+    }
+    const mergedStats = {
+      totalActiveSeconds: Math.max(Number(lStats.totalActiveSeconds || 0), Number(rStats.totalActiveSeconds || 0)),
+      dailySeconds: mergedDaily,
+      dailyMinutesGoal: remoteTs > localTs ? (rStats.dailyMinutesGoal || lStats.dailyMinutesGoal || 20) : (lStats.dailyMinutesGoal || rStats.dailyMinutesGoal || 20),
+      monthlyBooksGoal: remoteTs > localTs ? (rStats.monthlyBooksGoal || lStats.monthlyBooksGoal || 2) : (lStats.monthlyBooksGoal || rStats.monthlyBooksGoal || 2),
+      completedDates: { ...(lStats.completedDates || {}), ...(rStats.completedDates || {}) },
+      chaptersCompleted: unionArr(lStats.chaptersCompleted, rStats.chaptersCompleted),
+      remindersEnabled: Boolean(remoteTs > localTs ? rStats.remindersEnabled : lStats.remindersEnabled),
+      reminderHour: lStats.reminderHour || rStats.reminderHour || 20
+    };
+
+    // 4. Bookmarks Union
+    const mergedBookmarks = {};
+    for (const bid of new Set([...Object.keys(local.bookmarks || {}), ...Object.keys(remote.bookmarks || {})])) {
+      const seen = new Set();
+      const out = [];
+      for (const bm of [...((local.bookmarks || {})[bid] || []), ...((remote.bookmarks || {})[bid] || [])]) {
+        const sig = `${bm.chapterIdx || 0}:${bm.pageIdx || 0}:${bm.quote || ''}`;
+        if (!seen.has(sig)) {
+          seen.add(sig);
+          out.push(bm);
+        }
+      }
+      mergedBookmarks[bid] = out;
+    }
+
+    // 5. Consented Highlights, Notes, Vocab & Character Notes
+    const notesConsent = Boolean(remote.notesConsent ?? local.notesConsent);
+    const dedupeBy = (arrA, arrB, keyFn) => {
+      const map = new Map();
+      for (const item of [...(arrA || []), ...(arrB || [])]) {
+        const k = keyFn(item);
+        if (!map.has(k)) map.set(k, item);
+      }
+      return Array.from(map.values());
+    };
+
+    const mergedCharNotes = { ...(local.characterNotes || {}) };
+    if (notesConsent && remote.characterNotes) {
+      for (const [bid, list] of Object.entries(remote.characterNotes || {})) {
+        mergedCharNotes[bid] = dedupeBy(mergedCharNotes[bid], list, (c) => `${c.name}:${c.desc}`);
+      }
+    }
+
+    const baseMigrated = global.HelixStorage.migrateUserState({
+      ...local,
+      ...(remoteTs > localTs ? { theme: remote.theme, readerPrefs: { ...(local.readerPrefs || {}), ...(remote.readerPrefs || {}) } } : {}),
+      reading: unionArr(local.reading, remote.reading),
+      wantToRead: unionArr(local.wantToRead, remote.wantToRead),
+      completed: unionArr(local.completed, remote.completed),
+      favorites: unionArr(local.favorites, remote.favorites),
+      libraryBooks: unionArr(local.libraryBooks, remote.libraryBooks),
+      recentBooks: unionArr(local.recentBooks, remote.recentBooks).slice(0, 15),
+      interests: unionArr(local.interests, remote.interests),
+      badges: unionArr(local.badges, remote.badges),
+      collections: Array.from(colMap.values()),
+      progress: mergedProgress,
+      chapterIndex: mergedChapterIdx,
+      readingLocations: mergedLocations,
+      bookmarks: mergedBookmarks,
+      readingStats: mergedStats,
+      readingGoal: remoteTs > localTs ? (remote.readingGoal || local.readingGoal || 12) : (local.readingGoal || remote.readingGoal || 12),
+      xp: Math.max(Number(local.xp || 0), Number(remote.xp || 0)),
+      notesConsent,
+      highlights: notesConsent ? dedupeBy(local.highlights, remote.highlights, (h) => `${h.bookId}:${h.chapterIdx}:${h.text}`) : (local.highlights || []),
+      notes: notesConsent ? dedupeBy(local.notes, remote.notes, (n) => `${n.bookId}:${n.chapterIdx}:${n.note}`) : (local.notes || []),
+      vocab: notesConsent ? dedupeBy(local.vocab, remote.vocab, (v) => String(v.word || '').toLowerCase()) : (local.vocab || []),
+      characterNotes: mergedCharNotes,
+      updatedAt: new Date().toISOString()
+    });
+
+    if (conflictResolved) {
+      syncDiag.conflictMergesCount++;
+      syncDiag.lastConflictAt = new Date().toISOString();
+      notifySyncListeners();
+      emitTel('INFO', 'Database', 'SYNC_CONFLICT_RESOLVED', 'Merged multi-device cloud and local state using conflict resolution rules');
+    }
+    return baseMigrated;
+  }
+
+  function scheduleSyncRetry(appState) {
+    pendingSyncStateSnapshot = appState;
+    syncDiag.pendingOfflineSync = true;
+    clearTimeout(retryTimer);
+    if (!navigator.onLine) {
+      syncDiag.state = 'offline_queued';
+      notifySyncListeners();
+      return;
+    }
+    if (syncDiag.retryCount >= 3) {
+      syncDiag.state = 'error';
+      notifySyncListeners();
+      return;
+    }
+    syncDiag.retryCount++;
+    const delayMs = 3000 * Math.pow(3, syncDiag.retryCount - 1);
+    syncDiag.state = 'retry_scheduled';
+    notifySyncListeners();
+    retryTimer = setTimeout(() => {
+      flushPendingSync();
+    }, delayMs);
+  }
+
+  async function flushPendingSync() {
+    if (!pendingSyncStateSnapshot || !dbInst || !currentUser || !navigator.onLine) return { ok: false, reason: 'unavailable' };
+    const snap = pendingSyncStateSnapshot;
+    pendingSyncStateSnapshot = null;
+    return syncUserStateToCloud(snap);
+  }
+
   // ── Cloud Firestore Personal Sync (Strictly UID-Scoped, No Private Imports) ──
   async function syncUserStateToCloud(appState) {
-    if (!dbInst || !currentUser || !appState) return { ok: false, reason: 'not_connected' };
+    if (!appState) return { ok: false, reason: 'no_state' };
+    if (!dbInst || !currentUser) {
+      syncDiag.state = activeMode === 'local' ? 'local' : 'idle';
+      notifySyncListeners();
+      return { ok: false, reason: 'not_connected' };
+    }
+    if (!navigator.onLine) {
+      scheduleSyncRetry(appState);
+      return { ok: false, queued: true, reason: 'offline' };
+    }
     const start = performance.now();
+    syncDiag.state = 'syncing';
+    notifySyncListeners();
     try {
       const uid = currentUser.uid;
+      const nowIso = new Date().toISOString();
       const safeDoc = {
         uid,
         schemaVersion: appState.schemaVersion || 2,
@@ -449,12 +744,12 @@
           ? Object.fromEntries(Object.entries(appState.bookmarks).filter(([bid]) => !String(bid).startsWith('custom-')))
           : {},
         readingStats: appState.readingStats || {},
-        goals: appState.goals || {},
+        goals: { ...(appState.goals || {}), annualGoal: appState.readingGoal || 12 },
         interests: Array.isArray(appState.interests) ? appState.interests : [],
         xp: Number(appState.xp || 0),
         badges: Array.isArray(appState.badges) ? appState.badges : [],
         notesConsent: Boolean(appState.notesConsent),
-        updatedAt: new Date().toISOString(),
+        updatedAt: nowIso,
         serverUpdatedAt: global.firebase.firestore.FieldValue.serverTimestamp()
       };
 
@@ -468,16 +763,26 @@
           notes: appState.notes || [],
           bookmarks: appState.bookmarks || {},
           vocab: appState.vocab || [],
+          characterNotes: appState.characterNotes || {},
           tags: appState.tags || {},
-          updatedAt: new Date().toISOString()
+          updatedAt: nowIso
         }, { merge: true });
       }
 
       const latencyMs = Math.round(performance.now() - start);
+      syncDiag.state = 'synced';
+      syncDiag.lastSyncAt = nowIso;
+      syncDiag.lastSyncLatencyMs = latencyMs;
+      syncDiag.retryCount = 0;
+      syncDiag.pendingOfflineSync = false;
+      syncDiag.lastSyncError = '';
+      notifySyncListeners();
       emitTel('SUCCESS', 'Database', 'CLOUD_SYNC', `Synced library & progress to Cloud Firestore (${latencyMs} ms)`, { durationMs: latencyMs });
       return { ok: true, latencyMs };
     } catch (err) {
       lastErrorMsg = (err && err.message) || 'Firestore write failed';
+      syncDiag.lastSyncError = lastErrorMsg;
+      scheduleSyncRetry(appState);
       emitTel('ERROR', 'Database', 'CLOUD_SYNC_ERROR', `Firestore sync rejected: ${lastErrorMsg}`);
       return { ok: false, error: lastErrorMsg };
     }
@@ -628,7 +933,8 @@
     return () => authListeners.delete(cb);
   }
 
-  global.addEventListener('pagehide', () => { flushTelemetryBatch(); });
+  global.addEventListener('online', () => { flushPendingSync(); });
+  global.addEventListener('pagehide', () => { flushTelemetryBatch(); flushPendingSync(); });
 
   global.HelixFirebase = {
     init,
@@ -636,6 +942,12 @@
     saveRuntimeConfig,
     refreshTokenAndClaims,
     subscribeAuth,
+    subscribeSyncStatus,
+    getSyncDiagnostics,
+    mergeStatesWithConflictResolution,
+    flushPendingSync,
+    updateProfileName,
+    deleteAccountAndData,
     signInWithGoogle,
     signInWithEmail,
     registerWithEmail,

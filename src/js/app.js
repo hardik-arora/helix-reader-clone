@@ -327,13 +327,14 @@
     if (el) el.scrollBy({ left: dir * 560, behavior: 'smooth' });
   };
 
-  // ── Helper: Real Explainable Recommendations ──
+  // ── Helper: Real Explainable Recommendations (Interests, Genres, Authors, Languages, Local History) ──
   App.getRecommendedBooks = function () {
     const all = [...App.masterBooks, ...App.customBooks];
     const readOrFavIds = new Set([...(App.state.reading || []), ...(App.state.favorites || []), ...(App.state.completed || [])]);
     const interestSet = new Set(App.state.interests || []);
     const historyGenreSource = new Map();
     const historyAuthors = new Set();
+    const langCounts = {};
 
     for (const id of readOrFavIds) {
       const b = App.findBookById(id);
@@ -341,26 +342,39 @@
         historyGenreSource.set(b.topic, b.title);
       }
       if (b && b.author) historyAuthors.add(b.author.toLowerCase());
+      if (b && b.language) {
+        const lang = String(b.language).toLowerCase();
+        langCounts[lang] = (langCounts[lang] || 0) + 1;
+      }
     }
+    const topLanguages = new Set(Object.entries(langCounts).sort((a, b) => b[1] - a[1]).slice(0, 2).map((e) => e[0]));
 
     const candidates = all.filter((b) => !readOrFavIds.has(b.id));
     const scored = candidates.map((b) => {
       let score = 0;
-      let reason = '';
+      const reasons = [];
       if (historyAuthors.has((b.author || '').toLowerCase())) {
         score += 4;
-        reason = `More by ${b.author}`;
-      } else if (historyGenreSource.has(b.topic)) {
-        score += 3;
-        reason = `Because you read ${historyGenreSource.get(b.topic).slice(0, 22)}`;
-      } else if (interestSet.has(b.topic)) {
-        score += 2;
-        reason = `Matches ${b.topic} interest`;
-      } else if (b.public_domain) {
-        score += 1;
-        reason = 'Public-domain full text';
+        reasons.push(`More by ${b.author}`);
       }
-      return { book: { ...b, _recReason: reason }, score };
+      if (historyGenreSource.has(b.topic)) {
+        score += 3;
+        reasons.push(`Because you read ${historyGenreSource.get(b.topic).slice(0, 22)}`);
+      }
+      if (interestSet.has(b.topic)) {
+        score += 2;
+        if (!reasons.length) reasons.push(`Matches ${b.topic} interest`);
+      }
+      const bLang = String(b.language || '').toLowerCase();
+      if (bLang && topLanguages.has(bLang)) {
+        score += 1;
+        if (!reasons.length) reasons.push(`Matches preferred language (${b.language})`);
+      }
+      if (b.public_domain) {
+        score += 1;
+        if (!reasons.length) reasons.push('Public-domain full text');
+      }
+      return { book: { ...b, _recReason: reasons[0] || 'Curated catalog highlight' }, score };
     });
     scored.sort((a, b) => b.score - a.score);
     return scored.slice(0, 12).map((s) => s.book);
@@ -1607,6 +1621,8 @@
   App.knowledgeFilterQuery = '';
   App.knowledgeFilterBook = 'All';
   App.knowledgeFilterTag = 'All';
+  App.knowledgeFilterColor = 'All';
+  App.knowledgeShowVocab = false;
 
   App.addKnowledgeTag = function (kind, index, rawTag) {
     const clean = String(rawTag || '').trim().replace(/^#/, '').toLowerCase();
@@ -1702,6 +1718,13 @@
             <option value="All">All Books (${books.length})</option>
             ${books.map((bk) => `<option value="${escapeHtml(bk)}" ${App.knowledgeFilterBook === bk ? 'selected' : ''}>${escapeHtml(bk)}</option>`).join('')}
           </select>
+          <select id="knowledge-color-select" class="editorial-select" aria-label="Filter highlights by color" onchange="HelixApp.knowledgeFilterColor=this.value; HelixApp.renderKnowledgeSection(document.getElementById('lib-section-highlights'));">
+            <option value="All" ${App.knowledgeFilterColor === 'All' ? 'selected' : ''}>All Highlight Colors</option>
+            <option value="yellow" ${App.knowledgeFilterColor === 'yellow' ? 'selected' : ''}>Yellow</option>
+            <option value="green" ${App.knowledgeFilterColor === 'green' ? 'selected' : ''}>Green</option>
+            <option value="blue" ${App.knowledgeFilterColor === 'blue' ? 'selected' : ''}>Blue</option>
+            <option value="pink" ${App.knowledgeFilterColor === 'pink' ? 'selected' : ''}>Pink</option>
+          </select>
           <button class="btn-secondary btn-sm" onclick="HelixApp.exportPersonalKnowledge('md')">Export Markdown</button>
           <button class="btn-secondary btn-sm" onclick="HelixApp.exportPersonalKnowledge('json')">Export JSON</button>
         </div>
@@ -1710,21 +1733,32 @@
             <button class="filter-chip ${App.knowledgeFilterTag === 'All' ? 'active' : ''}" onclick="HelixApp.knowledgeFilterTag='All'; HelixApp.renderKnowledgeSection(document.getElementById('lib-section-highlights'));">All Tags</button>
             ${allTags.map((tg) => `<button class="filter-chip ${App.knowledgeFilterTag === tg ? 'active' : ''}" data-tag="${escapeHtml(tg)}" onclick="HelixApp.knowledgeFilterTag=this.dataset.tag; HelixApp.renderKnowledgeSection(document.getElementById('lib-section-highlights'));">#${escapeHtml(tg)}</button>`).join('')}
           </div>
-          <button class="section-link" onclick="HelixApp.switchLibTab('vocab')">Vocabulary Review (${vocabCount}) →</button>
+          <div style="display:flex; gap:0.55rem; align-items:center;">
+            <button class="filter-chip ${App.knowledgeShowVocab ? 'active' : ''}" onclick="HelixApp.knowledgeShowVocab=!HelixApp.knowledgeShowVocab; HelixApp.renderKnowledgeSection(document.getElementById('lib-section-highlights'));">Inline Vocab Review (${vocabCount})</button>
+            <button class="section-link" onclick="HelixApp.switchLibTab('vocab')">Full Vocabulary Tab →</button>
+          </div>
         </div>
+        ${App.knowledgeShowVocab ? `
+          <div id="knowledge-vocab-preview" style="margin-top:0.85rem; padding-top:0.75rem; border-top:1px solid var(--border); display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:0.55rem;">
+            ${(App.state.vocab || []).length ? (App.state.vocab || []).slice(0, 6).map((v) => `<div style="padding:0.55rem 0.7rem; border-radius:6px; background:var(--bg2); border:1px solid var(--border);"><strong style="color:var(--accent); font-size:0.84rem;">${escapeHtml(v.word)}</strong><div style="font-size:0.76rem; color:var(--text2); margin-top:0.15rem;">${escapeHtml(v.def)}</div></div>`).join('') : '<span style="font-size:0.8rem; color:var(--text3);">No vocabulary words saved yet.</span>'}
+          </div>
+        ` : ''}
       </div>
     `;
 
     const q = App.knowledgeFilterQuery.trim().toLowerCase();
-    const matchItem = (text, book, tags) => {
+    const matchItem = (text, book, tags, color) => {
       if (App.knowledgeFilterBook !== 'All' && book !== App.knowledgeFilterBook) return false;
+      if (App.knowledgeFilterColor !== 'All' && color && color !== App.knowledgeFilterColor) return false;
       if (App.knowledgeFilterTag !== 'All' && !(tags || []).includes(App.knowledgeFilterTag)) return false;
       if (q && !(text || '').toLowerCase().includes(q) && !(book || '').toLowerCase().includes(q) && !(tags || []).some((t) => t.toLowerCase().includes(q))) return false;
       return true;
     };
 
-    const filteredHls = hls.map((h, i) => ({ h, i })).filter(({ h }) => matchItem(h.text, h.book, h.tags));
-    const filteredNotes = notes.map((n, i) => ({ n, i })).filter(({ n }) => matchItem(`${n.note} ${n.quote || ''}`, n.book, n.tags));
+    const filteredHls = hls.map((h, i) => ({ h, i })).filter(({ h }) => matchItem(h.text, h.book, h.tags, h.color || 'yellow'));
+    const filteredNotes = App.knowledgeFilterColor !== 'All'
+      ? []
+      : notes.map((n, i) => ({ n, i })).filter(({ n }) => matchItem(`${n.note} ${n.quote || ''}`, n.book, n.tags, null));
 
     if (hls.length === 0 && notes.length === 0) {
       container.innerHTML = controlsHtml + '<p style="text-align:center; padding:2.5rem 0; color:var(--text3);">Select text inside the reader to save highlights and study notes here.</p>';
@@ -1845,12 +1879,58 @@
     App.renderCollectionsPage();
   };
 
+  App.collectionFilterQuery = '';
+  App.collectionSortBy = 'recent';
+  App.collectionShelfFilter = 'all';
+  App.collectionBookSortBy = 'added';
+
   App.renderCollectionsPage = function () {
     const target = document.getElementById('collections-list-target');
     if (!target) return;
-    const cols = App.state.collections || [];
+    let cols = [...(App.state.collections || [])];
+    const cq = App.collectionFilterQuery.trim().toLowerCase();
+    if (App.collectionShelfFilter === 'nonempty') {
+      cols = cols.filter((c) => (c.bookIds || []).length > 0);
+    }
+    if (cq) {
+      cols = cols.filter((c) => {
+        if ((c.name || '').toLowerCase().includes(cq)) return true;
+        return (c.bookIds || []).some((id) => {
+          const b = App.findBookById(id);
+          return b && (`${b.title} ${b.author}`).toLowerCase().includes(cq);
+        });
+      });
+    }
+    if (App.collectionSortBy === 'name') {
+      cols.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    } else if (App.collectionSortBy === 'count') {
+      cols.sort((a, b) => (b.bookIds || []).length - (a.bookIds || []).length);
+    }
+
     const poolIds = Array.from(new Set([...(App.state.reading || []), ...(App.state.wantToRead || []), ...(App.state.favorites || []), ...(App.state.libraryBooks || [])])).slice(0, 12);
     const poolBooks = (poolIds.length ? poolIds.map((id) => App.findBookById(id)).filter(Boolean) : App.masterBooks.slice(0, 8));
+
+    const filterSortBar = `
+      <div class="editorial-card" style="margin-bottom:1.15rem; padding:0.95rem 1.2rem;">
+        <div class="search-controls-bar" style="margin-top:0;">
+          <input type="text" id="collections-search-input" class="header-search-input" style="border-radius:var(--radius-sm); padding-left:0.85rem;" placeholder="Search collections or books..." value="${escapeHtml(App.collectionFilterQuery)}" oninput="HelixApp.collectionFilterQuery=this.value; HelixApp.renderCollectionsPage();" />
+          <select id="collections-filter-select" class="editorial-select" aria-label="Filter collections" onchange="HelixApp.collectionShelfFilter=this.value; HelixApp.renderCollectionsPage();">
+            <option value="all" ${App.collectionShelfFilter === 'all' ? 'selected' : ''}>All Bookshelves (${(App.state.collections || []).length})</option>
+            <option value="nonempty" ${App.collectionShelfFilter === 'nonempty' ? 'selected' : ''}>Non-Empty Only</option>
+          </select>
+          <select id="collections-sort-select" class="editorial-select" aria-label="Sort collections" onchange="HelixApp.collectionSortBy=this.value; HelixApp.renderCollectionsPage();">
+            <option value="recent" ${App.collectionSortBy === 'recent' ? 'selected' : ''}>Sort: Custom Order</option>
+            <option value="name" ${App.collectionSortBy === 'name' ? 'selected' : ''}>Sort: Name (A–Z)</option>
+            <option value="count" ${App.collectionSortBy === 'count' ? 'selected' : ''}>Sort: Most Books</option>
+          </select>
+          <select id="collections-book-sort" class="editorial-select" aria-label="Sort books inside collections" onchange="HelixApp.collectionBookSortBy=this.value; HelixApp.renderCollectionsPage();">
+            <option value="added" ${App.collectionBookSortBy === 'added' ? 'selected' : ''}>Books: Added Order</option>
+            <option value="title" ${App.collectionBookSortBy === 'title' ? 'selected' : ''}>Books: Title A–Z</option>
+            <option value="progress" ${App.collectionBookSortBy === 'progress' ? 'selected' : ''}>Books: Progress %</option>
+          </select>
+        </div>
+      </div>
+    `;
 
     const dragPoolHtml = `
       <div class="editorial-card" style="margin-bottom:1.25rem; padding:1rem 1.2rem;">
@@ -1867,7 +1947,12 @@
 
     const customHtml = cols
       .map((col) => {
-        const books = (col.bookIds || []).map((id) => App.findBookById(id)).filter(Boolean);
+        let books = (col.bookIds || []).map((id) => App.findBookById(id)).filter(Boolean);
+        if (App.collectionBookSortBy === 'title') {
+          books = [...books].sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+        } else if (App.collectionBookSortBy === 'progress') {
+          books = [...books].sort((a, b) => (App.state.progress[b.id] || 0) - (App.state.progress[a.id] || 0));
+        }
         return `
           <div class="editorial-card collection-dropzone" style="margin-bottom:1.25rem;"
             data-col-id="${escapeHtml(col.id)}"
@@ -1877,7 +1962,7 @@
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.6rem; margin-bottom:0.9rem;">
               <div>
                 <h3 class="section-heading">${escapeHtml(col.name)}</h3>
-                <span style="font-size:0.8rem; color:var(--text3);">${books.length} book${books.length !== 1 ? 's' : ''} · Drop zone</span>
+                <span style="font-size:0.8rem; color:var(--text3);">${books.length} book${books.length !== 1 ? 's' : ''} · Custom Bookshelf</span>
               </div>
               <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap; max-width:100%;">
                 <select class="editorial-select" style="max-width:210px; min-width:0; flex:1 1 150px;" aria-label="Add book to ${escapeHtml(col.name)}" data-col-id="${escapeHtml(col.id)}" onchange="if(this.value){ HelixApp.addBookToCollection(this.dataset.colId, this.value); HelixApp.renderCollectionsPage(); }">
@@ -1906,8 +1991,9 @@
     const pd = all.filter((b) => b.public_domain).slice(0, 8);
 
     target.innerHTML = `
+      ${filterSortBar}
       ${dragPoolHtml}
-      ${customHtml}
+      ${customHtml || '<div class="editorial-card" style="margin-bottom:1.25rem; text-align:center; padding:1.5rem; color:var(--text3);">No custom bookshelves match your filter.</div>'}
       <div class="editorial-card" style="margin-bottom:1.25rem;">
         <div class="welcome-eyebrow">Curated Shelf</div>
         <h3 class="section-heading" style="margin-bottom:1rem;">Public Domain Essentials</h3>
@@ -2022,6 +2108,26 @@
       last7.push({ label: iso.slice(5), mins: Math.round(((stats.dailySeconds || {})[iso] || 0) / 60) });
     }
 
+    // Real 6-Month Monthly Reading History (strictly aggregated from real dailySeconds + completedDates)
+    const monthlyMap = {};
+    const nowRef = new Date();
+    const last6Months = [];
+    for (let m = 5; m >= 0; m--) {
+      const dt = new Date(nowRef.getFullYear(), nowRef.getMonth() - m, 1);
+      const ym = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+      monthlyMap[ym] = { ym, label: dt.toLocaleDateString('en-US', { month: 'short', year: '2-digit' }), mins: 0, books: 0 };
+      last6Months.push(monthlyMap[ym]);
+    }
+    for (const [dayIso, sec] of Object.entries(stats.dailySeconds || {})) {
+      const ym = String(dayIso).slice(0, 7);
+      if (monthlyMap[ym]) monthlyMap[ym].mins += Math.round((Number(sec) || 0) / 60);
+    }
+    for (const dtStr of Object.values(stats.completedDates || {})) {
+      const ym = String(dtStr).slice(0, 7);
+      if (monthlyMap[ym]) monthlyMap[ym].books += 1;
+    }
+    const avgGoalPct = Math.round((dailyPct + monthlyPct + annualPct) / 3);
+
     const isNewUser = totalSec === 0 && completed === 0 && chaptersCompleted === 0;
     const emptyBannerHtml = isNewUser
       ? `<div class="editorial-card" style="margin-bottom:1.25rem; border-left:4px solid var(--accent);">
@@ -2107,6 +2213,22 @@
         </div>
       </div>
 
+      <div class="editorial-card" style="margin-bottom:1.25rem;" id="activity-monthly-history">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.85rem;">
+          <h3 class="section-heading">Monthly Reading History (Last 6 Months)</h3>
+          <span class="status-tag">Combined Goal Progress: ${avgGoalPct}%</span>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:0.6rem;">
+          ${last6Months.map((mo) => `
+            <div style="padding:0.65rem 0.75rem; border-radius:var(--radius-sm); background:var(--bg2); border:1px solid var(--border);">
+              <div style="font-size:0.75rem; font-weight:700; color:var(--text3);">${escapeHtml(mo.label)}</div>
+              <div style="font-size:1rem; font-weight:800; color:var(--text1); margin-top:0.15rem;">${mo.mins} min</div>
+              <div style="font-size:0.74rem; color:var(--accent2);">${mo.books} book${mo.books === 1 ? '' : 's'} completed</div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
       <div class="editorial-card">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
           <h3 class="section-heading">Recent Local Sessions</h3>
@@ -2166,7 +2288,11 @@
 
       <div class="editorial-card">
         <h3 class="section-heading" style="margin-bottom:0.35rem;">Account, Cloud Sync &amp; Data Portability</h3>
-        <p style="font-size:0.85rem; color:var(--text2); margin-bottom:0.75rem;">Active profile: <strong>${escapeHtml(App.currentUser)}</strong> · Mode: <strong>${global.HelixFirebase && global.HelixFirebase.getStatus().configured ? escapeHtml(global.HelixFirebase.getStatus().mode.toUpperCase()) : 'Local-Only Fallback'}</strong>${global.HelixFirebase && global.HelixFirebase.getStatus().signedIn ? ` · ${global.HelixFirebase.getStatus().emailVerified ? 'Verified Account' : 'Unverified Email'}` : ''}</p>
+        <p style="font-size:0.85rem; color:var(--text2); margin-bottom:0.75rem;">Active profile: <strong>${escapeHtml(App.currentUser)}</strong> · Mode: <strong>${global.HelixFirebase && global.HelixFirebase.getStatus().configured ? escapeHtml(global.HelixFirebase.getStatus().mode.toUpperCase()) : 'Local-Only Fallback'}</strong>${global.HelixFirebase && global.HelixFirebase.getStatus().signedIn ? ` · ${global.HelixFirebase.getStatus().emailVerified ? 'Verified Account' : 'Unverified Email'}` : ''} · Sync: <strong id="settings-sync-state">${escapeHtml((global.HelixFirebase && global.HelixFirebase.getSyncDiagnostics().state) || 'local')}</strong></p>
+        <form onsubmit="event.preventDefault(); HelixAuth.updateDisplayName(document.getElementById('settings-display-name-input')?.value);" style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center; margin-bottom:0.9rem;">
+          <input type="text" id="settings-display-name-input" value="${escapeHtml(App.currentUser)}" placeholder="Reader display name..." style="padding:0.42rem 0.7rem; border:1px solid var(--border); border-radius:6px; background:var(--bg2); font-size:0.82rem; min-width:190px;" />
+          <button type="submit" class="btn-secondary btn-sm">Save Display Name</button>
+        </form>
         <div style="display:flex; flex-direction:column; gap:0.55rem; margin-bottom:1rem;">
           <label style="display:inline-flex; align-items:center; gap:0.5rem; font-size:0.84rem; cursor:pointer;">
             <input type="checkbox" ${global.HelixStorage.isTelemetryEnabled() ? 'checked' : ''} onchange="HelixStorage.setTelemetryEnabled(this.checked); HelixApp.showNotification(this.checked ? 'Local session log enabled (stored strictly on this device).' : 'Local session log disabled & cleared.');" style="accent-color:var(--accent);" />
@@ -2188,10 +2314,12 @@
             <input type="file" accept=".json" style="display:none;" onchange="if(this.files[0]) HelixAuth.importLibraryBackup(this.files[0]); this.value='';" />
           </label>
           <button class="btn-secondary btn-sm" onclick="HelixApp.navigate('auth')">Switch / Sign In</button>
-          ${global.HelixFirebase && global.HelixFirebase.getStatus().signedIn ? `<button class="btn-secondary btn-sm" onclick="HelixFirebase.syncUserStateToCloud(HelixApp.state).then(r => HelixApp.showNotification(r.ok ? 'Synced cleanly to Firestore.' : (r.error || 'Firestore unavailable')))">Sync Cloud Now</button>` : ''}
+          <button class="btn-secondary btn-sm" onclick="HelixAuth.logoutUser()">Sign Out</button>
+          ${global.HelixFirebase && global.HelixFirebase.getStatus().signedIn ? `<button class="btn-secondary btn-sm" onclick="HelixFirebase.syncUserStateToCloud(HelixApp.state).then(r => HelixApp.showNotification(r.ok ? 'Synced cleanly to Firestore.' : (r.error || 'Queued for retry')))">Sync Cloud Now</button>` : ''}
           ${global.HelixFirebase && global.HelixFirebase.getStatus().signedIn && !global.HelixFirebase.getStatus().emailVerified && !global.HelixFirebase.getStatus().isAnonymous ? `<button class="btn-secondary btn-sm" onclick="HelixAuth.resendVerification()">Resend Verification Email</button>` : ''}
           <button class="btn-secondary btn-sm" onclick="HelixApp.clearRecentSearches(); HelixApp.showNotification('Search history cleared.');">Clear Search History</button>
           <button class="btn-secondary btn-sm" style="color:var(--coral);" onclick="HelixApp.confirmDeleteAllLocalData()">Delete All Local Data</button>
+          <button class="btn-secondary btn-sm" id="settings-delete-account-btn" style="color:var(--coral); border-color:var(--coral);" onclick="HelixAuth.deleteAccount()">Delete Account</button>
         </div>
         <form onsubmit="HelixAuth.handleChangePasswordUI(event)" style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center; padding-top:0.75rem; border-top:1px solid var(--border);">
           <input type="password" id="settings-cur-pw" placeholder="Current password" style="padding:0.4rem 0.65rem; border:1px solid var(--border); border-radius:6px; background:var(--bg2); font-size:0.82rem;" required />
@@ -2431,17 +2559,26 @@
       }).catch(() => {});
     }
 
+    App.applyCloudSnapshotMerge = function (remote) {
+      if (!remote || typeof remote !== 'object' || !global.HelixFirebase) return;
+      const merged = global.HelixFirebase.mergeStatesWithConflictResolution(App.state, remote);
+      App.state = merged;
+      global.HelixStorage.saveLocalState(App.currentUser, App.state);
+      App.applyTheme(App.state.theme || 'ivory');
+      App.updateSidebarCounts();
+      App.updateNavProfile();
+      if (App.currentPage === 'settings') App.renderSettingsPage();
+      if (App.currentPage === 'library') App.renderLibraryPage();
+      if (App.currentPage === 'collections') App.renderCollectionsPage();
+      if (App.currentPage === 'activity') App.renderActivityPage();
+    };
+
     if (global.HelixFirebase && typeof global.HelixFirebase.init === 'function') {
       global.HelixFirebase.subscribeAuth(async (fbStatus) => {
         if (fbStatus.signedIn) {
           const remote = await global.HelixFirebase.pullUserStateFromCloud();
           if (remote && typeof remote === 'object') {
-            const migrated = global.HelixStorage.migrateUserState({ ...App.state, ...remote });
-            App.state = migrated;
-            global.HelixStorage.saveLocalState(App.currentUser, App.state);
-            App.applyTheme(App.state.theme || 'ivory');
-            App.updateSidebarCounts();
-            if (App.currentPage === 'settings') App.renderSettingsPage();
+            App.applyCloudSnapshotMerge(remote);
           }
         }
       });

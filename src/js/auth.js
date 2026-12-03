@@ -322,6 +322,67 @@
     global.HelixApp.showNotification('Signed out.');
   }
 
+  async function updateDisplayName(newName) {
+    const app = global.HelixApp;
+    const clean = String(newName || '').trim();
+    if (clean.length < 2) {
+      app.showNotification('Display name must be at least 2 characters.');
+      return false;
+    }
+    const oldName = getActiveUsername();
+    const fb = global.HelixFirebase;
+    if (fb && fb.getStatus().signedIn) {
+      await fb.updateProfileName(clean).catch(() => {});
+    }
+    if (oldName !== 'Guest Reader') {
+      const users = getUsers();
+      const idx = users.findIndex((u) => u.username.toLowerCase() === oldName.toLowerCase());
+      if (idx > -1) {
+        users[idx].username = clean;
+        saveUsers(users);
+      }
+    }
+    const curState = app.state;
+    global.HelixStorage.safeStore.setItem(SESSION_KEY, clean);
+    app.currentUser = clean;
+    global.HelixStorage.saveLocalState(clean, curState);
+    if (oldName && oldName !== clean) {
+      global.HelixStorage.safeStore.removeItem(`helix_v2_state_${oldName.toLowerCase()}`);
+    }
+    app.updateNavProfile();
+    if (app.currentPage === 'settings') app.renderSettingsPage();
+    app.showNotification(`Profile updated to "${clean}".`);
+    return true;
+  }
+
+  async function deleteAccount(skipConfirm = false) {
+    const app = global.HelixApp;
+    if (!skipConfirm && !window.confirm('Permanently delete your active account profile, cloud user document (if signed in), and local reading data?')) {
+      return false;
+    }
+    const oldName = getActiveUsername();
+    const fb = global.HelixFirebase;
+    if (fb && fb.getStatus().signedIn) {
+      try {
+        await fb.deleteAccountAndData();
+      } catch (err) {
+        app.showNotification(err.message || 'Could not delete Firebase account cleanly.');
+        return false;
+      }
+    }
+    if (oldName && oldName !== 'Guest Reader') {
+      const remaining = getUsers().filter((u) => u.username.toLowerCase() !== oldName.toLowerCase());
+      saveUsers(remaining);
+    }
+    await global.HelixStorage.deleteAllLocalData(oldName);
+    global.HelixStorage.safeStore.removeItem(SESSION_KEY);
+    app.customBooks = [];
+    app.loadUserSession('Guest Reader');
+    app.navigate('auth');
+    app.showNotification('Account & reading data deleted cleanly.');
+    return true;
+  }
+
   function exportLibraryBackup() {
     const app = global.HelixApp;
     const payload = {
@@ -379,6 +440,8 @@
     attemptExternalOAuth,
     resendVerification,
     handleChangePasswordUI,
+    updateDisplayName,
+    deleteAccount,
     getActiveUsername,
     logoutUser,
     exportLibraryBackup,
