@@ -38,7 +38,7 @@ Tested via ephemeral Node static server simulating GitHub Pages subpath (`/helix
 
 | Test Group | Result | Observed Metrics |
 | :--- | :---: | :--- |
-| **Static & Subpath Deploy Audit** | `PASS` | `20/20` `data/books/*.json` present and matching `manifest.json`; `.nojekyll` present; zero upstream refs; zero unused CDNs |
+| **Static & Subpath Deploy Audit** | `PASS` | `40/40` `data/books/*.json` present and matching `manifest.json` (`verifiedCount === 40`); `.nojekyll` present; zero upstream refs; zero unused CDNs |
 | **Catalog & Cover Integrity** | `PASS` | `67` catalog books loaded across `16/16` canonical genres; unique verified Open Library/ISBN covers per title |
 | **Full-Text Reader & Persistence** | `PASS` | *Pride and Prejudice* (`RES-FIC-0020`): `63` chapters opened in-app; authentic opening prose verified; single-page turn forward/back, chapter jump (`idx 4`), Worker search (`40` hits), and reading position restoration verified |
 | **EPUB & PDF Importer** | `PASS` | Synthetic EPUB extracted embedded PNG cover (`data:image/png`), rendered sanitized HTML (`<script>` stripped without execution); synthetic PDF passed `%PDF-` signature validation and opened in reader |

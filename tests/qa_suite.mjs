@@ -265,6 +265,10 @@ async function run() {
       await HelixReader.goToChapter(2);
       await sleep(150);
       const ch1Para = document.querySelector('#reader-content-text p')?.textContent || '';
+      const chHeadingClean = document.getElementById('reader-display-title')?.textContent || '';
+      const hasItalicEm = document.querySelectorAll('#reader-content-text em').length > 0;
+      const illDivs = document.querySelectorAll('#reader-content-text figure.reader-illustration');
+      const noFigureInsideP = Array.from(illDivs).every(f => f.parentElement?.tagName !== 'P');
       HelixReader.setMode('paginated');
       await sleep(150);
       const infoPaged = HelixReader.getReaderStateInfo();
@@ -288,8 +292,11 @@ async function run() {
       return {
         isFullText: info1.isFullText,
         chaptersCount: info1.totalChapters,
-        hasTitleMatter: firstPara.includes('GEORGE ALLEN') || firstPara.includes('Illustration'),
+        hasTitleMatter: firstPara.includes('GEORGE ALLEN') || firstPara.includes('Saintsbury') || firstPara.includes('Pride'),
         hasAuthenticOpening: ch1Para.includes('truth universally acknowledged'),
+        chHeadingNoBracket: !chHeadingClean.endsWith(']'),
+        hasItalicEm,
+        noFigureInsideP,
         pagedPages: infoPaged.totalDisplayPages,
         pageAdvanced: afterNext.pageIdx > infoPaged.pageIdx,
         pageReturned: afterPrev.pageIdx === 0,
@@ -299,6 +306,7 @@ async function run() {
       };
     })()`);
     assert(readerAudit.isFullText && readerAudit.chaptersCount >= 60 && readerAudit.hasAuthenticOpening, 'Full text did not open authentically');
+    assert(readerAudit.chHeadingNoBracket && readerAudit.hasItalicEm && readerAudit.noFigureInsideP, 'Reader typography/DOM check failed: ' + JSON.stringify(readerAudit));
     assert(readerAudit.pageAdvanced && readerAudit.pageReturned && readerAudit.chapterJumped && readerAudit.persistedChapter, 'Reader pagination/nav/persistence failed');
     assert(readerAudit.workerSearchHits > 0, 'Worker in-book search returned zero hits');
     logPass('READER_E2E_AND_WORKER', readerAudit);
@@ -515,6 +523,41 @@ async function run() {
     })()`);
     assert(routeSwAudit.hashRestoredAfterReload && routeSwAudit.swBlocksUpstream && (routeSwAudit.swCount === 0 || routeSwAudit.swScopedToCloneOnly), 'Subpath routing or SW scope audit failed: ' + JSON.stringify(routeSwAudit));
     logPass('SUBPATH_ROUTING_AND_SW', routeSwAudit);
+
+    // 9. Mid-Reading Hash Reload Restoration & Complete Catalog Bundle Coverage
+    await evalJs(`(async () => { await HelixReader.openBook('RES-FIC-0020'); await HelixReader.goToChapter(3); })()`);
+    await sleep(150);
+    await cdp('Page.reload', { ignoreCache: false });
+    for (let w = 0; w < 30; w++) {
+      const ok = await evalJs(`Boolean(window.HelixReader && document.getElementById('reader-page')?.classList.contains('active') && window.HelixReader.getReaderStateInfo()?.isFullText)`).catch(() => false);
+      if (ok) break;
+      await sleep(200);
+    }
+    const readReloadAudit = await evalJs(`(async () => {
+      const hashReadRestored = location.hash.startsWith('#read/RES-FIC-0020');
+      const info = HelixReader.getReaderStateInfo();
+      HelixReader.closeReader();
+      const man = await (await fetch('./data/books/manifest.json')).json();
+      const ids = Object.keys(man);
+      const sampleIds = ['RES-PHI-0037', 'RES-PHI-0039', 'RES-FIC-0035', 'RES-DRA-0010', 'RES-WLD-0054', 'RES-SCI-0057'];
+      const sampleOk = {};
+      for (const id of sampleIds) {
+        if (man[id]) {
+          const b = HelixApp.findBookById(id);
+          const p = b ? await HelixAPI.fetchLegalFullText(b) : null;
+          sampleOk[id] = Boolean(p && p.isFullText && p.chapters.length >= 1 && p.chapters[0].paragraphs.length >= 1);
+        }
+      }
+      return {
+        hashReadRestored,
+        restoredChapterIdx: info.chapterIdx,
+        manifestTotal: ids.length,
+        verifiedCount: ids.filter(k => man[k].verifiedComplete).length,
+        sampleOk
+      };
+    })()`);
+    assert(readReloadAudit.hashReadRestored && readReloadAudit.restoredChapterIdx === 3 && readReloadAudit.verifiedCount === 40 && Object.values(readReloadAudit.sampleOk).every(Boolean), 'Mid-reading reload or full manifest audit failed: ' + JSON.stringify(readReloadAudit));
+    logPass('READ_RELOAD_AND_ALL_BUNDLES', readReloadAudit);
 
     // Optional real screenshot capture for README documentation
     if (process.env.CAPTURE_SCREENSHOTS === '1') {

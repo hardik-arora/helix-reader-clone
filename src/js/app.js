@@ -211,8 +211,11 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  App.showReaderView = function () {
-    App.navigate('reader');
+  App.showReaderView = function (bookId) {
+    App.navigate('reader', true);
+    if (bookId && window.history && window.history.replaceState) {
+      try { window.history.replaceState(null, '', `#read/${encodeURIComponent(bookId)}`); } catch (_) {}
+    }
   };
 
   App.openMobileMoreSheet = function () {
@@ -2159,6 +2162,13 @@
       if (!rawHash) {
         App.navigate('home', true);
         return;
+      }
+      if (rawHash.startsWith('read/')) {
+        const bid = decodeURIComponent(rawHash.slice(5));
+        if (App.findBookById(bid) && global.HelixReader) {
+          global.HelixReader.openBook(bid);
+          return;
+        }
       }
       if (rawHash.startsWith('book/')) {
         const bid = decodeURIComponent(rawHash.slice(5));

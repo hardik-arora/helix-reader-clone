@@ -18,6 +18,7 @@ import os
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -41,7 +42,7 @@ HEADING_RE = re.compile(
     r"|(?:CANTO|Canto|CANVAS|SONG|Song)\s+[IVXLCDM0-9]+[^\n]{0,60}"
     r"|(?:ADVENTURE|Adventure)\s+[IVXLCDM0-9]+\.?[^\n]{0,80}"
     r"|[IVXLCDM]{1,6}\.\s+[A-Z][A-Za-z0-9\s,'\"“”’\-—:;?!\.]{3,75}"
-    r"|(?:PROLOGUE|EPILOGUE|INTRODUCTION|PREFACE|APPENDIX|ETYMOLOGY|EXTRACTS)\.?$"
+    r"|(?:PROLOGUE|EPILOGUE|INTRODUCTION|PREFACE(?:\s+TO\s+[^\n]{1,45})?|APPENDIX|ETYMOLOGY|EXTRACTS)\.?$"
     r")$"
 )
 
@@ -56,7 +57,34 @@ def strip_pg_boilerplate(raw_text: str) -> str:
     m_end = END_RE.search(text)
     if m_end:
         text = text[:m_end.start()]
+    # Strip nested PG 1894 publisher copyright brackets first so outer [Illustration: ...] closes cleanly
+    text = re.sub(r"\[_?Copyright\s+1[89]\d{2}[^\n\]]*_?\]", "", text, flags=re.I)
+    # Normalize bounded [Illustration: ...] blocks (never span headings; allow 1 blank line inside short captions)
+    def _ill_sub(m):
+        if re.search(r"^(?:CHAPTER|Chapter|BOOK|Book)\s+[IVXLCDM0-9]+", m.group(1), re.M):
+            return m.group(0)
+        return _normalize_illustration_block(m.group(1))
+
+    text = re.sub(
+        r"\[Illustration:\s*([^\]]{1,240}?)\]",
+        _ill_sub,
+        text,
+        flags=re.S | re.I,
+    )
     return text.strip()
+
+
+def _normalize_illustration_block(inner: str) -> str:
+    cleaned = re.sub(r"\[_?Copyright[^\]]*\]", "", inner, flags=re.I)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" _[]\n")
+    # Clean stray Gutenberg inline underscore markers inside caption
+    cleaned = re.sub(r"(?:^|\s)_+|_+(?=\s|$|[.,;:!?])", " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if not cleaned or len(cleaned) < 3:
+        return ""
+    if any(tok in cleaned.upper() for tok in ("CHARING CROSS", "RUSKIN HOUSE", "GEORGE ALLEN", "CHISWICK PRESS", "WHITTINGHAM")):
+        return ""
+    return f"\n\n[Illustration: {cleaned[:140]}]\n\n"
 
 
 def clean_paragraph(raw_para: str) -> str:
@@ -75,7 +103,7 @@ def parse_chapters(clean_text: str, book_title: str) -> list[dict]:
         body = "\n".join(cur_buf).strip()
         if body:
             paras = [clean_paragraph(p) for p in re.split(r"\n{2,}", body)]
-            paras = [p for p in paras if p and not re.fullmatch(r"[*\-_=\s]{3,}", p)]
+            paras = [p for p in paras if p and not re.fullmatch(r"[*\-_=\s\]\[]+", p)]
             if paras:
                 raw_sections.append((cur_title, paras))
         cur_buf.clear()
@@ -85,9 +113,9 @@ def parse_chapters(clean_text: str, book_title: str) -> list[dict]:
         # Skip single-line decorative page rules
         if 0 < len(stripped) <= 88 and HEADING_RE.match(stripped):
             flush()
-            cur_title = re.sub(r"\s+", " ", stripped).strip(" .-—")
+            cur_title = re.sub(r"\s+", " ", stripped).strip(" .-—[]")
             if not cur_title:
-                cur_title = stripped
+                cur_title = stripped.strip("[]")
         else:
             cur_buf.append(line)
     flush()
@@ -125,6 +153,10 @@ def parse_chapters(clean_text: str, book_title: str) -> list[dict]:
                 "paragraphs": chunk
             })
 
+    # Drop stray front-matter TOC stub if its heading duplicates a full later chapter
+    while len(filtered) > 3 and filtered[0]["wordCount"] < 120 and any(filtered[k]["title"] == filtered[0]["title"] for k in range(1, len(filtered))):
+        filtered.pop(0)
+
     # Post-pass: combine abnormally tiny trailing footnote/colophon fragments into the final chapter
     while len(filtered) > 2 and filtered[-1]["wordCount"] < 20:
         tail = filtered.pop()
@@ -145,35 +177,138 @@ def download_gutenberg_txt(pg_id: int) -> tuple[str, str]:
     ]
     last_err = None
     for url in urls:
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        try:
-            with urllib.request.urlopen(req, timeout=25) as resp:
-                raw_bytes = resp.read()
-                try:
-                    text = raw_bytes.decode("utf-8")
-                except UnicodeDecodeError:
-                    text = raw_bytes.decode("latin-1", errors="replace")
-                if len(text) > 1500:
-                    return text, f"https://www.gutenberg.org/ebooks/{pg_id}"
-        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError) as e:
-            last_err = e
-            time.sleep(0.8)
+        for attempt in range(2):
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            try:
+                with urllib.request.urlopen(req, timeout=25) as resp:
+                    raw_bytes = resp.read()
+                    try:
+                        text = raw_bytes.decode("utf-8")
+                    except UnicodeDecodeError:
+                        text = raw_bytes.decode("latin-1", errors="replace")
+                    if len(text) > 1500:
+                        return text, f"https://www.gutenberg.org/ebooks/{pg_id}"
+            except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError) as e:
+                last_err = e
+                time.sleep(3.2 if attempt == 0 else 1.0)
     raise RuntimeError(f"Unable to fetch PG #{pg_id}: {last_err}")
 
 
 def build_copyright_metadata(entry: dict) -> tuple[str, str, str]:
-    title = entry["title"]
     translator = entry.get("translator") or ""
     scope = entry.get("copyrightScope") or (
         "Public Domain Worldwide" if entry.get("year", 2000) < 1900 else "Public Domain in the United States; verify local term"
     )
     pg_id = entry.get("gutenberg_id")
-    licence = (
-        f"Public Domain edition sourced from Project Gutenberg (eBook #{pg_id}). "
-        f"{'Translation: ' + translator + '. ' if translator else ''}"
-        f"Rights note: {scope}. Free to read and download under Project Gutenberg / public-domain terms."
-    )
+    if pg_id:
+        licence = (
+            f"Public Domain edition sourced from Project Gutenberg (eBook #{pg_id}). "
+            f"{'Translation: ' + translator + '. ' if translator else ''}"
+            f"Rights note: {scope}. Free to read and download under Project Gutenberg / public-domain terms."
+        )
+    else:
+        ws = entry.get("wikisource_title", "")
+        licence = (
+            f"Public Domain edition sourced from Wikisource ({ws}). "
+            f"{'Translation: ' + translator + '. ' if translator else ''}"
+            f"Rights note: {scope}. Free to read and redistribute under public-domain terms."
+        )
     return "Public Domain", scope, licence
+
+
+def download_wikisource_chapters(ws_title: str, book_title: str) -> tuple[list[dict], str]:
+    from html.parser import HTMLParser
+
+    class ParaParser(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.capture = False
+            self.skip = 0
+            self.buf = []
+            self.paras = []
+
+        def handle_starttag(self, tag, attrs):
+            attr_dict = dict(attrs)
+            cls = attr_dict.get("class", "")
+            if tag in ("script", "style") or any(k in cls for k in ("mw-editsection", "ws-noexport", "noprint", "headertemplate", "toc")):
+                self.skip += 1
+            elif self.skip == 0 and tag in ("p", "blockquote", "h2", "h3"):
+                self.capture = True
+                self.buf = []
+
+        def handle_endtag(self, tag):
+            if self.skip > 0 and tag in ("script", "style", "div", "table", "span"):
+                self.skip -= 1
+            elif self.capture and tag in ("p", "blockquote", "h2", "h3"):
+                txt = re.sub(r"\s+", " ", "".join(self.buf)).strip()
+                if len(txt) > 3:
+                    self.paras.append(txt)
+                self.capture = False
+                self.buf = []
+
+        def handle_data(self, data):
+            if self.skip == 0 and self.capture:
+                self.buf.append(data)
+
+    def api_get(url_str: str) -> dict:
+        req = urllib.request.Request(url_str, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=25) as r:
+            return json.loads(r.read().decode("utf-8"))
+
+    clean_root = ws_title.replace(" ", "_")
+    prefix_url = f"https://en.wikisource.org/w/api.php?action=query&list=allpages&apprefix={urllib.parse.quote(clean_root + '/')}&aplimit=60&format=json"
+    prefix_data = api_get(prefix_url)
+    subpages = [
+        p["title"]
+        for p in prefix_data.get("query", {}).get("allpages", [])
+        if not re.search(r"/(Index|Notes|Preface|Cover|Illustrations|Bibliography)$", p["title"], re.I)
+    ]
+
+    def _nat_key(s: str):
+        tail = s.split("/")[-1]
+        is_app = 1 if re.match(r"appendi", tail, re.I) else 0
+        m_num = re.search(r"(\d+)", tail)
+        is_sec = 0 if re.match(r"(part|chapter|section)", tail, re.I) else 1
+        return (is_app, is_sec, int(m_num.group(1)) if m_num else 0, tail)
+
+    subpages.sort(key=_nat_key)
+
+    chapters = []
+    targets = subpages[:50] if subpages else [clean_root]
+    for page_name in targets:
+        parse_url = f"https://en.wikisource.org/w/api.php?action=parse&page={urllib.parse.quote(page_name)}&prop=text&format=json"
+        try:
+            pdata = api_get(parse_url)
+            html_str = pdata.get("parse", {}).get("text", {}).get("*", "")
+            parser = ParaParser()
+            parser.feed(html_str)
+            if parser.paras:
+                ch_title = page_name.split("/")[-1].replace("_", " ") if "/" in page_name else book_title
+                wc = sum(len(p.split()) for p in parser.paras)
+                chapters.append({"title": ch_title[:110], "wordCount": wc, "paragraphs": parser.paras})
+        except Exception:
+            pass
+        time.sleep(0.5)
+
+    return chapters, f"https://en.wikisource.org/wiki/{urllib.parse.quote(clean_root)}"
+
+
+def download_archive_txt(archive_id: str) -> tuple[str, str]:
+    meta_url = f"https://archive.org/metadata/{archive_id}"
+    req = urllib.request.Request(meta_url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=25) as r:
+        meta = json.loads(r.read().decode("utf-8"))
+    files = meta.get("files", [])
+    txt_file = next((f for f in files if f.get("name", "").endswith("_djvu.txt")), None) or next(
+        (f for f in files if f.get("name", "").endswith(".txt")), None
+    )
+    if not txt_file:
+        raise RuntimeError(f"No .txt scan file in archive {archive_id}")
+    dl_url = f"https://archive.org/download/{archive_id}/{urllib.parse.quote(txt_file['name'])}"
+    req2 = urllib.request.Request(dl_url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req2, timeout=45) as r2:
+        raw = r2.read().decode("utf-8", errors="replace")
+    return raw, f"https://archive.org/details/{archive_id}"
 
 
 def verify_bundle(chapters: list[dict], min_words: int = 1200) -> bool:
@@ -212,7 +347,9 @@ def main():
         if target_ids and book_id not in target_ids:
             continue
         pg_id = entry.get("gutenberg_id")
-        if not pg_id or not entry.get("public_domain"):
+        ws_title = entry.get("wikisource_title")
+        ia_id = entry.get("archive_id")
+        if (not pg_id and not ws_title and not ia_id) or not entry.get("public_domain"):
             continue
 
         out_path = BOOKS_DIR / f"{book_id}.json"
@@ -231,15 +368,43 @@ def main():
         if args.limit and fetched_count >= args.limit:
             continue
 
-        print(f"Downloading PG #{pg_id}: {entry['title']} ({book_id})...")
-        raw_text, source_url = download_gutenberg_txt(int(pg_id))
-        clean = strip_pg_boilerplate(raw_text)
-        chapters = parse_chapters(clean, entry["title"])
+        chapters = []
+        source_url = ""
+        src_label = "Project Gutenberg Verified Full Text"
+        try:
+            if pg_id:
+                try:
+                    print(f"Downloading PG #{pg_id}: {entry['title']} ({book_id})...")
+                    raw_text, source_url = download_gutenberg_txt(int(pg_id))
+                    clean = strip_pg_boilerplate(raw_text)
+                    chapters = parse_chapters(clean, entry["title"])
+                except Exception as pg_exc:
+                    if ws_title:
+                        print(f"  PG unavailable ({pg_exc}); checking Wikisource '{ws_title}'...")
+                        chapters, source_url = download_wikisource_chapters(ws_title, entry["title"])
+                        src_label = "Wikisource Verified Public Domain Full Text"
+                    else:
+                        raise pg_exc
+            else:
+                if ws_title:
+                    print(f"Checking Wikisource '{ws_title}': {entry['title']} ({book_id})...")
+                    chapters, source_url = download_wikisource_chapters(ws_title, entry["title"])
+                    src_label = "Wikisource Verified Public Domain Full Text"
+                if len(chapters) == 0 and ia_id:
+                    print(f"Downloading Internet Archive '{ia_id}': {entry['title']} ({book_id})...")
+                    raw_text, source_url = download_archive_txt(ia_id)
+                    clean = strip_pg_boilerplate(raw_text)
+                    chapters = parse_chapters(clean, entry["title"])
+                    src_label = "Internet Archive Verified Public Domain Text"
+        except Exception as exc:
+            print(f"  WARN: Failed downloading {entry['title']} ({book_id}): {exc}")
+            continue
 
         min_words = 1200 if "Wallpaper" in entry["title"] or "Art of War" in entry["title"] else 4000
         verified = verify_bundle(chapters, min_words=min_words)
         if not verified:
-            print(f"  WARN: Completeness check borderline ({len(chapters)} ch) for {entry['title']}")
+            print(f"  WARN: Completeness check failed ({len(chapters)} ch) for {entry['title']} — skipping write")
+            continue
 
         copyright_status, copyright_scope, licence_notice = build_copyright_metadata(entry)
         total_words = sum(c["wordCount"] for c in chapters)
@@ -250,7 +415,7 @@ def main():
             "author": entry["author"],
             "translator": entry.get("translator", ""),
             "gutenbergId": pg_id,
-            "sourceLabel": "Project Gutenberg Verified Full Text",
+            "sourceLabel": src_label,
             "sourceUrl": source_url,
             "copyrightStatus": copyright_status,
             "copyrightScope": copyright_scope,

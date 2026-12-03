@@ -1,7 +1,7 @@
 {
   "RES-FIC-0020": {
     "file": "data/books/RES-FIC-0020.json",
-    "wordCount": 127237,
+    "wordCount": 127011,
     "chapterCount": 63,
     "verifiedComplete": true,
     "copyrightScope": "Public Domain Worldwide"
@@ -138,5 +138,145 @@
     "chapterCount": 48,
     "verifiedComplete": true,
     "copyrightScope": "Public Domain Worldwide (Louisa May Alcott d. 1888)"
+  },
+  "RES-PHI-0037": {
+    "file": "data/books/RES-PHI-0037.json",
+    "wordCount": 54976,
+    "chapterCount": 17,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-POE-0034": {
+    "file": "data/books/RES-POE-0034.json",
+    "wordCount": 14516,
+    "chapterCount": 2,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain in the United States; verify local term"
+  },
+  "RES-PHI-0016": {
+    "file": "data/books/RES-PHI-0016.json",
+    "wordCount": 49724,
+    "chapterCount": 34,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-SCI-0002": {
+    "file": "data/books/RES-SCI-0002.json",
+    "wordCount": 155387,
+    "chapterCount": 34,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-PHI-0039": {
+    "file": "data/books/RES-PHI-0039.json",
+    "wordCount": 115813,
+    "chapterCount": 19,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-FIC-0035": {
+    "file": "data/books/RES-FIC-0035.json",
+    "wordCount": 129427,
+    "chapterCount": 26,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-PSY-0046": {
+    "file": "data/books/RES-PSY-0046.json",
+    "wordCount": 6085,
+    "chapterCount": 1,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-EDU-0047": {
+    "file": "data/books/RES-EDU-0047.json",
+    "wordCount": 135750,
+    "chapterCount": 11,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain in the United States; verify local term"
+  },
+  "RES-CHD-0048": {
+    "file": "data/books/RES-CHD-0048.json",
+    "wordCount": 50839,
+    "chapterCount": 30,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-HOR-0050": {
+    "file": "data/books/RES-HOR-0050.json",
+    "wordCount": 42267,
+    "chapterCount": 26,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-MYS-0051": {
+    "file": "data/books/RES-MYS-0051.json",
+    "wordCount": 194704,
+    "chapterCount": 48,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-PSY-0052": {
+    "file": "data/books/RES-PSY-0052.json",
+    "wordCount": 277696,
+    "chapterCount": 41,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-WLD-0053": {
+    "file": "data/books/RES-WLD-0053.json",
+    "wordCount": 425509,
+    "chapterCount": 162,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-WLD-0054": {
+    "file": "data/books/RES-WLD-0054.json",
+    "wordCount": 94176,
+    "chapterCount": 10,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain in the United States (1925 Arthur Waley translation); verify local copyright term"
+  },
+  "RES-POE-0055": {
+    "file": "data/books/RES-POE-0055.json",
+    "wordCount": 121610,
+    "chapterCount": 35,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-PHI-0031": {
+    "file": "data/books/RES-PHI-0031.json",
+    "wordCount": 380459,
+    "chapterCount": 74,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-SCI-0033": {
+    "file": "data/books/RES-SCI-0033.json",
+    "wordCount": 205942,
+    "chapterCount": 36,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-BIO-0058": {
+    "file": "data/books/RES-BIO-0058.json",
+    "wordCount": 40700,
+    "chapterCount": 15,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-DRA-0010": {
+    "file": "data/books/RES-DRA-0010.json",
+    "wordCount": 31928,
+    "chapterCount": 11,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain Worldwide"
+  },
+  "RES-SCI-0057": {
+    "file": "data/books/RES-SCI-0057.json",
+    "wordCount": 28468,
+    "chapterCount": 38,
+    "verifiedComplete": true,
+    "copyrightScope": "Public Domain in the United States (Robert W. Lawson translation, 1920/1931); verify local copyright term"
   }
 }
