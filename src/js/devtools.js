@@ -9,7 +9,7 @@
 
   const APP_VERSION = '2.4.0';
   const BUILD_VERSION = '2026.12.03-helix-v2';
-  const GIT_COMMIT = 'helix-v2@8c68aad';
+  const GIT_COMMIT = 'helix-v2 (clone-isolated)';
 
   let logoClicks = 0;
   let logoResetTimer = null;
@@ -209,6 +209,7 @@
     const lsBytes = measureLocalStorageBytes();
     const idbStats = await global.HelixStorage.getOfflineStorageStats();
     const cacheStats = await measureCacheStorageStats();
+    const fbStatus = global.HelixFirebase ? global.HelixFirebase.getStatus() : { mode: 'local', configured: false, projectId: 'Unconfigured', firestoreStatus: 'unconfigured', rtdbStatus: 'unconfigured', isAdmin: false };
     const totalReq = metrics.totalRequests || 0;
     const cacheTotal = (metrics.cacheHits || 0) + (metrics.cacheMisses || 0);
     const globalCacheRate = cacheTotal > 0 ? Math.round((metrics.cacheHits / cacheTotal) * 100) : 0;
@@ -257,7 +258,7 @@
             <h3 class="section-heading">2. Feature Flags</h3>
             <button class="btn-secondary btn-sm" onclick="HelixDevTools.resetDeveloperFlags()">Reset Flags</button>
           </div>
-          <p style="font-size:0.78rem; color:var(--text3); margin-bottom:0.75rem;">Feature flags never bypass security sanitization, CSP, local auth, or copyright checks.</p>
+          <p style="font-size:0.78rem; color:var(--text3); margin-bottom:0.75rem;">Feature flags and Developer Mode are client UI diagnostics ONLY and NEVER grant server administrator roles or bypass security/auth/copyright checks.</p>
           <div style="display:flex; flex-direction:column; gap:0.55rem;">
             ${flagMeta
               .map(
@@ -273,6 +274,43 @@
               .join('')}
           </div>
         </div>
+      </div>
+
+      <div class="editorial-card" style="margin-bottom:1.25rem;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.6rem; margin-bottom:0.85rem;">
+          <div>
+            <h3 class="section-heading">2b. Firebase Health, Auth &amp; Database Diagnostics</h3>
+            <span style="font-size:0.78rem; color:var(--text3);">Server-enforced Custom Claim administration · Clone Project Isolation active (upstream production blocked)</span>
+          </div>
+          <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+            <button class="btn-primary btn-sm" onclick="HelixDevTools.testFirebaseConnectivity()">Check Firebase Connectivity</button>
+            <button class="btn-secondary btn-sm" onclick="HelixDevTools.refreshAdminClaims()">Refresh Admin Claims</button>
+          </div>
+        </div>
+        <div class="dev-kv-grid" style="margin-bottom:0.9rem;">
+          <div><span class="meta-cell-label">Firebase Mode</span><div class="dev-mono">${escapeHtml(fbStatus.mode.toUpperCase())} (${escapeHtml(fbStatus.configSource || 'unconfigured')})</div></div>
+          <div><span class="meta-cell-label">Clone Project ID</span><div class="dev-mono">${escapeHtml(fbStatus.projectId || 'Unconfigured')}</div></div>
+          <div><span class="meta-cell-label">Auth Provider / UID</span><div class="dev-mono">${fbStatus.signedIn ? escapeHtml(`${fbStatus.providerId} (${fbStatus.uid.slice(0, 10)}...)`) : 'Not signed in (Local Fallback)'}</div></div>
+          <div><span class="meta-cell-label">Email Verified</span><div class="dev-mono">${fbStatus.signedIn ? (fbStatus.emailVerified ? 'Verified' : (fbStatus.isAnonymous ? 'Guest / Anonymous' : 'Unverified')) : '—'}</div></div>
+          <div><span class="meta-cell-label">Server Admin Claim</span><div class="dev-mono">${fbStatus.isAdmin ? 'GRANTED (token.claims.admin === true)' : 'Denied / Not Admin (Requires Server Claim)'}</div></div>
+          <div><span class="meta-cell-label">Firestore / RTDB</span><div class="dev-mono">${escapeHtml(fbStatus.firestoreStatus)} / ${escapeHtml(fbStatus.rtdbStatus)}</div></div>
+          <div><span class="meta-cell-label">Cloud Telemetry Consent</span><div class="dev-mono">${tel && tel.hasCloudConsent() ? 'Consented (Rate-limited batching)' : 'Disabled (Local BroadcastChannel only)'}</div></div>
+          <div><span class="meta-cell-label">Security Rules</span><div class="dev-mono">firestore.rules + database.rules.json</div></div>
+        </div>
+        <div id="dev-fb-diag-output" style="margin-bottom:0.85rem;"></div>
+        <details style="border:1px solid var(--border); border-radius:var(--radius-sm); padding:0.65rem 0.85rem; background:var(--bg2);">
+          <summary style="cursor:pointer; font-size:0.82rem; font-weight:700;">Configure Runtime Clone Firebase / Emulator Connection</summary>
+          <p style="font-size:0.75rem; color:var(--text3); margin:0.45rem 0;">Paste your own clone project Web App <code>firebaseConfig</code> JSON (from <code>docs/FIREBASE_SETUP.md</code>) or enable local Firebase Emulator Suite (requires Java + Firebase CLI). Upstream production IDs are rejected automatically.</p>
+          <textarea id="dev-fb-cfg-input" rows="4" class="dev-mono" placeholder='{"apiKey":"...","authDomain":"your-clone.firebaseapp.com","projectId":"your-clone","databaseURL":"https://your-clone-default-rtdb.firebaseio.com"}' style="width:100%; padding:0.5rem; border:1px solid var(--border); border-radius:6px; background:var(--card); margin-bottom:0.5rem;"></textarea>
+          <div style="display:flex; gap:0.65rem; flex-wrap:wrap; align-items:center;">
+            <label style="font-size:0.78rem; display:inline-flex; align-items:center; gap:0.35rem; cursor:pointer;">
+              <input type="checkbox" id="dev-fb-emu-check" ${fbStatus.useEmulators ? 'checked' : ''} style="accent-color:var(--accent);" />
+              Use Local Firebase Emulator Suite (127.0.0.1:9099/8080/9000)
+            </label>
+            <button class="btn-primary btn-sm" onclick="HelixDevTools.saveRuntimeFirebaseConfig()">Save &amp; Connect Clone Firebase</button>
+            <button class="btn-secondary btn-sm" onclick="HelixDevTools.clearRuntimeFirebaseConfig()">Revert to Local Mode</button>
+          </div>
+        </details>
       </div>
 
       <div class="editorial-card" style="margin-bottom:1.25rem;">
@@ -508,6 +546,51 @@
     return checks;
   }
 
+  async function testFirebaseConnectivity() {
+    const outEl = document.getElementById('dev-fb-diag-output');
+    if (outEl) outEl.innerHTML = '<div style="font-size:0.8rem; color:var(--text3);">Testing clone Firebase Auth / Firestore / RTDB connectivity...</div>';
+    if (!global.HelixFirebase) return null;
+    const res = await global.HelixFirebase.testConnectivity();
+    renderDeveloperPage();
+    const box = document.getElementById('dev-fb-diag-output');
+    if (box) {
+      const { escapeHtml } = global.HelixSecurity;
+      box.innerHTML = `<div style="display:flex; flex-wrap:wrap; gap:0.45rem;">
+        <span class="status-tag ${res.status.configured ? '' : 'preview'}">Mode: ${escapeHtml(res.status.mode)}</span>
+        <span class="status-tag ${res.firestoreOk ? '' : 'preview'}">Firestore: ${res.firestoreOk ? `OK ${res.firestoreLatencyMs}ms` : escapeHtml(res.firestoreError || 'Not connected')}</span>
+        <span class="status-tag ${res.rtdbOk ? '' : 'preview'}">RTDB: ${res.rtdbOk ? `OK ${res.rtdbLatencyMs}ms` : escapeHtml(res.rtdbError || 'Not connected')}</span>
+        <span class="status-tag ${res.status.isAdmin ? '' : 'preview'}">Admin Claim: ${res.status.isAdmin ? 'Verified' : 'Denied'}</span>
+      </div>`;
+    }
+    return res;
+  }
+
+  async function refreshAdminClaims() {
+    if (!global.HelixFirebase) return;
+    const claimRes = await global.HelixFirebase.refreshTokenAndClaims();
+    global.HelixApp?.showNotification(claimRes.isAdmin ? 'Admin Custom Claim verified (token.claims.admin === true).' : 'Not an admin (server custom claim admin=true absent).');
+    renderDeveloperPage();
+  }
+
+  async function saveRuntimeFirebaseConfig() {
+    const rawText = (document.getElementById('dev-fb-cfg-input')?.value || '').trim();
+    const useEmu = Boolean(document.getElementById('dev-fb-emu-check')?.checked);
+    try {
+      const parsed = rawText ? JSON.parse(rawText) : null;
+      await global.HelixFirebase.saveRuntimeConfig({ firebaseConfig: parsed, useEmulators: useEmu });
+      global.HelixApp?.showNotification('Clone Firebase configuration updated.');
+      renderDeveloperPage();
+    } catch (err) {
+      global.HelixApp?.showNotification(`Config rejected: ${err.message}`);
+    }
+  }
+
+  async function clearRuntimeFirebaseConfig() {
+    await global.HelixFirebase.saveRuntimeConfig(null);
+    global.HelixApp?.showNotification('Reverted to Local-Only Fallback Mode.');
+    renderDeveloperPage();
+  }
+
   document.addEventListener('DOMContentLoaded', syncDevNavVisibility);
 
   global.HelixDevTools = {
@@ -524,6 +607,10 @@
     exportNonSensitiveDiagnostics,
     generateDiagnosticReport,
     testAllApis,
+    testFirebaseConnectivity,
+    refreshAdminClaims,
+    saveRuntimeFirebaseConfig,
+    clearRuntimeFirebaseConfig,
     runHealthCheck,
     getSanitizedStateSnapshot
   };

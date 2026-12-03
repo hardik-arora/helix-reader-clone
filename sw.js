@@ -5,7 +5,7 @@
    ========================================================================== */
 'use strict';
 
-const CACHE_NAME = 'helix-reader-clone-shell-v3';
+const CACHE_NAME = 'helix-reader-clone-shell-v4';
 
 const CORE_ASSETS = [
   './',
@@ -16,6 +16,8 @@ const CORE_ASSETS = [
   './src/css/styles.css',
   './src/js/security.js',
   './src/js/telemetry.js',
+  './src/js/firebase-config.js',
+  './src/js/firebase.js',
   './src/js/storage.js',
   './src/js/catalog.js',
   './src/js/cover_resolver.js',

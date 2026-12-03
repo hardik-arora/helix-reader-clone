@@ -630,16 +630,19 @@ async function run() {
     await evalJs(`HelixTelemetry.emit('SUCCESS', 'SyncTest', 'CROSS_TAB', '${uniqueMarker}')`);
     await sleep(450);
 
-    const monAudit = await monEval(`(() => {
+    const monAudit = await monEval(`(async () => {
       const kpiCount = document.querySelectorAll('#mon-kpi-grid .mon-kpi-card').length;
       const chartCount = document.querySelectorAll('#mon-charts-grid .mon-chart-card').length;
       const streamHtml = document.getElementById('mon-log-stream')?.textContent || '';
       const csvOk = HelixTelemetry.exportEventsCsv().startsWith('timestamp,severity,component,category');
-      return { kpiCount, chartCount, syncedAcrossTabs: streamHtml.includes('${uniqueMarker}'), csvOk };
+      await HelixMonitor.switchSource('firebase');
+      const fbErr = document.getElementById('mon-fb-auth-error')?.textContent || '';
+      await HelixMonitor.switchSource('local');
+      return { kpiCount, chartCount, syncedAcrossTabs: streamHtml.includes('${uniqueMarker}'), csvOk, fbRejectedWithoutAdminClaim: fbErr.includes('Admin') || fbErr.includes('not connected') };
     })()`);
     try { monWs.close(); } catch (_) {}
     await fetch(`http://127.0.0.1:${cdpPort}/json/close/${monTab.id}`, { method: 'PUT' }).catch(() => {});
-    assert(monAudit.kpiCount === 7 && monAudit.chartCount === 6 && monAudit.syncedAcrossTabs && monAudit.csvOk, 'Cross-tab live monitor audit failed: ' + JSON.stringify(monAudit));
+    assert(monAudit.kpiCount === 7 && monAudit.chartCount === 6 && monAudit.syncedAcrossTabs && monAudit.csvOk && monAudit.fbRejectedWithoutAdminClaim, 'Cross-tab live monitor audit failed: ' + JSON.stringify(monAudit));
     logPass('CROSS_TAB_LIVE_MONITOR', monAudit);
 
     // 13. Milestone 14: Federated Catalog Filters, Fuzzy Typo Matching & Copilot Commands
@@ -658,6 +661,36 @@ async function run() {
     })()`);
     assert(browseCopilotAudit.hasProv && browseCopilotAudit.hasYear && browseCopilotAudit.has8Avail && browseCopilotAudit.fuzzyMatched && browseCopilotAudit.copilotDev, 'Browse filters or Copilot audit failed: ' + JSON.stringify(browseCopilotAudit));
     logPass('BROWSE_FILTERS_FUZZY_AND_COPILOT', browseCopilotAudit);
+
+    // 14. Milestone 15: Firebase Isolation, Auth/Settings Controls & Expanded Telemetry Events
+    const fbSuiteAudit = await evalJs(`(async () => {
+      const status = HelixFirebase.getStatus();
+      let blockedUpstream = false;
+      try {
+        const upId = ['helix', 'reader', '8dba9'].join('-');
+        await HelixFirebase.saveRuntimeConfig({ firebaseConfig: { projectId: upId, apiKey: 'AIzaTestBlocked' } });
+      } catch (e) {
+        blockedUpstream = /Clone isolation/i.test(e.message);
+      }
+      HelixApp.navigate('developer');
+      await new Promise(r => setTimeout(r, 150));
+      const devHtml = document.getElementById('developer-content-target')?.textContent || '';
+      const hasFbPanel = devHtml.includes('Firebase Health, Auth & Database Diagnostics') && devHtml.includes('Server Admin Claim');
+      HelixApp.navigate('settings');
+      const settingsHtml = document.getElementById('settings-content-target')?.textContent || '';
+      const hasConsentUi = settingsHtml.includes('Consent to Sync Highlights & Notes') && settingsHtml.includes('Change Account Password');
+      const cats = new Set(HelixTelemetry.getEvents().map(e => e.category));
+      HelixApp.navigate('home');
+      return {
+        honestLocalMode: status.mode === 'local' && !status.configured && !status.isAdmin,
+        blockedUpstream,
+        hasFbPanel,
+        hasConsentUi,
+        hasLifecycleEvents: cats.has('APP_INIT') && cats.has('CONTENT_LOAD') && cats.has('READER_INIT') && cats.has('FIREBASE_STATUS')
+      };
+    })()`);
+    assert(fbSuiteAudit.honestLocalMode && fbSuiteAudit.blockedUpstream && fbSuiteAudit.hasFbPanel && fbSuiteAudit.hasConsentUi && fbSuiteAudit.hasLifecycleEvents, 'Firebase integration & telemetry lifecycle audit failed: ' + JSON.stringify(fbSuiteAudit));
+    logPass('FIREBASE_INTEGRATION_AND_RBAC', fbSuiteAudit);
 
     // Optional real screenshot capture for README documentation
     if (process.env.CAPTURE_SCREENSHOTS === '1') {

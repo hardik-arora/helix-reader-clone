@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://openlibrary.org https://covers.openlibrary.org https://gutendex.com https://www.googleapis.com https://en.wikisource.org https://archive.org https://*.archive.org https://commons.wikimedia.org https://en.wikipedia.org https://api.dictionaryapi.dev https://api.datamuse.com https://api.mymemory.translated.net https://directory.doabooks.org https://standardebooks.org; object-src 'none'; base-uri 'self'; form-action 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://www.gstatic.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://openlibrary.org https://covers.openlibrary.org https://gutendex.com https://www.googleapis.com https://en.wikisource.org https://archive.org https://*.archive.org https://commons.wikimedia.org https://en.wikipedia.org https://api.dictionaryapi.dev https://api.datamuse.com https://api.mymemory.translated.net https://directory.doabooks.org https://standardebooks.org https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com http://127.0.0.1:9099 http://127.0.0.1:8080 http://127.0.0.1:9000; object-src 'none'; base-uri 'self'; form-action 'self';" />
   <title>Helix Reader — A thousand worlds await.</title>
   <meta name="description" content="Helix Reader: An editorial digital library and reading studio. Discover classics, read verified public-domain full texts, import personal ebooks, and curate your shelves." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📖</text></svg>" />
@@ -15,6 +15,8 @@
   <link rel="stylesheet" href="src/css/styles.css" />
   <script src="src/js/security.js" defer></script>
   <script src="src/js/telemetry.js" defer></script>
+  <script src="src/js/firebase-config.js" defer></script>
+  <script src="src/js/firebase.js" defer></script>
   <script src="src/js/storage.js" defer></script>
   <script src="src/js/catalog.js" defer></script>
   <script src="src/js/cover_resolver.js" defer></script>
@@ -836,7 +838,7 @@
       <div class="auth-form-side">
         <div class="auth-card">
           <h2 class="section-heading" style="text-align:center;">Sign In to Helix Reader</h2>
-          <p style="font-size:0.83rem; color:var(--text3); text-align:center; margin-top:0.25rem;">Encrypted local profile with JSON backup portability</p>
+          <p style="font-size:0.83rem; color:var(--text3); text-align:center; margin-top:0.25rem;">Clone Firebase Auth &amp; salted local profile with JSON portability</p>
 
           <div class="auth-tabs">
             <div class="auth-tab-btn active" id="auth-tab-login" onclick="HelixAuth.switchAuthTab('login')">Sign In</div>
@@ -845,7 +847,7 @@
 
           <form id="auth-login-form" class="auth-form-wrap" onsubmit="HelixAuth.handleAuthSubmit(event, 'login')">
             <div class="form-group">
-              <label for="login-username">Username or Email</label>
+              <label for="login-username">Email or Username</label>
               <input type="text" id="login-username" required autocomplete="username" />
             </div>
             <div class="form-group">
@@ -862,12 +864,12 @@
           </form>
 
           <form id="auth-recovery-box" class="auth-recovery-box" style="display:none;" onsubmit="HelixAuth.handleLocalPasswordReset(event)">
-            <div style="font-weight:700; font-size:0.82rem; margin-bottom:0.4rem;">Local Profile Password Reset</div>
-            <p style="font-size:0.75rem; color:var(--text3); margin-bottom:0.55rem;">Reset the password for an existing profile stored in this browser using Web Crypto PBKDF2-SHA256.</p>
-            <input type="text" id="recovery-username" placeholder="Existing username or email" style="width:100%; margin-bottom:0.45rem; padding:0.45rem 0.65rem; border:1px solid var(--border); border-radius:6px; background:var(--bg2);" required />
-            <input type="password" id="recovery-new-password" placeholder="New password (min 6 chars)" style="width:100%; margin-bottom:0.55rem; padding:0.45rem 0.65rem; border:1px solid var(--border); border-radius:6px; background:var(--bg2);" required />
+            <div style="font-weight:700; font-size:0.82rem; margin-bottom:0.4rem;">Password Reset &amp; Recovery</div>
+            <p style="font-size:0.75rem; color:var(--text3); margin-bottom:0.55rem;">Enter your Firebase email to request a reset link, or enter an existing local username + new password to update your PBKDF2-SHA256 local profile.</p>
+            <input type="text" id="recovery-username" placeholder="Email or local username" style="width:100%; margin-bottom:0.45rem; padding:0.45rem 0.65rem; border:1px solid var(--border); border-radius:6px; background:var(--bg2);" required />
+            <input type="password" id="recovery-new-password" placeholder="New password (local fallback only)" style="width:100%; margin-bottom:0.55rem; padding:0.45rem 0.65rem; border:1px solid var(--border); border-radius:6px; background:var(--bg2);" />
             <div style="display:flex; gap:0.45rem;">
-              <button type="submit" class="btn-primary btn-sm">Update Local Password</button>
+              <button type="submit" class="btn-primary btn-sm">Send Reset / Update Password</button>
               <button type="button" class="btn-secondary btn-sm" onclick="HelixAuth.toggleRecoveryBox(false)">Cancel</button>
             </div>
           </form>
@@ -895,10 +897,12 @@
           <div class="auth-divider"><span>or sign in with</span></div>
           <div class="auth-oauth-row">
             <button type="button" class="auth-oauth-btn" onclick="HelixAuth.attemptExternalOAuth('Google')">
-              <span aria-hidden="true">G</span><span>Google</span>
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="#EA4335" d="M12 5.04c1.67 0 3.17.58 4.35 1.71l3.25-3.25C17.63 1.7 15.01 1 12 1 7.37 1 3.4 3.66 1.54 7.54l3.86 3C6.31 7.56 8.93 5.04 12 5.04z"/><path fill="#4285F4" d="M23.49 12.27c0-.81-.07-1.59-.2-2.36H12v4.51h6.46c-.29 1.48-1.14 2.73-2.42 3.57v2.97h3.91c2.28-2.1 3.54-5.19 3.54-8.69z"/><path fill="#FBBC05" d="M5.4 14.54c-.24-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.96H1.54C.56 8.93 0 11.13 0 13.43c0 2.3.56 4.5 1.54 6.47l3.86-3.36z"/><path fill="#34A853" d="M12 23c3.24 0 5.97-1.07 7.96-2.91l-3.91-2.97c-1.08.72-2.48 1.16-4.05 1.16-3.07 0-5.69-2.52-6.6-5.5H1.54v3.36C3.4 20.34 7.37 23 12 23z"/></svg>
+              <span>Google</span>
             </button>
             <button type="button" class="auth-oauth-btn" onclick="HelixAuth.attemptExternalOAuth('GitHub')">
-              <span aria-hidden="true">⌘</span><span>GitHub</span>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.477 2 12c0 4.42 2.865 8.05 6.839 9.38.5.092.682-.217.682-.482 0-.237-.008-.866-.013-1.7-2.782.603-3.369-1.34-3.369-1.34-.454-1.156-1.11-1.464-1.11-1.464-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.203 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.579.688.481C19.137 20.047 22 16.418 22 12c0-5.523-4.477-10-10-10z"/></svg>
+              <span>GitHub</span>
             </button>
           </div>
           <div id="auth-oauth-notice" style="display:none; font-size:0.78rem; color:var(--text2); background:var(--bg2); border:1px solid var(--border); border-radius:8px; padding:0.65rem 0.75rem; margin-top:0.65rem; line-height:1.45;"></div>

@@ -69,6 +69,12 @@
   App.saveCurrentState = function () {
     global.HelixStorage.saveLocalState(App.currentUser, App.state);
     App.updateSidebarCounts();
+    clearTimeout(App._cloudSyncTimer);
+    App._cloudSyncTimer = setTimeout(() => {
+      if (global.HelixFirebase && global.HelixFirebase.getStatus().signedIn) {
+        global.HelixFirebase.syncUserStateToCloud(App.state);
+      }
+    }, 1800);
   };
 
   App.loadUserSession = function (username) {
@@ -2060,22 +2066,39 @@
       </div>
 
       <div class="editorial-card">
-        <h3 class="section-heading" style="margin-bottom:0.35rem;">Account, Privacy &amp; Data Portability</h3>
-        <p style="font-size:0.85rem; color:var(--text2); margin-bottom:0.85rem;">Signed in locally as <strong>${escapeHtml(App.currentUser)}</strong>. Zero external analytics or third-party cloud tracking — all books, highlights, notes, and progress stay privately on your device.</p>
-        <label style="display:inline-flex; align-items:center; gap:0.5rem; font-size:0.84rem; margin-bottom:1rem; cursor:pointer;">
-          <input type="checkbox" ${global.HelixStorage.isTelemetryEnabled() ? 'checked' : ''} onchange="HelixStorage.setTelemetryEnabled(this.checked); HelixApp.showNotification(this.checked ? 'Local session log enabled (stored strictly on this device).' : 'Local session log disabled & cleared.');" style="accent-color:var(--accent);" />
-          Optional Local Sign-In Log (offline only, never transmitted)
-        </label>
-        <div style="display:flex; gap:0.65rem; flex-wrap:wrap;">
+        <h3 class="section-heading" style="margin-bottom:0.35rem;">Account, Cloud Sync &amp; Data Portability</h3>
+        <p style="font-size:0.85rem; color:var(--text2); margin-bottom:0.75rem;">Active profile: <strong>${escapeHtml(App.currentUser)}</strong> · Mode: <strong>${global.HelixFirebase && global.HelixFirebase.getStatus().configured ? escapeHtml(global.HelixFirebase.getStatus().mode.toUpperCase()) : 'Local-Only Fallback'}</strong>${global.HelixFirebase && global.HelixFirebase.getStatus().signedIn ? ` · ${global.HelixFirebase.getStatus().emailVerified ? 'Verified Account' : 'Unverified Email'}` : ''}</p>
+        <div style="display:flex; flex-direction:column; gap:0.55rem; margin-bottom:1rem;">
+          <label style="display:inline-flex; align-items:center; gap:0.5rem; font-size:0.84rem; cursor:pointer;">
+            <input type="checkbox" ${global.HelixStorage.isTelemetryEnabled() ? 'checked' : ''} onchange="HelixStorage.setTelemetryEnabled(this.checked); HelixApp.showNotification(this.checked ? 'Local session log enabled (stored strictly on this device).' : 'Local session log disabled & cleared.');" style="accent-color:var(--accent);" />
+            Optional Local Sign-In Log (offline only)
+          </label>
+          <label style="display:inline-flex; align-items:center; gap:0.5rem; font-size:0.84rem; cursor:pointer;">
+            <input type="checkbox" ${Boolean(App.state.notesConsent)} onchange="HelixApp.state.notesConsent=this.checked; HelixApp.saveCurrentState(); HelixApp.showNotification(this.checked ? 'Cloud sync enabled for personal highlights & notes (UID-protected).' : 'Notes & highlights kept strictly local.');" style="accent-color:var(--accent);" />
+            Consent to Sync Highlights &amp; Notes to Cloud Firestore (private imported ebooks always stay local)
+          </label>
+          <label style="display:inline-flex; align-items:center; gap:0.5rem; font-size:0.84rem; cursor:pointer;">
+            <input type="checkbox" ${global.HelixTelemetry && global.HelixTelemetry.hasCloudConsent() ? 'checked' : ''} onchange="HelixTelemetry?.setCloudConsent(this.checked); HelixApp.showNotification(this.checked ? 'Sanitized diagnostic telemetry upload enabled.' : 'Telemetry restricted strictly to local browser channel.');" style="accent-color:var(--accent);" />
+            Consent to Send Sanitized Diagnostic Logs (never logs emails, passwords, tokens, notes, or search queries)
+          </label>
+        </div>
+        <div style="display:flex; gap:0.65rem; flex-wrap:wrap; margin-bottom:1rem;">
           <button class="btn-primary btn-sm" onclick="HelixAuth.exportLibraryBackup()">Export Library Backup (.json)</button>
           <label class="btn-secondary btn-sm" style="cursor:pointer;">
             Restore Backup
             <input type="file" accept=".json" style="display:none;" onchange="if(this.files[0]) HelixAuth.importLibraryBackup(this.files[0]); this.value='';" />
           </label>
-          <button class="btn-secondary btn-sm" onclick="HelixApp.navigate('auth')">Switch / Create Account</button>
+          <button class="btn-secondary btn-sm" onclick="HelixApp.navigate('auth')">Switch / Sign In</button>
+          ${global.HelixFirebase && global.HelixFirebase.getStatus().signedIn ? `<button class="btn-secondary btn-sm" onclick="HelixFirebase.syncUserStateToCloud(HelixApp.state).then(r => HelixApp.showNotification(r.ok ? 'Synced cleanly to Firestore.' : (r.error || 'Firestore unavailable')))">Sync Cloud Now</button>` : ''}
+          ${global.HelixFirebase && global.HelixFirebase.getStatus().signedIn && !global.HelixFirebase.getStatus().emailVerified && !global.HelixFirebase.getStatus().isAnonymous ? `<button class="btn-secondary btn-sm" onclick="HelixAuth.resendVerification()">Resend Verification Email</button>` : ''}
           <button class="btn-secondary btn-sm" onclick="HelixApp.clearRecentSearches(); HelixApp.showNotification('Search history cleared.');">Clear Search History</button>
           <button class="btn-secondary btn-sm" style="color:var(--coral);" onclick="HelixApp.confirmDeleteAllLocalData()">Delete All Local Data</button>
         </div>
+        <form onsubmit="HelixAuth.handleChangePasswordUI(event)" style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center; padding-top:0.75rem; border-top:1px solid var(--border);">
+          <input type="password" id="settings-cur-pw" placeholder="Current password" style="padding:0.4rem 0.65rem; border:1px solid var(--border); border-radius:6px; background:var(--bg2); font-size:0.82rem;" required />
+          <input type="password" id="settings-new-pw" placeholder="New password (min 6 chars)" style="padding:0.4rem 0.65rem; border:1px solid var(--border); border-radius:6px; background:var(--bg2); font-size:0.82rem;" required />
+          <button type="submit" class="btn-secondary btn-sm">Change Account Password</button>
+        </form>
       </div>
 
       <div class="editorial-card" style="margin-top:1.25rem;">
@@ -2298,7 +2321,32 @@
     applyHashRoute();
 
     if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost')) {
-      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).then((reg) => {
+        if (reg) {
+          reg.addEventListener('updatefound', () => {
+            if (global.HelixTelemetry) {
+              global.HelixTelemetry.emit('INFO', 'ServiceWorker', 'SW_UPDATE', 'Service worker update detected in clone scope');
+            }
+          });
+        }
+      }).catch(() => {});
+    }
+
+    if (global.HelixFirebase && typeof global.HelixFirebase.init === 'function') {
+      global.HelixFirebase.subscribeAuth(async (fbStatus) => {
+        if (fbStatus.signedIn) {
+          const remote = await global.HelixFirebase.pullUserStateFromCloud();
+          if (remote && typeof remote === 'object') {
+            const migrated = global.HelixStorage.migrateUserState({ ...App.state, ...remote });
+            App.state = migrated;
+            global.HelixStorage.saveLocalState(App.currentUser, App.state);
+            App.applyTheme(App.state.theme || 'ivory');
+            App.updateSidebarCounts();
+            if (App.currentPage === 'settings') App.renderSettingsPage();
+          }
+        }
+      });
+      global.HelixFirebase.init();
     }
   }
 

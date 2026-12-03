@@ -584,6 +584,15 @@
     activePayload = await global.HelixAPI.fetchLegalFullText(book);
     if (!activeBook || activeBook.id !== book.id) return;
     const loadDurationMs = Math.round(performance.now() - loadStart);
+    if (global.HelixTelemetry) {
+      global.HelixTelemetry.emit('INFO', 'Books', 'CONTENT_LOAD', `Loaded book content via ${activePayload?.sourceLabel || 'Catalog'} (${loadDurationMs} ms)`, {
+        durationMs: loadDurationMs,
+        meta: { isFullText: Boolean(activePayload?.isFullText), chapters: (activePayload?.chapters && activePayload.chapters.length) || 0 }
+      });
+      if (book.importFormat === 'epub') {
+        global.HelixTelemetry.emit('SUCCESS', 'Reader', 'EPUB_RENDER', `Rendered EPUB package (${activePayload?.chapters?.length || 0} spine sections)`, { durationMs: loadDurationMs });
+      }
+    }
 
     // PDF Binary Handling via PDF.js
     if (book.importFormat === 'pdf') {
@@ -638,6 +647,9 @@
       }).promise;
       activePdfPage = Math.max(1, Math.min(activePdfDoc.numPages, activePdfPage || 1));
       await renderPdfView();
+      if (global.HelixTelemetry) {
+        global.HelixTelemetry.emit('SUCCESS', 'Reader', 'PDF_RENDER', `Rendered PDF document (${activePdfDoc.numPages} pages) via PDF.js`);
+      }
       return true;
     } catch (e) {
       getApp().showNotification(`PDF rendering fallback to text: ${e.message}`);

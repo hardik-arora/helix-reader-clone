@@ -10,6 +10,7 @@
   const OBS_METRICS_KEY = 'helix_v2_obs_metrics';
   const FLAGS_KEY = 'helix_v2_feature_flags';
   const DEV_MODE_KEY = 'helix_v2_dev_mode';
+  const CLOUD_CONSENT_KEY = 'helix_v2_obs_cloud_consent';
   const MAX_EVENTS = 250;
   const MAX_SERIES = 40;
   const APP_START_MS = Date.now();
@@ -180,6 +181,21 @@
     emit('INFO', 'Security', 'DEV_MODE', `Developer mode ${enabled ? 'activated' : 'deactivated'}`);
   }
 
+  function hasCloudConsent() {
+    try {
+      return global.localStorage.getItem(CLOUD_CONSENT_KEY) === '1';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function setCloudConsent(enabled) {
+    try {
+      global.localStorage.setItem(CLOUD_CONSENT_KEY, enabled ? '1' : '0');
+    } catch (_) {}
+    emit('INFO', 'Privacy', 'TELEMETRY_CONSENT', `Centralized cloud diagnostics ${enabled ? 'enabled by consent' : 'disabled'}`);
+  }
+
   let bc = null;
   const listeners = new Set();
 
@@ -265,6 +281,10 @@
     const events = getEvents();
     events.unshift(ev);
     safeSet(OBS_EVENTS_KEY, events.slice(0, MAX_EVENTS));
+
+    if (hasCloudConsent() && global.HelixFirebase && typeof global.HelixFirebase.enqueueTelemetryEvent === 'function') {
+      global.HelixFirebase.enqueueTelemetryEvent(ev);
+    }
 
     broadcast({ type: 'EVENT', event: ev });
     return ev;
@@ -438,6 +458,8 @@
     resetFlags,
     isDevModeEnabled,
     setDevModeEnabled,
+    hasCloudConsent,
+    setCloudConsent,
     emit,
     getEvents,
     getMetrics,

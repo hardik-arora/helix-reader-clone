@@ -11,10 +11,15 @@
   - NEVER merge to `main` or deploy without explicit user authorization.
 
 ## Mandatory Preserved Features (Non-Negotiable)
-No future development milestone may remove, hide permanently, or disable **Developer Settings**, **Developer Mode**, **Live Telemetry Logs**, the **Monitoring Dashboard (`monitor.html`)**, **Global Federated Book Search**, the **Studio Reader** (including **Bionic Reading**, **Text-to-Speech**, **Dictionary**, **Highlights & Notes**, **Bookmarks**, **Reading Progress**, **Reading Customization**, **Comprehension Quizzes**, and **Personal Book Imports**), or the legitimate **Login Experience** without explicit user authorization.
-- **Developer Access & Safety**: Maintain clean Developer Mode unlock (including 5-click logo trigger and Settings access) without hardcoded plaintext developer passcodes. Feature flags must never bypass security controls, sanitization, authentication, or copyright restrictions.
-- **Observability Privacy**: Telemetry tools diagnose software health strictly in local/clone-authorized storage (`BroadcastChannel` + bounded `localStorage`) and must NEVER record or expose passwords, PINs, tokens, cookies, API keys, private document contents, highlights, notes, raw search strings, keystrokes, or precise locations. Do not portray local browser metrics as global worldwide traffic.
-- **Global Search Truthfulness**: Never fabricate or hardcode unverified global catalogue counts (such as `"158,000,000+"`). Only surface live provider-reported index totals alongside explicit provider attribution and accurate 8-state availability labels.
+No future development milestone may remove, hide permanently, or disable any of the following features without explicit user authorization:
+- **Developer Settings** & **Developer Mode**
+- **Live Telemetry Logs** & **Monitoring Dashboard (`monitor.html`)** (including **Firebase-backed real-time monitoring**)
+- **Firebase Authentication** & the **Original Login Page Layout** (Google OAuth, Email/Password sign-in & registration, email verification, forgot/reset password, persistent sessions, logout, guest mode, account management — never imitating Google credential entry or asking for third-party passwords/PINs)
+- **Global Book Discovery** (federated search without fabricated counts like `"158,000,000+"`, honest provider totals & 8-state availability labels)
+- **Studio Reader** & reading tools: **Bionic Reading**, **Text-to-Speech**, **Dictionary**, **Highlights**, **Bookmarks**, **Comprehension Quizzes**, **Personal Book Imports**, **Reading Progress**, and reading customization.
+
+- **Administrator Security & Clone Isolation**: Client-side Developer Mode toggles or LocalStorage flags are UI convenience ONLY and NEVER constitute administrator security. Centralized telemetry reads must require Firebase Auth server-enforced Custom Claims (`request.auth.token.admin == true` / `auth.token.admin === true`). Connect ONLY to a clone-specific Firebase project or Emulator; never connect to `helix-reader-8dba9`.
+- **Observability Privacy & Consent**: Centralized telemetry runs only for consenting users. Telemetry events use non-identifying session correlation IDs and server timestamps, and must NEVER record passwords, auth tokens, API keys, personal emails in logs, keystrokes, private document contents, highlights, notes, or raw search queries. Do not portray local browser metrics as global traffic.
 
 ## Technical Constraints & Stack
 - **Static Hosting**: Must remain 100% compatible with GitHub Pages static hosting (no mandatory server runtime or build step required to open `index.html`).

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com http://127.0.0.1:9099 http://127.0.0.1:8080 http://127.0.0.1:9000; object-src 'none'; base-uri 'self';" />
   <title>Helix Reader — Live Observability &amp; Telemetry Monitor</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📊</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -14,6 +14,8 @@
   <link rel="stylesheet" href="src/css/styles.css" />
   <script src="src/js/security.js"></script>
   <script src="src/js/telemetry.js"></script>
+  <script src="src/js/firebase-config.js"></script>
+  <script src="src/js/firebase.js"></script>
   <style>
     .mon-shell { max-width: 1320px; margin: 0 auto; padding: 1.5rem 1.25rem 3.5rem; }
     .mon-topbar {
@@ -87,10 +89,14 @@
         <h1 class="section-heading-lg" style="margin-bottom:0.35rem;">Live Telemetry Monitor</h1>
         <div class="mon-local-pill">
           <span class="mon-live-dot" id="mon-live-dot"></span>
-          <span>Local Browser Observability · Real Session &amp; Cross-Tab Events (Zero External Backends)</span>
+          <span id="mon-source-badge">Local Browser Observability · Real Session &amp; Cross-Tab Events</span>
         </div>
       </div>
       <div style="display:flex; gap:0.55rem; flex-wrap:wrap; align-items:center;">
+        <select id="mon-source-select" class="editorial-select" aria-label="Telemetry Source" onchange="HelixMonitor.switchSource(this.value)">
+          <option value="local">Source: Local Browser Channel</option>
+          <option value="firebase">Source: Firebase RTDB (Admin Claim)</option>
+        </select>
         <button class="btn-secondary btn-sm" id="mon-stream-btn" onclick="HelixMonitor.toggleStream()">Live Streaming: ON</button>
         <button class="btn-secondary btn-sm" id="mon-pause-btn" onclick="HelixMonitor.togglePause()">Pause Feed</button>
         <button class="btn-secondary btn-sm" id="mon-autoscroll-btn" onclick="HelixMonitor.toggleAutoScroll()">Auto-Scroll: ON</button>
@@ -154,6 +160,10 @@
       let streaming = true;
       let paused = false;
       let autoScroll = true;
+      let streamSource = 'local'; // 'local' | 'firebase'
+      let remoteEvents = [];
+      let remoteError = '';
+      let fbUnsub = null;
 
       function syncThemeFromApp() {
         let prefTheme = 'ivory';
@@ -276,7 +286,7 @@
       function render() {
         if (!tel) return;
         const m = tel.getMetrics();
-        const events = tel.getEvents();
+        const events = streamSource === 'firebase' ? remoteEvents : tel.getEvents();
         syncDropdownOptions(events);
 
         const recentErrs = events.filter((e) => e.severity === 'ERROR' || e.severity === 'CRITICAL').length;
@@ -361,7 +371,9 @@
 
         const streamEl = document.getElementById('mon-log-stream');
         if (streamEl) {
-          if (filtered.length === 0) {
+          if (streamSource === 'firebase' && remoteError) {
+            streamEl.innerHTML = `<div id="mon-fb-auth-error" style="padding:2rem; text-align:center; color:#dc2626; font-size:0.86rem; font-weight:600;">${escapeHtml(remoteError)}<div style="color:var(--text3); font-weight:400; font-size:0.78rem; margin-top:0.45rem;">Centralized telemetry requires Firebase Authentication with a server-enforced Custom Claim (<code>admin === true</code>). Client Developer Mode does not grant server admin privileges.</div></div>`;
+          } else if (filtered.length === 0) {
             streamEl.innerHTML = `<div style="padding:2rem; text-align:center; color:var(--text3); font-size:0.84rem;">No telemetry events match your current filters.</div>`;
           } else {
             streamEl.innerHTML = filtered
@@ -437,14 +449,63 @@
         downloadFile(tel.exportEventsCsv(), 'text/csv;charset=utf-8', `helix-telemetry-${new Date().toISOString().slice(0, 10)}.csv`);
       }
 
-      function clearLogs() {
+      async function clearLogs() {
+        if (streamSource === 'firebase') {
+          if (!window.confirm('Clear centralized Firebase RTDB telemetry logs? Requires server Admin Custom Claim.')) return;
+          try {
+            await window.HelixFirebase.clearAdminRemoteTelemetry();
+            remoteEvents = [];
+            render();
+          } catch (err) {
+            remoteError = (err && err.message) || 'Permission denied.';
+            render();
+          }
+          return;
+        }
         if (!tel || !window.confirm('Clear all local observability events and reset metrics?')) return;
         tel.clearAllObservabilityLogs();
         render();
       }
 
+      async function switchSource(nextSource) {
+        streamSource = nextSource === 'firebase' ? 'firebase' : 'local';
+        if (fbUnsub) {
+          fbUnsub();
+          fbUnsub = null;
+        }
+        remoteError = '';
+        const badge = document.getElementById('mon-source-badge');
+        if (streamSource === 'local') {
+          if (badge) badge.textContent = 'Local Browser Observability · Real Session & Cross-Tab Events';
+          render();
+          return;
+        }
+        if (badge) badge.textContent = 'Firebase Realtime Database Stream (Admin Custom Claim Verified)';
+        const fb = window.HelixFirebase;
+        if (!fb) {
+          remoteError = 'Firebase adapter module not loaded.';
+          render();
+          return;
+        }
+        await fb.init();
+        fbUnsub = fb.subscribeAdminLiveTelemetry(
+          (list) => {
+            remoteError = '';
+            remoteEvents = list;
+            if (streaming && !paused) render();
+          },
+          (err) => {
+            remoteError = (err && err.message) || 'Access denied to Firebase telemetry.';
+            remoteEvents = [];
+            render();
+          }
+        );
+        render();
+      }
+
       window.HelixMonitor = {
         render,
+        switchSource,
         toggleStream,
         togglePause,
         toggleAutoScroll,
@@ -456,6 +517,9 @@
       };
 
       syncThemeFromApp();
+      if (window.HelixFirebase) {
+        window.HelixFirebase.init().catch(() => {});
+      }
       render();
       if (tel) {
         tel.subscribe(() => {

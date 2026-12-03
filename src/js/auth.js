@@ -53,13 +53,30 @@
   async function handleAuthSubmit(event, mode) {
     event.preventDefault();
     const app = global.HelixApp;
+    const fb = global.HelixFirebase;
+    const fbConfigured = Boolean(fb && fb.getStatus().configured);
 
     if (mode === 'login') {
       const idVal = document.getElementById('login-username').value.trim();
       const pwVal = document.getElementById('login-password').value;
+
+      if (fbConfigured && idVal.includes('@')) {
+        try {
+          const fbUser = await fb.signInWithEmail(idVal, pwVal);
+          const label = (fbUser && (fbUser.displayName || (fbUser.email ? fbUser.email.split('@')[0] : 'Helix Member'))) || 'Helix Member';
+          setActiveSession(label, 'Firebase Email');
+          app.showNotification(`Welcome back, ${label}!`);
+          app.navigate('home');
+          return;
+        } catch (err) {
+          app.showNotification(err.message || 'Sign-in failed.');
+          return;
+        }
+      }
+
       const user = findUser(idVal);
       if (!user) {
-        app.showNotification('Account not found. Create an account or continue as Guest.');
+        app.showNotification(fbConfigured ? 'Use your registered email to sign in via Firebase, or create an account.' : 'Account not found. Create an account or continue as Guest.');
         return;
       }
       const valid = await global.HelixSecurity.verifyPassword(pwVal, user);
@@ -91,6 +108,20 @@
       app.showNotification('Passwords do not match.');
       return;
     }
+
+    if (fbConfigured) {
+      try {
+        await fb.registerWithEmail(username, email, pw);
+        setActiveSession(username, 'Firebase Sign-Up');
+        app.showNotification(`Account created! Verification link sent to ${email}.`);
+        app.navigate('home');
+        return;
+      } catch (err) {
+        app.showNotification(err.message || 'Firebase registration failed.');
+        return;
+      }
+    }
+
     if (findUser(username) || (email && findUser(email))) {
       app.showNotification('An account with that username or email already exists.');
       return;
@@ -112,7 +143,10 @@
     app.navigate('home');
   }
 
-  function continueAsGuest() {
+  async function continueAsGuest() {
+    if (global.HelixFirebase && global.HelixFirebase.getStatus().configured) {
+      await global.HelixFirebase.signInAsGuest();
+    }
     setActiveSession('Guest Reader', 'Guest');
     global.HelixApp.showNotification('Signed in as Guest Reader (all data saved locally).');
     global.HelixApp.navigate('home');
@@ -144,8 +178,23 @@
     if (!idInput || !newPwInput) return;
     const id = idInput.value.trim();
     const newPw = newPwInput.value;
+
+    const fb = global.HelixFirebase;
+    if (fb && fb.getStatus().configured && id.includes('@')) {
+      try {
+        await fb.sendPasswordReset(id);
+        idInput.value = '';
+        toggleRecoveryBox(false);
+        app.showNotification(`Firebase password reset email sent to ${id}.`);
+        return;
+      } catch (err) {
+        app.showNotification(err.message || 'Unable to send Firebase password reset email.');
+        return;
+      }
+    }
+
     if (!id || newPw.length < 6) {
-      app.showNotification('Enter your existing local username and a new password (min 6 chars).');
+      app.showNotification('Enter your existing local username and a new password (min 6 chars), or configure Firebase to send reset emails.');
       return;
     }
     const users = getUsers();
@@ -169,24 +218,104 @@
     app.showNotification('Local profile password updated with PBKDF2-SHA256. Sign in with your new password.');
   }
 
-  function attemptExternalOAuth(provider) {
+  async function attemptExternalOAuth(provider) {
     const app = global.HelixApp;
     const notice = document.getElementById('auth-oauth-notice');
+    const fb = global.HelixFirebase;
+
+    if (provider === 'Google' && fb && fb.getStatus().configured) {
+      try {
+        app.showNotification('Opening official Google OAuth window...');
+        const fbUser = await fb.signInWithGoogle();
+        if (fbUser) {
+          const label = fbUser.displayName || (fbUser.email ? fbUser.email.split('@')[0] : 'Google Reader');
+          setActiveSession(label, 'Google OAuth');
+          app.showNotification(`Signed in via Google as ${label}`);
+          app.navigate('home');
+        }
+        return;
+      } catch (err) {
+        if (notice) {
+          notice.style.display = 'block';
+          notice.textContent = err.message || 'Google OAuth sign-in failed.';
+        }
+        app.showNotification(err.message || 'Google sign-in failed.');
+        return;
+      }
+    }
+
     if (notice) {
       notice.style.display = 'block';
-      notice.innerHTML = `<strong>${global.HelixSecurity.escapeHtml(provider)} Sign-In Notice:</strong> OAuth 2.0 client secrets cannot be bundled safely inside a static GitHub Pages client. To protect your credentials, Helix Reader v2 never prompts for third-party passwords or PINs. <button type="button" class="btn-secondary btn-sm" style="margin-top:0.45rem;" onclick="HelixAuth.continueAsGuest()">Continue Instant Guest Session →</button>`;
+      notice.innerHTML = `<strong>${global.HelixSecurity.escapeHtml(provider)} Sign-In Notice:</strong> Clone Firebase OAuth is not configured yet (see <code>docs/FIREBASE_SETUP.md</code> or Developer Settings). To protect your security, Helix Reader v2 never prompts for third-party passwords or PINs. <button type="button" class="btn-secondary btn-sm" style="margin-top:0.45rem;" onclick="HelixAuth.continueAsGuest()">Continue Instant Guest Session →</button>`;
     }
     if (global.HelixTelemetry) {
       global.HelixTelemetry.emit('INFO', 'Auth', 'AUTH_OAUTH_NOTICE', `Displayed static-host OAuth notice for ${provider} (zero credentials collected)`);
     }
-    if (app) app.showNotification(`${provider} OAuth unavailable on static hosts; use Local Account or Guest Mode.`);
+    if (app) app.showNotification(`${provider} OAuth unconfigured in clone Firebase; use Local Account or Guest Mode.`);
+  }
+
+  async function resendVerification() {
+    const app = global.HelixApp;
+    if (!global.HelixFirebase || !global.HelixFirebase.getStatus().signedIn) {
+      app.showNotification('Sign in with a clone Firebase email account first.');
+      return;
+    }
+    try {
+      await global.HelixFirebase.resendVerificationEmail();
+      app.showNotification('Verification email sent via Firebase Authentication.');
+    } catch (err) {
+      app.showNotification(err.message || 'Could not send verification email.');
+    }
+  }
+
+  async function handleChangePasswordUI(e) {
+    if (e) e.preventDefault();
+    const app = global.HelixApp;
+    const curPw = document.getElementById('settings-cur-pw')?.value || '';
+    const newPw = document.getElementById('settings-new-pw')?.value || '';
+    if (newPw.length < 6) {
+      app.showNotification('New password must be at least 6 characters.');
+      return;
+    }
+    const fb = global.HelixFirebase;
+    if (fb && fb.getStatus().signedIn && fb.getStatus().providerId === 'password') {
+      try {
+        await fb.changeAccountPassword(curPw, newPw);
+        app.showNotification('Firebase password updated cleanly.');
+        return;
+      } catch (err) {
+        app.showNotification(err.message || 'Password update failed.');
+        return;
+      }
+    }
+    const users = getUsers();
+    const activeName = getActiveUsername();
+    const localU = users.find((u) => u.username === activeName);
+    if (!localU) {
+      app.showNotification('Guest profiles do not have passwords. Create a Local or Firebase account.');
+      return;
+    }
+    const ok = await global.HelixSecurity.verifyPassword(curPw, localU);
+    if (!ok) {
+      app.showNotification('Current local password is incorrect.');
+      return;
+    }
+    const derived = await global.HelixSecurity.hashPassword(newPw);
+    localU.passwordHash = derived.hash;
+    localU.passwordSalt = derived.salt;
+    localU.alg = derived.alg;
+    saveUsers(users);
+    app.showNotification('Local profile password updated.');
   }
 
   function getActiveUsername() {
     return global.HelixStorage.safeStore.getItem(SESSION_KEY) || 'Guest Reader';
   }
 
-  function logoutUser() {
+  async function logoutUser() {
+    if (global.HelixFirebase) {
+      await global.HelixFirebase.signOut().catch(() => {});
+    }
     global.HelixStorage.safeStore.removeItem(SESSION_KEY);
     global.HelixApp.loadUserSession('Guest Reader');
     global.HelixApp.navigate('auth');
@@ -248,6 +377,8 @@
     toggleRecoveryBox,
     handleLocalPasswordReset,
     attemptExternalOAuth,
+    resendVerification,
+    handleChangePasswordUI,
     getActiveUsername,
     logoutUser,
     exportLibraryBackup,
