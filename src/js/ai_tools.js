@@ -194,7 +194,7 @@
         <div style="display:flex; align-items:center; gap:0.75rem; margin-bottom:0.85rem;">
           <h4 style="font-family:var(--heading-font); font-size:1.5rem; font-weight:800;">${escapeHtml(data.word)}</h4>
           <span style="font-size:0.88rem; color:var(--text3); font-style:italic;">${escapeHtml(data.phonetic)}</span>
-          <button class="icon-btn" title="Listen pronunciation" onclick="HelixTools.speakWord('${escapeHtml(data.word)}', '${escapeHtml(data.audioUrl || '')}')">🔊</button>
+          <button class="icon-btn" title="Listen pronunciation" data-word="${escapeHtml(data.word)}" data-audio="${escapeHtml(data.audioUrl || '')}" onclick="HelixTools.speakWord(this.dataset.word, this.dataset.audio)">🔊</button>
         </div>
         ${data.meanings
           .map(
@@ -270,7 +270,7 @@
         </div>
         <p style="font-size:0.88rem; line-height:1.6; background:var(--bg2); padding:0.95rem; border-radius:8px; margin-bottom:1rem;">${escapeHtml(bio)}</p>
         ${localBooks.length > 0 ? `<div style="margin-bottom:1rem;"><strong style="font-size:0.8rem;">In Helix Catalog:</strong> ${localBooks.map((b) => escapeHtml(b.title)).join(', ')}</div>` : ''}
-        <button class="btn-secondary btn-sm" style="width:100%;" onclick="HelixApp.searchQuery('${escapeHtml(authorName)}')">🔍 Search Books by ${escapeHtml(authorName)}</button>
+        <button class="btn-secondary btn-sm" style="width:100%;" data-author="${escapeHtml(authorName)}" onclick="HelixApp.searchQuery(this.dataset.author)">🔍 Search Books by ${escapeHtml(authorName)}</button>
       </div>
     `;
   }
@@ -331,7 +331,7 @@
           ${quiz.opts
             .map(
               (opt, idx) =>
-                `<button class="quiz-option" onclick="HelixTools.submitQuizAnswer(this, ${idx}, ${quiz.ans}, '${escapeHtml(book.id)}')">${escapeHtml(opt)}</button>`
+                `<button class="quiz-option" data-book-id="${escapeHtml(book.id)}" onclick="HelixTools.submitQuizAnswer(this, ${idx}, ${quiz.ans}, this.dataset.bookId)">${escapeHtml(opt)}</button>`
             )
             .join('')}
         </div>

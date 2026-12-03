@@ -234,6 +234,30 @@
     return null;
   }
 
+  const MAX_CONCURRENT_COVERS = 4;
+  let activeCoverLookups = 0;
+  const coverQueue = [];
+
+  function runWithCoverSlot(fn) {
+    return new Promise((resolve, reject) => {
+      const execute = () => {
+        activeCoverLookups++;
+        Promise.resolve()
+          .then(fn)
+          .then(resolve, reject)
+          .finally(() => {
+            activeCoverLookups--;
+            if (coverQueue.length > 0) {
+              const next = coverQueue.shift();
+              next();
+            }
+          });
+      };
+      if (activeCoverLookups < MAX_CONCURRENT_COVERS) execute();
+      else coverQueue.push(execute);
+    });
+  }
+
   async function resolveBookCoverAsync(book, requestedSize = 'M') {
     if (!book) return getImmediateCoverDescriptor(null);
     const size = pickOlSize(requestedSize);
@@ -242,7 +266,7 @@
     if (sessionCache.has(cacheKey)) return sessionCache.get(cacheKey);
     if (inflightMap.has(cacheKey)) return inflightMap.get(cacheKey);
 
-    const task = (async () => {
+    const task = runWithCoverSlot(async () => {
       // Check IndexedDB cache (permitted Open Library / Wikimedia / Gutenberg sources only)
       const persisted = await global.HelixStorage.getCachedCover(cacheKey);
       if (persisted && persisted.url) {
@@ -250,9 +274,11 @@
         return persisted;
       }
 
-      // Try Tier 1 & 2 immediate candidate first
+      const offlineOrConstrained = (navigator.onLine === false) || isLowBandwidth();
+
+      // Try Tier 1 & 2 immediate candidate first (skip remote probes if offline)
       const initial = getImmediateCoverDescriptor(book, size);
-      if (initial.source !== 'Typography Fallback') {
+      if (!offlineOrConstrained && initial.source !== 'Typography Fallback') {
         const ok = await validateImageLoads(initial.url);
         if (ok) {
           sessionCache.set(cacheKey, initial);
@@ -261,30 +287,32 @@
         }
       }
 
-      // Tier 1b: Google Books exact ISBN lookup
-      if (book.isbn) {
-        const gb = await queryGoogleBooksByIsbn(book.isbn, book.title);
-        if (gb && (await validateImageLoads(gb.url))) {
-          sessionCache.set(cacheKey, gb);
-          return gb;
+      if (!offlineOrConstrained) {
+        // Tier 1b: Google Books exact ISBN lookup
+        if (book.isbn) {
+          const gb = await queryGoogleBooksByIsbn(book.isbn, book.title);
+          if (gb && (await validateImageLoads(gb.url))) {
+            sessionCache.set(cacheKey, gb);
+            return gb;
+          }
         }
-      }
 
-      // Tier 3: Exact Title + Author Search on Open Library
-      const ol = await queryOpenLibraryExactMatch(book.title, book.author, size);
-      if (ol && (await validateImageLoads(ol.url))) {
-        sessionCache.set(cacheKey, ol);
-        await global.HelixStorage.saveCachedCover(cacheKey, { ...ol, coverSource: ol.source });
-        return ol;
-      }
+        // Tier 3: Exact Title + Author Search on Open Library
+        const ol = await queryOpenLibraryExactMatch(book.title, book.author, size);
+        if (ol && (await validateImageLoads(ol.url))) {
+          sessionCache.set(cacheKey, ol);
+          await global.HelixStorage.saveCachedCover(cacheKey, { ...ol, coverSource: ol.source });
+          return ol;
+        }
 
-      // Tier 4: Wikimedia Commons licensed artwork (for public-domain classics)
-      if (book.public_domain || book.fullTextAvailable) {
-        const wm = await queryWikimediaLicensedCover(book.title, book.author);
-        if (wm && (await validateImageLoads(wm.url))) {
-          sessionCache.set(cacheKey, wm);
-          await global.HelixStorage.saveCachedCover(cacheKey, { ...wm, coverSource: wm.source });
-          return wm;
+        // Tier 4: Wikimedia Commons licensed artwork (for public-domain classics)
+        if (book.public_domain || book.fullTextAvailable) {
+          const wm = await queryWikimediaLicensedCover(book.title, book.author);
+          if (wm && (await validateImageLoads(wm.url))) {
+            sessionCache.set(cacheKey, wm);
+            await global.HelixStorage.saveCachedCover(cacheKey, { ...wm, coverSource: wm.source });
+            return wm;
+          }
         }
       }
 
@@ -297,7 +325,7 @@
       };
       sessionCache.set(cacheKey, fallback);
       return fallback;
-    })();
+    });
 
     inflightMap.set(cacheKey, task);
     try {

@@ -4,7 +4,7 @@
 (function (global) {
   'use strict';
 
-  const { escapeHtml, sanitizeUrl } = global.HelixSecurity;
+  const { escapeHtml, escapeJsAttr, sanitizeUrl } = global.HelixSecurity;
 
   const THEME_CLASSES = ['ivory', 'charcoal', 'sepia', 'old-money', 'light', 'dark'];
 
@@ -243,18 +243,20 @@
     }
 
     return `
-      <article class="book-card" role="button" tabindex="0" aria-label="${safeTitle} by ${safeAuthor}"
-        onclick="HelixApp.openBookDetails('${safeId}')"
-        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault(); HelixApp.openBookDetails('${safeId}');}">
+      <article class="book-card" role="button" tabindex="0" aria-label="${safeTitle} by ${safeAuthor}" data-book-id="${safeId}"
+        onclick="HelixApp.openBookDetails(this.dataset.bookId)"
+        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault(); HelixApp.openBookDetails(this.dataset.bookId);}">
         <div class="book-cover-box" style="background-image:url('${fallbackBg}'); background-size:cover; background-position:center;">
-          <button type="button" class="book-fav-btn ${isFav ? 'is-fav' : ''}"
+          <button type="button" class="book-fav-btn ${isFav ? 'is-fav' : ''}" data-book-id="${safeId}"
             aria-label="${isFav ? 'Remove from Favorites' : 'Add to Favorites'}"
-            onclick="event.stopPropagation(); HelixApp.toggleFavorite('${safeId}', true)">
+            onclick="event.stopPropagation(); HelixApp.toggleFavorite(this.dataset.bookId, true)">
             ${isFav ? '♥' : '♡'}
           </button>
           <img
             src="${coverSrc}"
             alt="Cover of ${safeTitle}"
+            width="180"
+            height="270"
             loading="lazy"
             decoding="async"
             class="book-cover-img"
@@ -488,7 +490,7 @@
         .sort((a, b) => b[1] - a[1])
         .map(
           ([g, cnt]) => `
-          <button class="genre-card" onclick="HelixApp.browseByGenre('${escapeHtml(g)}')">
+          <button class="genre-card" data-genre="${escapeHtml(g)}" onclick="HelixApp.browseByGenre(this.dataset.genre)">
             <div class="genre-card-name">${escapeHtml(g)}</div>
             <div class="genre-card-count">${cnt} edition${cnt > 1 ? 's' : ''} in catalog</div>
           </button>`
@@ -501,8 +503,8 @@
     if (authorEl) {
       authorEl.innerHTML = global.HelixCatalog.FAMOUS_AUTHORS.map(
         (aut) => `
-        <article class="author-card" role="button" tabindex="0" onclick="HelixApp.openAuthorProfile('${escapeHtml(aut.name)}')"
-          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault(); HelixApp.openAuthorProfile('${escapeHtml(aut.name)}');}">
+        <article class="author-card" role="button" tabindex="0" data-author="${escapeHtml(aut.name)}" onclick="HelixApp.openAuthorProfile(this.dataset.author)"
+          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault(); HelixApp.openAuthorProfile(this.dataset.author);}">
           <div class="author-avatar" style="background:${aut.color};">
             <img src="${sanitizeUrl(aut.image)}" alt="${escapeHtml(aut.name)}" onerror="this.style.display='none'" />
             <span class="author-initials">${escapeHtml(aut.initials)}</span>
@@ -552,8 +554,8 @@
             <div class="featured-author">by ${escapeHtml(book.author)} · ${escapeHtml(yearStr)}</div>
             <p class="featured-desc">${escapeHtml(book.summary)}</p>
             <div style="display:flex; gap:0.65rem; flex-wrap:wrap;">
-              <button class="btn-primary" onclick="HelixReader.openBook('${escapeHtml(book.id)}')">Read Now</button>
-              <button class="btn-secondary" onclick="HelixApp.openBookDetails('${escapeHtml(book.id)}')">Book Details</button>
+              <button class="btn-primary" data-book-id="${escapeHtml(book.id)}" onclick="HelixReader.openBook(this.dataset.bookId)">Read Now</button>
+              <button class="btn-secondary" data-book-id="${escapeHtml(book.id)}" onclick="HelixApp.openBookDetails(this.dataset.bookId)">Book Details</button>
             </div>
           </div>
         </div>`;
@@ -668,12 +670,12 @@
       .slice(0, 6);
 
     if (matches.length === 0) {
-      box.innerHTML = `<button class="suggestion-row" onclick="HelixApp.searchQuery('${escapeHtml(val.trim())}')"><span>Search global libraries for "<strong>${escapeHtml(val.trim())}</strong>"</span><span>→</span></button>`;
+      box.innerHTML = `<button class="suggestion-row" data-query="${escapeHtml(val.trim())}" onclick="HelixApp.searchQuery(this.dataset.query)"><span>Search global libraries for "<strong>${escapeHtml(val.trim())}</strong>"</span><span>→</span></button>`;
     } else {
       box.innerHTML = matches
         .map(
           (b) => `
-        <button class="suggestion-row" onclick="document.getElementById('header-suggestions').classList.remove('show'); HelixApp.openBookDetails('${escapeHtml(b.id)}');">
+        <button class="suggestion-row" data-book-id="${escapeHtml(b.id)}" onclick="document.getElementById('header-suggestions').classList.remove('show'); HelixApp.openBookDetails(this.dataset.bookId);">
           <div>
             <strong>${escapeHtml(b.title)}</strong>
             <div style="font-size:0.75rem; color:var(--text3);">${escapeHtml(b.author)} · ${escapeHtml(b.topic)}${b.isbn ? ' · ISBN ' + escapeHtml(b.isbn) : ''}</div>
@@ -730,7 +732,7 @@
     const genreRow = document.getElementById('browse-genre-chips');
     if (genreRow) {
       genreRow.innerHTML = genres
-        .map((g) => `<button class="filter-chip ${App.activeSearchGenre === g ? 'active' : ''}" onclick="HelixApp.activeSearchGenre='${escapeHtml(g).replace(/'/g, "\\'")}'; HelixApp.browsePageNum=1; HelixApp.renderBrowsePage();">${escapeHtml(g)}</button>`)
+        .map((g) => `<button class="filter-chip ${App.activeSearchGenre === g ? 'active' : ''}" data-genre="${escapeHtml(g)}" onclick="HelixApp.activeSearchGenre=this.dataset.genre; HelixApp.browsePageNum=1; HelixApp.renderBrowsePage();">${escapeHtml(g)}</button>`)
         .join('');
     }
 
@@ -746,7 +748,7 @@
       const recents = App.state.recentSearches || [];
       recentEl.innerHTML = recents.length
         ? `<span style="font-size:0.75rem; color:var(--text3); align-self:center;">Recent:</span>` +
-          recents.map((r) => `<button class="filter-chip" onclick="HelixApp.searchQuery('${escapeHtml(r)}')">${escapeHtml(r)}</button>`).join('') +
+          recents.map((r) => `<button class="filter-chip" data-query="${escapeHtml(r)}" onclick="HelixApp.searchQuery(this.dataset.query)">${escapeHtml(r)}</button>`).join('') +
           `<button style="font-size:0.74rem; color:var(--text3); margin-left:0.4rem;" onclick="HelixApp.clearRecentSearches()">Clear</button>`
         : '';
     }
@@ -949,7 +951,7 @@
           <div style="font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.9px; color:var(--accent2);">${escapeHtml(book.topic)}</div>
           <h1 style="font-family:var(--heading-font); font-size:clamp(1.85rem, 3.2vw, 2.55rem); font-weight:700; line-height:1.15; margin-top:0.2rem;">${escapeHtml(book.title)}</h1>
           <div style="margin-top:0.35rem; font-size:1rem; color:var(--text2);">
-            by <button style="font-weight:700; color:var(--accent); text-decoration:underline;" onclick="HelixApp.openAuthorProfile('${escapeHtml(book.author)}')">${escapeHtml(book.author)}</button>
+            by <button style="font-weight:700; color:var(--accent); text-decoration:underline;" data-author="${escapeHtml(book.author)}" onclick="HelixApp.openAuthorProfile(this.dataset.author)">${escapeHtml(book.author)}</button>
           </div>
 
           <p style="font-size:0.95rem; line-height:1.7; color:var(--text2); margin-top:1rem;">${escapeHtml(book.summary || 'No description available for this edition.')}</p>
@@ -966,21 +968,21 @@
           </div>
 
           <div class="detail-actions">
-            <button class="btn-primary" onclick="HelixReader.openBook('${escapeHtml(book.id)}')">Read Now</button>
-            <button class="btn-secondary" onclick="HelixApp.toggleLibraryMembership('${escapeHtml(book.id)}')">${inLibrary ? '✓ In My Library' : '+ Add to Library'}</button>
-            <button class="btn-secondary" onclick="HelixApp.toggleWantToRead('${escapeHtml(book.id)}')">${inWant ? '✓ Want to Read' : '+ Want to Read'}</button>
+            <button class="btn-primary" data-book-id="${escapeHtml(book.id)}" onclick="HelixReader.openBook(this.dataset.bookId)">Read Now</button>
+            <button class="btn-secondary" data-book-id="${escapeHtml(book.id)}" onclick="HelixApp.toggleLibraryMembership(this.dataset.bookId)">${inLibrary ? '✓ In My Library' : '+ Add to Library'}</button>
+            <button class="btn-secondary" data-book-id="${escapeHtml(book.id)}" onclick="HelixApp.toggleWantToRead(this.dataset.bookId)">${inWant ? '✓ Want to Read' : '+ Want to Read'}</button>
             ${
               book.public_domain || book.isCustom
-                ? `<span id="detail-offline-ctrl"><button class="btn-gold" onclick="HelixApp.startOfflineDownload('${escapeHtml(book.id)}')">⬇ Save Offline</button></span>
-                   <button class="btn-secondary" onclick="HelixApp.handleLegalDownload('${escapeHtml(book.id)}')">Export File</button>`
+                ? `<span id="detail-offline-ctrl"><button class="btn-gold" data-book-id="${escapeHtml(book.id)}" onclick="HelixApp.startOfflineDownload(this.dataset.bookId)">⬇ Save Offline</button></span>
+                   <button class="btn-secondary" data-book-id="${escapeHtml(book.id)}" onclick="HelixApp.handleLegalDownload(this.dataset.bookId)">Export File</button>`
                 : ''
             }
-            <button class="btn-secondary" onclick="HelixApp.toggleFavorite('${escapeHtml(book.id)}', false)">${isFav ? '♥ Favorited' : '♡ Favorite'}</button>
-            <button class="btn-secondary" onclick="HelixApp.toggleCompleted('${escapeHtml(book.id)}')">${isDone ? '✓ Completed' : 'Mark Completed'}</button>
-            <button class="btn-secondary" onclick="HelixTools.openCitationModal('${escapeHtml(book.id)}')">Cite</button>
+            <button class="btn-secondary" data-book-id="${escapeHtml(book.id)}" onclick="HelixApp.toggleFavorite(this.dataset.bookId, false)">${isFav ? '♥ Favorited' : '♡ Favorite'}</button>
+            <button class="btn-secondary" data-book-id="${escapeHtml(book.id)}" onclick="HelixApp.toggleCompleted(this.dataset.bookId)">${isDone ? '✓ Completed' : 'Mark Completed'}</button>
+            <button class="btn-secondary" data-book-id="${escapeHtml(book.id)}" onclick="HelixTools.openCitationModal(this.dataset.bookId)">Cite</button>
             ${
               collections.length > 0
-                ? `<select class="editorial-select" aria-label="Add to collection" onchange="if(this.value){ HelixApp.addBookToCollection(this.value, '${escapeHtml(book.id)}'); this.value=''; }">
+                ? `<select class="editorial-select" aria-label="Add to collection" data-book-id="${escapeHtml(book.id)}" onchange="if(this.value){ HelixApp.addBookToCollection(this.value, this.dataset.bookId); this.value=''; }">
                      <option value="">+ Collection...</option>
                      ${collections.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}
                    </select>`
@@ -1063,9 +1065,9 @@
     const safeId = escapeHtml(bookId);
     if (saved && saved.chapters && saved.chapters.length > 0) {
       const kb = Math.max(1, Math.round((saved.byteLength || 0) / 1024));
-      ctrl.innerHTML = `<button class="btn-secondary" onclick="HelixApp.removeOfflineBook('${safeId}')" title="Saved locally in IndexedDB (${kb} KB)">✓ Saved Offline (${kb} KB) · Remove</button>`;
+      ctrl.innerHTML = `<button class="btn-secondary" data-book-id="${safeId}" onclick="HelixApp.removeOfflineBook(this.dataset.bookId)" title="Saved locally in IndexedDB (${kb} KB)">✓ Saved Offline (${kb} KB) · Remove</button>`;
     } else {
-      ctrl.innerHTML = `<button class="btn-gold" onclick="HelixApp.startOfflineDownload('${safeId}')">⬇ Save Offline</button>`;
+      ctrl.innerHTML = `<button class="btn-gold" data-book-id="${safeId}" onclick="HelixApp.startOfflineDownload(this.dataset.bookId)">⬇ Save Offline</button>`;
     }
   };
 
@@ -1224,7 +1226,7 @@
           <div class="welcome-eyebrow">${escapeHtml(aut.era)}</div>
           <h1 class="section-heading-lg">${escapeHtml(aut.name)}</h1>
           <p style="font-size:0.94rem; color:var(--text2); margin:0.65rem 0 1rem;">${escapeHtml(aut.bio)}</p>
-          <button class="btn-primary btn-sm" onclick="HelixApp.searchQuery('${escapeHtml(aut.name)}')">Search Global Editions</button>
+          <button class="btn-primary btn-sm" data-author="${escapeHtml(aut.name)}" onclick="HelixApp.searchQuery(this.dataset.author)">Search Global Editions</button>
         </div>
       </div>
       <h3 class="section-heading" style="margin-bottom:1rem;">Works in Catalog (${works.length})</h3>
@@ -1259,14 +1261,14 @@
               (b) => `
           <div class="record-card">
             <div style="flex:1; min-width:0;">
-              <strong style="cursor:pointer;" onclick="HelixApp.openBookDetails('${escapeHtml(b.id)}')">${escapeHtml(b.title)}</strong>
+              <strong style="cursor:pointer;" data-book-id="${escapeHtml(b.id)}" onclick="HelixApp.openBookDetails(this.dataset.bookId)">${escapeHtml(b.title)}</strong>
               <span style="font-size:0.8rem; color:var(--text3); margin-left:0.4rem;">by ${escapeHtml(b.author)}</span>
               <div class="progress-track" style="max-width:320px;"><div class="progress-fill" style="width:${App.state.progress[b.id] || 0}%"></div></div>
               <div style="font-size:0.74rem; color:var(--text3);">${App.state.progress[b.id] || 0}% complete</div>
             </div>
             <div style="display:flex; gap:0.5rem;">
-              <button class="btn-primary btn-sm" onclick="HelixReader.openBook('${escapeHtml(b.id)}')">Read</button>
-              <button class="btn-secondary btn-sm" onclick="HelixApp.openBookDetails('${escapeHtml(b.id)}')">Details</button>
+              <button class="btn-primary btn-sm" data-book-id="${escapeHtml(b.id)}" onclick="HelixReader.openBook(this.dataset.bookId)">Read</button>
+              <button class="btn-secondary btn-sm" data-book-id="${escapeHtml(b.id)}" onclick="HelixApp.openBookDetails(this.dataset.bookId)">Details</button>
             </div>
           </div>`
             )
@@ -1302,12 +1304,12 @@
                 (r) => `
               <div class="record-card">
                 <div>
-                  <strong style="cursor:pointer;" onclick="HelixApp.openBookDetails('${escapeHtml(r.id)}')">${escapeHtml(r.title)}</strong>
+                  <strong style="cursor:pointer;" data-book-id="${escapeHtml(r.id)}" onclick="HelixApp.openBookDetails(this.dataset.bookId)">${escapeHtml(r.title)}</strong>
                   <div style="font-size:0.78rem; color:var(--text3);">${escapeHtml(r.sourceLabel)} · ${(r.bytes / 1024).toFixed(0)} KB stored offline</div>
                 </div>
                 <div style="display:flex; gap:0.5rem;">
-                  <button class="btn-primary btn-sm" onclick="HelixReader.openBook('${escapeHtml(r.id)}')">Read Offline</button>
-                  <button class="btn-secondary btn-sm" style="color:var(--coral);" onclick="HelixApp.removeOfflineBook('${escapeHtml(r.id)}').then(() => HelixApp.renderLibraryPage())">Delete</button>
+                  <button class="btn-primary btn-sm" data-book-id="${escapeHtml(r.id)}" onclick="HelixReader.openBook(this.dataset.bookId)">Read Offline</button>
+                  <button class="btn-secondary btn-sm" style="color:var(--coral);" data-book-id="${escapeHtml(r.id)}" onclick="HelixApp.removeOfflineBook(this.dataset.bookId).then(() => HelixApp.renderLibraryPage())">Delete</button>
                 </div>
               </div>`
               )
@@ -1340,8 +1342,8 @@
               <div style="font-size:0.8rem; color:var(--text3);">by ${escapeHtml(b.author)} · ${escapeHtml(b.pages)} pages</div>
             </div>
             <div style="display:flex; gap:0.5rem;">
-              <button class="btn-primary btn-sm" onclick="HelixReader.openBook('${escapeHtml(b.id)}')">Read</button>
-              <button class="btn-secondary btn-sm" style="color:var(--coral);" onclick="HelixApp.deleteImportedBook('${escapeHtml(b.id)}')">Delete</button>
+              <button class="btn-primary btn-sm" data-book-id="${escapeHtml(b.id)}" onclick="HelixReader.openBook(this.dataset.bookId)">Read</button>
+              <button class="btn-secondary btn-sm" style="color:var(--coral);" data-book-id="${escapeHtml(b.id)}" onclick="HelixApp.deleteImportedBook(this.dataset.bookId)">Delete</button>
             </div>
           </div>`
             )
@@ -1490,7 +1492,7 @@
         <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.5rem;">
           <div class="filters-row" style="margin:0;">
             <button class="filter-chip ${App.knowledgeFilterTag === 'All' ? 'active' : ''}" onclick="HelixApp.knowledgeFilterTag='All'; HelixApp.renderKnowledgeSection(document.getElementById('lib-section-highlights'));">All Tags</button>
-            ${allTags.map((tg) => `<button class="filter-chip ${App.knowledgeFilterTag === tg ? 'active' : ''}" onclick="HelixApp.knowledgeFilterTag='${escapeHtml(tg)}'; HelixApp.renderKnowledgeSection(document.getElementById('lib-section-highlights'));">#${escapeHtml(tg)}</button>`).join('')}
+            ${allTags.map((tg) => `<button class="filter-chip ${App.knowledgeFilterTag === tg ? 'active' : ''}" data-tag="${escapeHtml(tg)}" onclick="HelixApp.knowledgeFilterTag=this.dataset.tag; HelixApp.renderKnowledgeSection(document.getElementById('lib-section-highlights'));">#${escapeHtml(tg)}</button>`).join('')}
           </div>
           <button class="section-link" onclick="HelixApp.switchLibTab('vocab')">Vocabulary Review (${vocabCount}) →</button>
         </div>
@@ -1652,27 +1654,28 @@
         const books = (col.bookIds || []).map((id) => App.findBookById(id)).filter(Boolean);
         return `
           <div class="editorial-card collection-dropzone" style="margin-bottom:1.25rem;"
+            data-col-id="${escapeHtml(col.id)}"
             ondragover="event.preventDefault(); this.classList.add('dragover');"
             ondragleave="this.classList.remove('dragover');"
-            ondrop="HelixApp.handleCollectionDrop(event, '${escapeHtml(col.id)}')">
+            ondrop="HelixApp.handleCollectionDrop(event, this.dataset.colId)">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.6rem; margin-bottom:0.9rem;">
               <div>
                 <h3 class="section-heading">${escapeHtml(col.name)}</h3>
                 <span style="font-size:0.8rem; color:var(--text3);">${books.length} book${books.length !== 1 ? 's' : ''} · Drop zone</span>
               </div>
               <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap; max-width:100%;">
-                <select class="editorial-select" style="max-width:210px; min-width:0; flex:1 1 150px;" aria-label="Add book to ${escapeHtml(col.name)}" onchange="if(this.value){ HelixApp.addBookToCollection('${escapeHtml(col.id)}', this.value); HelixApp.renderCollectionsPage(); }">
+                <select class="editorial-select" style="max-width:210px; min-width:0; flex:1 1 150px;" aria-label="Add book to ${escapeHtml(col.name)}" data-col-id="${escapeHtml(col.id)}" onchange="if(this.value){ HelixApp.addBookToCollection(this.dataset.colId, this.value); HelixApp.renderCollectionsPage(); }">
                   <option value="">+ Add book...</option>
                   ${poolBooks.map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.title)}</option>`).join('')}
                 </select>
-                <button class="btn-secondary btn-sm" style="color:var(--coral);" onclick="HelixApp.deleteCollection('${escapeHtml(col.id)}')">Delete</button>
+                <button class="btn-secondary btn-sm" style="color:var(--coral);" data-col-id="${escapeHtml(col.id)}" onclick="HelixApp.deleteCollection(this.dataset.colId)">Delete</button>
               </div>
             </div>
             ${
               books.length
                 ? `<div class="shelf-row">${books
                     .map(
-                      (b) => `<div style="position:relative;">${App.renderBookCard(b)}<button class="btn-secondary btn-sm" style="position:absolute; top:0.4rem; left:0.4rem; z-index:4; padding:0.1rem 0.4rem; font-size:0.7rem;" title="Remove from collection" onclick="event.stopPropagation(); HelixApp.removeBookFromCollection('${escapeHtml(col.id)}', '${escapeHtml(b.id)}')">✕</button></div>`
+                      (b) => `<div style="position:relative;">${App.renderBookCard(b)}<button class="btn-secondary btn-sm" style="position:absolute; top:0.4rem; left:0.4rem; z-index:4; padding:0.1rem 0.4rem; font-size:0.7rem;" title="Remove from collection" data-col-id="${escapeHtml(col.id)}" data-book-id="${escapeHtml(b.id)}" onclick="event.stopPropagation(); HelixApp.removeBookFromCollection(this.dataset.colId, this.dataset.bookId)">✕</button></div>`
                     )
                     .join('')}</div>`
                 : '<p style="font-size:0.85rem; color:var(--text3);">Drag any title above or use "+ Add book..." to curate this bookshelf.</p>'
@@ -1946,8 +1949,12 @@
       </div>
 
       <div class="editorial-card">
-        <h3 class="section-heading" style="margin-bottom:0.35rem;">Account &amp; Data Portability</h3>
-        <p style="font-size:0.85rem; color:var(--text2); margin-bottom:1rem;">Signed in locally as <strong>${escapeHtml(App.currentUser)}</strong>. All books, highlights, notes, and progress stay on your device.</p>
+        <h3 class="section-heading" style="margin-bottom:0.35rem;">Account, Privacy &amp; Data Portability</h3>
+        <p style="font-size:0.85rem; color:var(--text2); margin-bottom:0.85rem;">Signed in locally as <strong>${escapeHtml(App.currentUser)}</strong>. Zero external analytics or third-party cloud tracking — all books, highlights, notes, and progress stay privately on your device.</p>
+        <label style="display:inline-flex; align-items:center; gap:0.5rem; font-size:0.84rem; margin-bottom:1rem; cursor:pointer;">
+          <input type="checkbox" ${global.HelixStorage.isTelemetryEnabled() ? 'checked' : ''} onchange="HelixStorage.setTelemetryEnabled(this.checked); HelixApp.showNotification(this.checked ? 'Local session log enabled (stored strictly on this device).' : 'Local session log disabled & cleared.');" style="accent-color:var(--accent);" />
+          Optional Local Sign-In Log (offline only, never transmitted)
+        </label>
         <div style="display:flex; gap:0.65rem; flex-wrap:wrap;">
           <button class="btn-primary btn-sm" onclick="HelixAuth.exportLibraryBackup()">Export Library Backup (.json)</button>
           <label class="btn-secondary btn-sm" style="cursor:pointer;">
@@ -1982,8 +1989,8 @@
                 <div style="font-size:0.75rem; color:var(--text3);">${escapeHtml(r.sourceLabel)} · ${(r.bytes / 1024).toFixed(0)} KB</div>
               </div>
               <div style="display:flex; gap:0.4rem;">
-                <button class="btn-secondary btn-sm" onclick="HelixReader.openBook('${escapeHtml(r.id)}')">Open</button>
-                <button class="btn-secondary btn-sm" style="color:var(--coral);" onclick="HelixApp.removeOfflineBook('${escapeHtml(r.id)}')">Delete</button>
+                <button class="btn-secondary btn-sm" data-book-id="${escapeHtml(r.id)}" onclick="HelixReader.openBook(this.dataset.bookId)">Open</button>
+                <button class="btn-secondary btn-sm" style="color:var(--coral);" data-book-id="${escapeHtml(r.id)}" onclick="HelixApp.removeOfflineBook(this.dataset.bookId)">Delete</button>
               </div>
             </div>`
             )

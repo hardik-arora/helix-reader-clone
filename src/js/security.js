@@ -18,11 +18,33 @@
     return String(value).replace(/[&<>"'`]/g, (ch) => HTML_ESCAPE_MAP[ch]);
   }
 
+  function escapeJsAttr(value) {
+    if (value === null || value === undefined) return '';
+    return escapeHtml(
+      String(value)
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'")
+        .replace(/"/g, '\\"')
+        .replace(/\r/g, '\\r')
+        .replace(/\n/g, '\\n')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029')
+    );
+  }
+
   function sanitizeUrl(rawUrl) {
     if (!rawUrl || typeof rawUrl !== 'string') return '';
     const trimmed = rawUrl.trim();
     if (!trimmed || trimmed === 'none') return '';
-    if (/^data:image\/(svg\+xml|png|jpeg|jpg|gif|webp)/i.test(trimmed)) {
+    if (/^data:image\/(png|jpeg|jpg|gif|webp);base64,[a-z0-9+/=\s]+$/i.test(trimmed)) {
+      return trimmed;
+    }
+    if (/^data:image\/svg\+xml/i.test(trimmed)) {
+      let decoded = trimmed;
+      try { decoded = decodeURIComponent(trimmed); } catch (_) {}
+      if (/<script|\bon[a-z]+\s*=|javascript:|<foreignObject|<iframe/i.test(decoded)) {
+        return '';
+      }
       return trimmed;
     }
     try {
@@ -253,6 +275,7 @@
 
   global.HelixSecurity = {
     escapeHtml,
+    escapeJsAttr,
     sanitizeUrl,
     sanitizeBookHtml,
     getFallbackCoverSvg,

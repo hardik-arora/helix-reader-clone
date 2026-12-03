@@ -1596,6 +1596,7 @@ mark.helix-hl-pink   { background: rgba(236, 72, 153, 0.3); }
   .auth-brand-side { display: none; }
   .books-grid { grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 1rem; }
   .book-card { width: 150px; }
+  .books-grid .book-card { width: 100%; }
   .editorial-select, input { max-width: 100%; min-width: 0; }
   .welcome-banner > div { max-width: 100%; flex-wrap: wrap; }
   .search-controls-bar { grid-template-columns: 1fr; }
@@ -1605,7 +1606,10 @@ mark.helix-hl-pink   { background: rgba(236, 72, 153, 0.3); }
   .reader-nav-progress { display: none; }
   .reader-controls { width: 100%; justify-content: space-between; overflow-x: auto; scrollbar-width: none; gap: 0.2rem; }
   .reader-controls::-webkit-scrollbar { display: none; }
-  .reader-btn { height: 32px; min-width: 30px; padding: 0 0.4rem; font-size: 0.78rem; flex-shrink: 0; }
+  .reader-btn { height: 34px; min-width: 34px; padding: 0 0.45rem; font-size: 0.8rem; flex-shrink: 0; }
+  .font-config-panel { top: 96px; max-height: calc(100vh - 114px); }
+  .reader-drawer { top: 92px; }
+  .audio-controls-bar { border-radius: var(--radius-lg); padding: 0.6rem 0.75rem; justify-content: center; }
   .reader-workspace { padding: 1rem 0.7rem 4.5rem; }
   .reader-viewport { max-width: 100%; padding: 1.35rem 1rem; }
   .record-card { flex-direction: column; align-items: flex-start; }

@@ -8,7 +8,7 @@
 (function (global) {
   'use strict';
 
-  const { escapeHtml, sanitizeUrl, sanitizeBookHtml } = global.HelixSecurity;
+  const { escapeHtml, escapeJsAttr, sanitizeUrl, sanitizeBookHtml } = global.HelixSecurity;
 
   let activeBook = null;
   let activePayload = null;
@@ -22,6 +22,11 @@
   let activePdfDoc = null;
   let activePdfPage = 1;
   let activePdfScale = 1.0;
+  let activePdfRenderTasks = [];
+
+  // Worker State for non-blocking full-book search
+  let searchWorker = null;
+  let searchReqSeq = 0;
 
   // TTS & Audio State
   const ttsSynth = global.speechSynthesis || null;
@@ -555,7 +560,12 @@
       if (!fileRec || !fileRec.buffer) return false;
 
       const pdfjs = await global.HelixImporter.ensurePdfJsLoaded();
-      activePdfDoc = await pdfjs.getDocument({ data: fileRec.buffer.slice(0) }).promise;
+      activePdfDoc = await pdfjs.getDocument({
+        data: fileRec.buffer.slice(0),
+        isEvalSupported: false,
+        disableAutoFetch: true,
+        disableStream: true
+      }).promise;
       activePdfPage = Math.max(1, Math.min(activePdfDoc.numPages, activePdfPage || 1));
       await renderPdfView();
       return true;
@@ -573,6 +583,11 @@
     const pagerEl = document.getElementById('reader-pager-bar');
     if (!pdfStage || !contentEl) return;
 
+    while (activePdfRenderTasks.length) {
+      const t = activePdfRenderTasks.pop();
+      try { if (t && typeof t.cancel === 'function') t.cancel(); } catch (_) {}
+    }
+
     contentEl.style.display = 'none';
     pdfStage.style.display = 'flex';
     if (pdfCtrls) pdfCtrls.style.display = 'flex';
@@ -580,6 +595,8 @@
     const total = activePdfDoc.numPages;
     activeChapterIdx = activePdfPage - 1;
     const prefs = getPrefs();
+    const renderSnapBookId = activeBook.id;
+    const renderSnapPage = activePdfPage;
 
     const zoomLabel = document.getElementById('pdf-zoom-val');
     if (zoomLabel) zoomLabel.textContent = `${Math.round(activePdfScale * 100)}%`;
@@ -593,13 +610,14 @@
 
     pdfStage.innerHTML = '';
     const pagesToRender = prefs.mode === 'scroll'
-      ? Array.from({ length: Math.min(total, 6) }, (_, k) => Math.min(total, activePdfPage + k)).filter((v, i, a) => a.indexOf(v) === i)
+      ? Array.from({ length: Math.min(total, 3) }, (_, k) => Math.min(total, activePdfPage + k)).filter((v, i, a) => a.indexOf(v) === i)
       : [activePdfPage];
 
     const containerW = Math.min(880, Math.max(290, (window.innerWidth || 800) - 56));
     const dpr = Math.min(2, window.devicePixelRatio || 1);
 
     for (const pNum of pagesToRender) {
+      if (!activeBook || activeBook.id !== renderSnapBookId || activePdfPage !== renderSnapPage) return;
       const page = await activePdfDoc.getPage(pNum);
       const baseVp = page.getViewport({ scale: 1 });
       const fitScale = (containerW / baseVp.width) * activePdfScale;
@@ -618,7 +636,14 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       wrap.appendChild(canvas);
       pdfStage.appendChild(wrap);
-      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      const renderTask = page.render({ canvasContext: ctx, viewport: vp });
+      activePdfRenderTasks.push(renderTask);
+      try {
+        await renderTask.promise;
+      } catch (err) {
+        if (err && err.name === 'RenderingCancelledException') return;
+        throw err;
+      }
     }
 
     if (pagerEl) {
@@ -1053,7 +1078,7 @@
         <span class="study-gen-badge">Optional Generated Overview · Original Text Unchanged</span>
         <h4 style="font-family:var(--heading-font); font-size:1.15rem; margin-bottom:0.4rem;">${escapeHtml(ch.title)}</h4>
         <p style="font-size:0.86rem; line-height:1.65; color:var(--text2); background:var(--bg2); padding:0.85rem; border-radius:8px; margin-bottom:0.85rem;">${escapeHtml(summary)}</p>
-        ${keywords.length ? `<div style="font-size:0.75rem; font-weight:700; color:var(--text3); margin-bottom:0.35rem;">KEY CHAPTER TERMS</div><div style="display:flex; flex-wrap:wrap; gap:0.35rem;">${keywords.map((k) => `<button class="filter-chip" style="font-size:0.76rem; padding:0.2rem 0.55rem;" onclick="HelixReader.quickDefineWord('${escapeHtml(k)}')">${escapeHtml(k)}</button>`).join('')}</div>` : ''}
+        ${keywords.length ? `<div style="font-size:0.75rem; font-weight:700; color:var(--text3); margin-bottom:0.35rem;">KEY CHAPTER TERMS</div><div style="display:flex; flex-wrap:wrap; gap:0.35rem;">${keywords.map((k) => `<button class="filter-chip" style="font-size:0.76rem; padding:0.2rem 0.55rem;" data-word="${escapeHtml(k)}" onclick="HelixReader.quickDefineWord(this.dataset.word)">${escapeHtml(k)}</button>`).join('')}</div>` : ''}
       `;
     } else if (assistActiveTab === 'vocab') {
       const bookVocab = (st.vocab || []).slice(0, 12);
@@ -1061,7 +1086,7 @@
       panelHtml = `
         <div style="font-size:0.75rem; font-weight:700; color:var(--text3); margin-bottom:0.4rem;">NOTABLE WORDS IN CHAPTER (CLICK TO DEFINE)</div>
         <div style="display:flex; flex-wrap:wrap; gap:0.35rem; margin-bottom:1rem;">
-          ${rareWords.length ? rareWords.map((w) => `<button class="filter-chip" style="font-size:0.76rem; padding:0.2rem 0.55rem;" onclick="HelixReader.quickDefineWord('${escapeHtml(w)}')">${escapeHtml(w)}</button>`).join('') : '<span style="font-size:0.8rem; color:var(--text3);">No terms extracted.</span>'}
+          ${rareWords.length ? rareWords.map((w) => `<button class="filter-chip" style="font-size:0.76rem; padding:0.2rem 0.55rem;" data-word="${escapeHtml(w)}" onclick="HelixReader.quickDefineWord(this.dataset.word)">${escapeHtml(w)}</button>`).join('') : '<span style="font-size:0.8rem; color:var(--text3);">No terms extracted.</span>'}
         </div>
         <div style="font-size:0.75rem; font-weight:700; color:var(--text3); margin-bottom:0.4rem;">SAVED VOCABULARY (${(st.vocab || []).length})</div>
         ${bookVocab.length ? bookVocab.map((v) => `<div class="record-card" style="padding:0.6rem 0.8rem; margin-bottom:0.45rem; flex-direction:column; align-items:flex-start;"><strong>${escapeHtml(v.word)}</strong><span style="font-size:0.78rem; color:var(--text2);">${escapeHtml(v.def)}</span></div>`).join('') : '<p style="font-size:0.8rem; color:var(--text3);">Select any word in the book and click Define → Save Vocab.</p>'}
@@ -1211,31 +1236,8 @@
     body.innerHTML = html;
   }
 
-  function runInBookSearch() {
-    const input = document.getElementById('reader-search-input');
-    const resultsEl = document.getElementById('reader-search-results');
-    if (!input || !resultsEl || !activePayload) return;
-    const q = input.value.trim().toLowerCase();
-    if (q.length < 2) {
-      resultsEl.innerHTML = '<p style="font-size:0.82rem; color:var(--text3);">Enter at least 2 characters to search within this book.</p>';
-      return;
-    }
-
-    const hits = [];
-    activePayload.chapters.forEach((ch, idx) => {
-      if (!Array.isArray(ch.paragraphs)) return;
-      for (let bIdx = 0; bIdx < ch.paragraphs.length; bIdx++) {
-        const p = ch.paragraphs[bIdx];
-        const pos = p.toLowerCase().indexOf(q);
-        if (pos > -1) {
-          const start = Math.max(0, pos - 45);
-          const snippet = (start > 0 ? '...' : '') + p.slice(start, pos + q.length + 70) + '...';
-          hits.push({ idx, bIdx, title: ch.title, snippet });
-          if (hits.length >= 40) break;
-        }
-      }
-    });
-
+  function renderInBookSearchHits(resultsEl, hits) {
+    if (!resultsEl) return;
     resultsEl.innerHTML = hits.length
       ? hits
           .map(
@@ -1247,6 +1249,61 @@
           )
           .join('')
       : '<p style="font-size:0.84rem; color:var(--text3);">No matches found in this book.</p>';
+  }
+
+  function runInBookSearchSync(q) {
+    const hits = [];
+    for (let idx = 0; idx < activePayload.chapters.length; idx++) {
+      const ch = activePayload.chapters[idx];
+      if (!Array.isArray(ch.paragraphs)) continue;
+      for (let bIdx = 0; bIdx < ch.paragraphs.length; bIdx++) {
+        const p = ch.paragraphs[bIdx];
+        const pos = p.toLowerCase().indexOf(q);
+        if (pos > -1) {
+          const start = Math.max(0, pos - 45);
+          const snippet = (start > 0 ? '...' : '') + p.slice(start, pos + q.length + 70) + '...';
+          hits.push({ idx, bIdx, title: ch.title, snippet });
+          if (hits.length >= 40) return hits;
+        }
+      }
+    }
+    return hits;
+  }
+
+  function runInBookSearch() {
+    const input = document.getElementById('reader-search-input');
+    const resultsEl = document.getElementById('reader-search-results');
+    if (!input || !resultsEl || !activePayload) return;
+    const q = input.value.trim().toLowerCase();
+    if (q.length < 2) {
+      resultsEl.innerHTML = '<p style="font-size:0.82rem; color:var(--text3);">Enter at least 2 characters to search within this book.</p>';
+      return;
+    }
+
+    const reqId = ++searchReqSeq;
+    if (typeof Worker !== 'undefined') {
+      try {
+        if (!searchWorker) searchWorker = new Worker('src/js/search_worker.js');
+        searchWorker.onmessage = (ev) => {
+          if (!ev.data || ev.data.reqId !== searchReqSeq) return;
+          renderInBookSearchHits(document.getElementById('reader-search-results'), ev.data.hits || []);
+        };
+        searchWorker.onerror = () => {
+          if (reqId === searchReqSeq) {
+            renderInBookSearchHits(document.getElementById('reader-search-results'), runInBookSearchSync(q));
+          }
+        };
+        resultsEl.innerHTML = '<p style="font-size:0.82rem; color:var(--text3);">Searching chapters...</p>';
+        const lightChapters = activePayload.chapters.map((c) => ({
+          title: c.title,
+          paragraphs: Array.isArray(c.paragraphs) ? c.paragraphs : []
+        }));
+        searchWorker.postMessage({ reqId, query: q, chapters: lightChapters, maxHits: 40 });
+        return;
+      } catch (_) {}
+    }
+
+    renderInBookSearchHits(resultsEl, runInBookSearchSync(q));
   }
 
   async function jumpToMatch(chapterIdx, blockIdx) {
@@ -1932,9 +1989,23 @@
     scheduleAutoHideNav();
   });
 
+  let touchSelTimer = null;
+
   window.addEventListener('DOMContentLoaded', () => {
     const contentEl = document.getElementById('reader-content-text');
     if (contentEl) contentEl.addEventListener('click', handleContentClick);
+
+    document.addEventListener('selectionchange', () => {
+      const readerPage = document.getElementById('reader-page');
+      if (!readerPage || !readerPage.classList.contains('active')) return;
+      clearTimeout(touchSelTimer);
+      touchSelTimer = setTimeout(() => {
+        const sel = window.getSelection();
+        if (sel && sel.toString().trim().length >= 2) {
+          handleSelection();
+        }
+      }, 180);
+    });
 
     const viewport = document.getElementById('reader-viewport');
     if (viewport) {
@@ -1947,6 +2018,8 @@
       }, { passive: true });
       viewport.addEventListener('touchend', (e) => {
         if (!e.changedTouches || !e.changedTouches[0]) return;
+        const activeSel = window.getSelection() ? window.getSelection().toString().trim() : '';
+        if (activeSel.length > 0) return;
         const prefs = getPrefs();
         if (prefs.mode !== 'paginated' && prefs.mode !== 'double' && !prefs.easyMode && !activePdfDoc) return;
         const dx = e.changedTouches[0].clientX - touchStartX;

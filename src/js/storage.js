@@ -297,6 +297,7 @@
     safeStore.removeItem('helix_v2_guest_state');
     safeStore.removeItem('helix_v2_reader_prefs');
     safeStore.removeItem('helix_v2_telemetry');
+    safeStore.removeItem('helix_v2_telemetry_enabled');
     const db = await openDb();
     if (db) {
       await Promise.all(
@@ -318,7 +319,20 @@
     return true;
   }
 
+  function isTelemetryEnabled() {
+    return safeStore.getItem('helix_v2_telemetry_enabled') === 'true';
+  }
+
+  function setTelemetryEnabled(enabled) {
+    if (enabled) safeStore.setItem('helix_v2_telemetry_enabled', 'true');
+    else {
+      safeStore.removeItem('helix_v2_telemetry_enabled');
+      safeStore.removeItem('helix_v2_telemetry');
+    }
+  }
+
   function recordLocalTelemetry(username, method) {
+    if (!isTelemetryEnabled()) return;
     try {
       const logs = JSON.parse(safeStore.getItem('helix_v2_telemetry') || '[]');
       logs.unshift({
@@ -454,6 +468,8 @@
     loadLocalState,
     saveLocalState,
     deleteAllLocalData,
+    isTelemetryEnabled,
+    setTelemetryEnabled,
     recordLocalTelemetry,
     getLocalTelemetry,
     saveBookText,

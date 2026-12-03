@@ -1,0 +1,512 @@
+#!/usr/bin/env node
+/* ==========================================================================
+   Helix Reader v2 — Automated Security, Performance, Mobile & Functional QA Suite
+   Uses Node built-in HTTP server (simulating subpath /helix-reader-clone/)
+   and headless Google Chrome DevTools Protocol (zero npm dependencies).
+   ========================================================================== */
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, '..');
+const CHROME_BIN = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const SUBPATH = '/helix-reader-clone';
+
+const MIME_MAP = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.csv': 'text/csv; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.pdf': 'application/pdf',
+  '.md': 'text/markdown; charset=utf-8'
+};
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function startStaticServer() {
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      const reqPath = (req.url || '/').split('?')[0];
+      let rel = reqPath.startsWith(SUBPATH) ? reqPath.slice(SUBPATH.length) : reqPath;
+      if (!rel || rel === '/') rel = '/index.html';
+      const resolved = path.resolve(REPO_ROOT, '.' + decodeURIComponent(rel));
+      if (!resolved.startsWith(REPO_ROOT)) {
+        res.writeHead(403);
+        res.end('Forbidden');
+        return;
+      }
+      fs.readFile(resolved, (err, data) => {
+        if (err) {
+          res.writeHead(404);
+          res.end('Not found');
+          return;
+        }
+        const ext = path.extname(resolved).toLowerCase();
+        res.writeHead(200, { 'Content-Type': MIME_MAP[ext] || 'application/octet-stream' });
+        res.end(data);
+      });
+    });
+    server.listen(0, '127.0.0.1', () => {
+      resolve({ server, port: server.address().port });
+    });
+  });
+}
+
+async function waitForDevTools(port) {
+  for (let i = 0; i < 45; i++) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/json/list`);
+      if (res.ok) {
+        const list = await res.json();
+        const page = list.find((t) => t.type === 'page');
+        if (page && page.webSocketDebuggerUrl) return page.webSocketDebuggerUrl;
+      }
+    } catch (_) {}
+    await sleep(200);
+  }
+  throw new Error('Timed out waiting for Chrome DevTools');
+}
+
+function assert(cond, msg) {
+  if (!cond) throw new Error(`ASSERTION FAILED: ${msg}`);
+}
+
+async function run() {
+  const results = [];
+  const logPass = (name, detail) => {
+    results.push({ name, status: 'PASS', detail });
+    console.log(`✅ PASS [${name}]: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`);
+  };
+
+  // Check static repo cleanliness first
+  const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+  const srcFiles = fs.readdirSync(path.join(REPO_ROOT, 'src/js')).map((f) => fs.readFileSync(path.join(REPO_ROOT, 'src/js', f), 'utf8')).join('\n');
+  assert(!/helix-reader-8dba9|counterapi|extendsclass/i.test(indexHtml + srcFiles), 'Upstream backend references found in repo!');
+  assert(!/papaparse|jszip|epub\.min\.js/i.test(indexHtml), 'Unused third-party CDN script tags still present in index.html');
+  assert(fs.existsSync(path.join(REPO_ROOT, '.nojekyll')), 'Missing .nojekyll for GitHub Pages static deployment');
+  assert(fs.existsSync(path.join(REPO_ROOT, 'src/js/search_worker.js')), 'Missing Web Worker src/js/search_worker.js');
+  logPass('STATIC_DEPLOY_AUDIT', 'Zero upstream backend endpoints, zero unused CDN runtime scripts, .nojekyll & search_worker.js verified');
+
+  const { server, port } = await startStaticServer();
+  const cdpPort = 9240 + Math.floor(Math.random() * 500);
+  const userDataDir = `/tmp/helix-qa-${Date.now()}`;
+  const targetUrl = `http://127.0.0.1:${port}${SUBPATH}/index.html`;
+
+  const chrome = spawn(CHROME_BIN, [
+    '--headless=new',
+    '--disable-gpu',
+    '--no-first-run',
+    '--no-default-browser-check',
+    `--remote-debugging-port=${cdpPort}`,
+    `--user-data-dir=${userDataDir}`,
+    '--window-size=1440,900',
+    targetUrl
+  ], { stdio: 'ignore' });
+
+  let ws;
+  try {
+    const wsUrl = await waitForDevTools(cdpPort);
+    ws = new WebSocket(wsUrl);
+    await new Promise((res, rej) => {
+      ws.addEventListener('open', res, { once: true });
+      ws.addEventListener('error', rej, { once: true });
+    });
+
+    let msgId = 1;
+    const pending = new Map();
+    const exceptions = [];
+
+    ws.addEventListener('message', (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.id && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message));
+        else resolve(msg.result);
+      } else if (msg.method === 'Runtime.exceptionThrown') {
+        exceptions.push(msg.params.exceptionDetails.text || JSON.stringify(msg.params.exceptionDetails));
+      }
+    });
+
+    const cdp = (method, params = {}) =>
+      new Promise((resolve, reject) => {
+        const id = msgId++;
+        pending.set(id, { resolve, reject });
+        ws.send(JSON.stringify({ id, method, params }));
+      });
+
+    const evalJs = async (expression) => {
+      const res = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+      if (res.exceptionDetails) {
+        throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text);
+      }
+      return res.result.value;
+    };
+
+    await cdp('Runtime.enable');
+    await cdp('Page.enable');
+    for (let w = 0; w < 30; w++) {
+      const ready = await evalJs(`Boolean(window.HelixApp && window.HelixApp.masterBooks && window.HelixApp.masterBooks.length > 0)`);
+      if (ready) break;
+      await sleep(200);
+    }
+
+    // 1. Subpath Boot & Performance Audit
+    const bootStats = await evalJs(`(() => {
+      const resources = performance.getEntriesByType('resource').map(r => r.name);
+      const bookBundlesLoaded = resources.filter(u => u.includes('/data/books/RES-'));
+      const thirdPartyScripts = Array.from(document.querySelectorAll('script[src]')).map(s => s.src).filter(s => !s.startsWith(location.origin));
+      const csp = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') || '';
+      const telemetryRaw = localStorage.getItem('helix_v2_telemetry');
+      return {
+        catalogCount: window.HelixApp?.masterBooks?.length || 0,
+        genresCount: window.HelixCatalog?.SUPPORTED_GENRES?.length || 0,
+        bookBundlesLoadedCount: bookBundlesLoaded.length,
+        thirdPartyScriptCount: thirdPartyScripts.length,
+        hasCsp: csp.includes("object-src 'none'") && csp.includes('connect-src'),
+        telemetryEmptyByDefault: !telemetryRaw,
+        hasAuthPasswordPromptForGoogle: /google password|enter .*pin/i.test(document.body.innerText)
+      };
+    })()`);
+    assert(bootStats.catalogCount >= 55, 'Catalog count < 55');
+    assert(bootStats.genresCount === 16, 'Expected 16 genres');
+    assert(bootStats.bookBundlesLoadedCount === 0, 'Book full-text JSON bundles leaked onto homepage load!');
+    assert(bootStats.thirdPartyScriptCount === 0, 'Third-party scripts loaded on initial boot');
+    assert(bootStats.hasCsp, 'Missing Content-Security-Policy meta tag');
+    assert(bootStats.telemetryEmptyByDefault, 'Unnecessary telemetry recorded by default');
+    assert(!bootStats.hasAuthPasswordPromptForGoogle, 'Found prohibited Google password/PIN prompt');
+    logPass('BOOT_SECURITY_PERF', bootStats);
+
+    // 2. Security Tests: XSS, SVG Injection, Zip Bomb, Invalid Archive
+    const secAudit = await evalJs(`(async () => {
+      const S = window.HelixSecurity;
+      const unsafeSvg = 'data:image/svg+xml,<svg onload="alert(1)"><script>alert(1)</script></svg>';
+      const blockedSvg = S.sanitizeUrl(unsafeSvg) === '';
+      const cleanSvg = S.sanitizeUrl(S.getFallbackCoverSvg("O'Brien\\nTest", "A\\\\B", "Fiction")).startsWith('data:image/svg+xml');
+      const cleanedHtml = S.sanitizeBookHtml('<p onclick="alert(1)">Hello</p><script>evil()</script><iframe src="https://evil.com"></iframe><a href="javascript:alert(1)">bad</a>');
+      const noScriptInHtml = !/<script|<iframe|onclick|javascript:/i.test(cleanedHtml) && cleanedHtml.includes('Hello');
+
+      // Inline onclick breakout check: add tag with quotes/backslash and click it safely
+      window.__xssTriggered = false;
+      const dangerousTag = "evil';window.__xssTriggered=true;//\\\\";
+      HelixApp.state.highlights.push({ bookId: 'test-id', book: 'Pride', chapterIdx: 0, text: 'Test', color: 'yellow', tags: [dangerousTag] });
+      HelixApp.navigate('library');
+      HelixApp.switchLibTab('highlights');
+      const tagBtn = Array.from(document.querySelectorAll('#lib-section-highlights .filter-chip')).find(b => b.dataset.tag === dangerousTag);
+      if (tagBtn) tagBtn.click();
+      const xssBlocked = !window.__xssTriggered && HelixApp.knowledgeFilterTag === dangerousTag;
+      HelixApp.knowledgeFilterTag = 'All';
+      HelixApp.state.highlights.pop();
+
+      // Zip bomb protection: construct minimal ZIP with uncompressedSize > 12MB
+      const eocdAndCd = new Uint8Array(120);
+      const dv = new DataView(eocdAndCd.buffer);
+      // Local file header at 0: PK\\x03\\x04
+      dv.setUint32(0, 0x04034b50, true);
+      dv.setUint16(26, 4, true); // name len
+      // CD header at 40: PK\\x01\\x02
+      dv.setUint32(40, 0x02014b50, true);
+      dv.setUint16(50, 0, true); // stored
+      dv.setUint32(60, 10, true); // compressed
+      dv.setUint32(64, 50 * 1024 * 1024, true); // 50MB uncompressed claim!
+      dv.setUint16(68, 4, true); // name len
+      dv.setUint32(82, 0, true); // local offset
+      eocdAndCd.set([0x68, 0x75, 0x67, 0x65], 86); // filename: 'huge'
+      // EOCD at 96: PK\\x05\\x06
+      dv.setUint32(96, 0x06054b50, true);
+      dv.setUint16(106, 1, true); // entries
+      dv.setUint32(112, 40, true); // cd offset
+      let bombErr = '';
+      try {
+        await window.HelixImporter.importFile(new File([eocdAndCd], 'bomb.epub'));
+      } catch (e) { bombErr = e.message; }
+
+      let badPdfErr = '';
+      try {
+        await window.HelixImporter.importFile(new File([new TextEncoder().encode('NOTPDF')], 'bad.pdf'));
+      } catch (e) { badPdfErr = e.message; }
+
+      return { blockedSvg, cleanSvg, noScriptInHtml, xssBlocked, bombRejected: /12 MB|limit|Invalid/i.test(bombErr), badPdfRejected: /signature/i.test(badPdfErr) };
+    })()`);
+    assert(Object.values(secAudit).every(Boolean), 'Security audit check failed: ' + JSON.stringify(secAudit));
+    logPass('SECURITY_HARDENING', secAudit);
+
+    // 3. Cover Resolution Integrity (Title-Matched vs Mismatched)
+    const coverAudit = await evalJs(`(() => {
+      const pnp = window.HelixApp.masterBooks.find(b => b.id === 'RES-FIC-0020');
+      const darwin = window.HelixApp.masterBooks.find(b => b.title.includes('Origin of Species'));
+      const pnpUrl = window.HelixAPI.resolveCoverUrl(pnp, 'M');
+      const darwinUrl = window.HelixAPI.resolveCoverUrl(darwin, 'M');
+      return {
+        pnpMatch: Boolean(pnp && pnp.coverId && pnpUrl.includes(String(pnp.coverId))),
+        darwinMatch: Boolean(darwin && (darwin.coverId || darwin.isbn)),
+        uniqueCovers: pnpUrl !== darwinUrl
+      };
+    })()`);
+    assert(coverAudit.pnpMatch && coverAudit.darwinMatch && coverAudit.uniqueCovers, 'Cover matching failed');
+    logPass('COVER_MATCHING', coverAudit);
+
+    // 4. Full-Text Reader, Chapter Nav, Page Turning, In-Book Worker Search & Position Persistence
+    await evalJs(`HelixReader.openBook('RES-FIC-0020')`);
+    await sleep(900);
+    const readerAudit = await evalJs(`(async () => {
+      const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+      const info1 = HelixReader.getReaderStateInfo();
+      const firstPara = document.querySelector('#reader-content-text p')?.textContent || '';
+      await HelixReader.goToChapter(2);
+      await sleep(150);
+      const ch1Para = document.querySelector('#reader-content-text p')?.textContent || '';
+      HelixReader.setMode('paginated');
+      await sleep(150);
+      const infoPaged = HelixReader.getReaderStateInfo();
+      await HelixReader.nextStep();
+      const afterNext = HelixReader.getReaderStateInfo();
+      await HelixReader.prevStep();
+      const afterPrev = HelixReader.getReaderStateInfo();
+      await HelixReader.goToChapter(4);
+      const afterChJump = HelixReader.getReaderStateInfo();
+
+      // In-book Worker search
+      const searchInp = document.getElementById('reader-search-input');
+      searchInp.value = 'Bennet';
+      HelixReader.runInBookSearch();
+      await sleep(300);
+      const searchHits = document.querySelectorAll('#reader-search-results .record-card').length;
+
+      HelixReader.closeReader();
+      await sleep(150);
+      const savedLoc = HelixApp.state.readingLocations['RES-FIC-0020'];
+      return {
+        isFullText: info1.isFullText,
+        chaptersCount: info1.totalChapters,
+        hasTitleMatter: firstPara.includes('GEORGE ALLEN') || firstPara.includes('Illustration'),
+        hasAuthenticOpening: ch1Para.includes('truth universally acknowledged'),
+        pagedPages: infoPaged.totalDisplayPages,
+        pageAdvanced: afterNext.pageIdx > infoPaged.pageIdx,
+        pageReturned: afterPrev.pageIdx === 0,
+        chapterJumped: afterChJump.chapterIdx === 4,
+        workerSearchHits: searchHits,
+        persistedChapter: savedLoc?.chapterIdx === 4
+      };
+    })()`);
+    assert(readerAudit.isFullText && readerAudit.chaptersCount >= 60 && readerAudit.hasAuthenticOpening, 'Full text did not open authentically');
+    assert(readerAudit.pageAdvanced && readerAudit.pageReturned && readerAudit.chapterJumped && readerAudit.persistedChapter, 'Reader pagination/nav/persistence failed');
+    assert(readerAudit.workerSearchHits > 0, 'Worker in-book search returned zero hits');
+    logPass('READER_E2E_AND_WORKER', readerAudit);
+
+    // 5. Offline Download, Search, Dark Mode, All Views Navigation
+    const coreFuncAudit = await evalJs(`(async () => {
+      const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+      // Offline download on Pride and Prejudice
+      await HelixApp.startOfflineDownload('RES-FIC-0020');
+      const offlineRec = await HelixStorage.getBookText('RES-FIC-0020');
+      const hasOfflineChapters = Boolean(offlineRec && offlineRec.chapters && offlineRec.chapters.length >= 60);
+      await HelixApp.removeOfflineBook('RES-FIC-0020');
+
+      // Dark mode toggle
+      HelixApp.applyTheme('charcoal');
+      const darkActive = document.body.classList.contains('charcoal-theme');
+      HelixApp.applyTheme('ivory');
+      const lightRestored = document.body.classList.contains('ivory-theme');
+
+      // Catalog Search
+      HelixApp.searchQuery('Austen');
+      await sleep(200);
+      const searchCards = document.querySelectorAll('#browse-results-grid .book-card').length;
+
+      // Navigate every page to verify zero errors & clean render
+      const pages = ['home', 'discover', 'browse', 'library', 'continue', 'favorites', 'collections', 'activity', 'importer', 'tools', 'settings', 'auth'];
+      for (const p of pages) {
+        HelixApp.navigate(p);
+        await sleep(60);
+      }
+
+      return { hasOfflineChapters, darkActive, lightRestored, searchCards, visitedAllPages: pages.length };
+    })()`);
+    assert(coreFuncAudit.hasOfflineChapters && coreFuncAudit.darkActive && coreFuncAudit.lightRestored && coreFuncAudit.searchCards >= 1, 'Core functional audit failed');
+    logPass('OFFLINE_DARK_SEARCH_NAV', coreFuncAudit);
+
+    // 6. Synthetic Valid EPUB Import & Open + Valid PDF Signature Validation
+    const importAudit = await evalJs(`(async () => {
+      const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+      function makeZip(entries) {
+        const enc = new TextEncoder();
+        const locals = [];
+        const cds = [];
+        let offset = 0;
+        for (const e of entries) {
+          const nameBytes = enc.encode(e.name);
+          const dataBytes = e.bytes instanceof Uint8Array ? e.bytes : enc.encode(e.data);
+          const lh = new Uint8Array(30 + nameBytes.length);
+          const lv = new DataView(lh.buffer);
+          lv.setUint32(0, 0x04034b50, true);
+          lv.setUint32(18, dataBytes.length, true);
+          lv.setUint32(22, dataBytes.length, true);
+          lv.setUint16(26, nameBytes.length, true);
+          lh.set(nameBytes, 30);
+          locals.push(lh, dataBytes);
+
+          const ch = new Uint8Array(46 + nameBytes.length);
+          const cv = new DataView(ch.buffer);
+          cv.setUint32(0, 0x02014b50, true);
+          cv.setUint32(20, dataBytes.length, true);
+          cv.setUint32(24, dataBytes.length, true);
+          cv.setUint16(28, nameBytes.length, true);
+          cv.setUint32(42, offset, true);
+          ch.set(nameBytes, 46);
+          cds.push(ch);
+          offset += lh.length + dataBytes.length;
+        }
+        const cdSize = cds.reduce((a, b) => a + b.length, 0);
+        const eocd = new Uint8Array(22);
+        const ev = new DataView(eocd.buffer);
+        ev.setUint32(0, 0x06054b50, true);
+        ev.setUint16(8, entries.length, true);
+        ev.setUint16(10, entries.length, true);
+        ev.setUint32(12, cdSize, true);
+        ev.setUint32(16, offset, true);
+        const total = new Uint8Array(offset + cdSize + 22);
+        let p = 0;
+        for (const chunk of [...locals, ...cds, eocd]) { total.set(chunk, p); p += chunk.length; }
+        return total;
+      }
+
+      const pngBytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+      const zipBytes = makeZip([
+        { name: 'META-INF/container.xml', data: '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>' },
+        { name: 'OEBPS/content.opf', data: '<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>QA Synthetic EPUB</dc:title><dc:creator>QA Engineer</dc:creator><meta name="cover" content="cimg"/></metadata><manifest><item id="cimg" href="cover.png" media-type="image/png"/><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch1"/></spine></package>' },
+        { name: 'OEBPS/cover.png', bytes: pngBytes },
+        { name: 'OEBPS/ch1.xhtml', data: '<html><body><h1>QA Opening</h1><p>This chapter verifies EPUB import and safe HTML sanitization.</p><script>window.__epubXss=true</script></body></html>' }
+      ]);
+
+      await HelixApp.handleFileImport(new File([zipBytes], 'qa_test.epub', { type: 'application/epub+zip' }));
+      await sleep(300);
+      const customEpub = HelixApp.customBooks.find(b => b.title === 'QA Synthetic EPUB');
+      const epubTextRendered = document.getElementById('reader-content-text')?.innerText || '';
+      HelixReader.closeReader();
+
+      // Verify valid PDF signature & text chapter fallback object creation
+      const validPdfHeader = new TextEncoder().encode('%PDF-1.4\\n1 0 obj <<>> endobj\\n%%EOF');
+      const extOk = await HelixImporter.validateImportFile(new File([validPdfHeader], 'sample.pdf'));
+      const pdfObj = HelixImporter.buildImportedBookObject({
+        title: 'QA Sample PDF',
+        author: 'QA',
+        format: 'pdf',
+        numPages: 1,
+        chapters: [{ title: 'Page 1', pdfPage: 1, paragraphs: ['Sample verified PDF content'] }],
+        rawBuffer: validPdfHeader.buffer
+      });
+      await HelixStorage.saveBookFile(pdfObj.id, validPdfHeader.buffer, { title: pdfObj.title, format: 'pdf' });
+      await HelixStorage.saveCustomBook(pdfObj);
+      HelixApp.customBooks.unshift(pdfObj);
+      await HelixReader.openBook(pdfObj.id);
+      await sleep(250);
+      const pdfReaderOpen = document.getElementById('reader-page').classList.contains('active') && document.getElementById('reader-display-title').textContent.includes('Page');
+      HelixReader.closeReader();
+
+      return {
+        epubImported: Boolean(customEpub),
+        epubCoverExtracted: Boolean(customEpub?.coverUrl?.startsWith('data:image/png')),
+        epubScriptBlocked: !window.__epubXss && epubTextRendered.includes('verifies EPUB import'),
+        pdfSigValidated: extOk === 'pdf',
+        pdfOpenedInReader: Boolean(pdfReaderOpen)
+      };
+    })()`);
+    assert(Object.values(importAudit).every(Boolean), 'EPUB/PDF import check failed: ' + JSON.stringify(importAudit));
+    logPass('IMPORT_EPUB_PDF', importAudit);
+
+    // 7. Multi-Device Viewport & Touch Swipe vs Selection Guard Audit
+    const viewports = [
+      { label: 'iPhone_375', width: 375, height: 812, mobile: true },
+      { label: 'Android_412', width: 412, height: 915, mobile: true },
+      { label: 'iPad_Portrait_768', width: 768, height: 1024, mobile: true },
+      { label: 'iPad_Landscape_1024', width: 1024, height: 768, mobile: false },
+      { label: 'Desktop_1440', width: 1440, height: 900, mobile: false }
+    ];
+    const vpResults = {};
+    for (const vp of viewports) {
+      await cdp('Emulation.setDeviceMetricsOverride', {
+        width: vp.width,
+        height: vp.height,
+        deviceScaleFactor: vp.mobile ? 2 : 1,
+        mobile: vp.mobile
+      });
+      await evalJs(`HelixApp.navigate('home')`);
+      await sleep(150);
+      await evalJs(`HelixApp.navigate('browse')`);
+      await sleep(150);
+      const metrics = await evalJs(`(() => ({
+        scrollW: document.documentElement.scrollWidth,
+        innerW: window.innerWidth,
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+        bottomNavDisplay: getComputedStyle(document.querySelector('.mobile-bottom-nav')).display,
+        sidebarDisplay: getComputedStyle(document.querySelector('.app-sidebar')).display
+      }))()`);
+      assert(!metrics.overflow, `Horizontal overflow at ${vp.label}: ${metrics.scrollW} > ${metrics.innerW}`);
+      if (vp.width <= 768) assert(metrics.bottomNavDisplay !== 'none', `Bottom nav hidden on ${vp.label}`);
+      else assert(metrics.sidebarDisplay !== 'none', `Sidebar hidden on ${vp.label}`);
+      vpResults[vp.label] = metrics;
+    }
+
+    // Reset to desktop & verify touch swipe logic on paginated mode vs selection
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    await evalJs(`HelixReader.openBook('RES-FIC-0020')`);
+    await sleep(600);
+    const touchAudit = await evalJs(`(async () => {
+      const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+      HelixReader.setMode('paginated');
+      await sleep(120);
+      const startPage = HelixReader.getReaderStateInfo().pageIdx;
+      const vp = document.getElementById('reader-viewport');
+      // Dispatch clean swipe left (dx = -120) with no selection -> turns page
+      const mkTouch = (x, y) => new Touch({ identifier: 1, target: vp, clientX: x, clientY: y, pageX: x, pageY: y });
+      vp.dispatchEvent(new TouchEvent('touchstart', { touches: [mkTouch(300, 300)], changedTouches: [mkTouch(300, 300)] }));
+      vp.dispatchEvent(new TouchEvent('touchend', { changedTouches: [mkTouch(140, 310)] }));
+      await sleep(100);
+      const afterSwipePage = HelixReader.getReaderStateInfo().pageIdx;
+
+      // Select text and swipe again -> must NOT turn page accidentally
+      const pNode = document.querySelector('#reader-content-text p');
+      if (pNode && pNode.firstChild) {
+        const range = document.createRange();
+        range.selectNodeContents(pNode.firstChild);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      vp.dispatchEvent(new TouchEvent('touchstart', { touches: [mkTouch(300, 300)], changedTouches: [mkTouch(300, 300)] }));
+      vp.dispatchEvent(new TouchEvent('touchend', { changedTouches: [mkTouch(140, 310)] }));
+      await sleep(100);
+      const afterSelSwipePage = HelixReader.getReaderStateInfo().pageIdx;
+      window.getSelection().removeAllRanges();
+      HelixReader.closeReader();
+      return { startPage, afterSwipePage, swipeTurned: afterSwipePage > startPage, selectionPreventedAccidentalTurn: afterSelSwipePage === afterSwipePage };
+    })()`);
+    assert(touchAudit.swipeTurned && touchAudit.selectionPreventedAccidentalTurn, 'Touch swipe vs selection test failed');
+    logPass('RESPONSIVE_AND_TOUCH', { viewports: vpResults, touchAudit });
+
+    assert(exceptions.length === 0, 'Runtime JS exceptions detected: ' + exceptions.join(' | '));
+    logPass('ZERO_JS_EXCEPTIONS', '0 uncaught runtime exceptions across entire suite');
+    console.log('\n🎉 ALL QA SUITE CHECKS PASSED CLEANLY!');
+  } finally {
+    if (ws) try { ws.close(); } catch (_) {}
+    try { chrome.kill('SIGKILL'); } catch (_) {}
+    try { server.close(); } catch (_) {}
+    await sleep(250);
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch (_) {}
+  }
+}
+
+run().catch((err) => {
+  console.error('❌ QA SUITE FAILED:', err);
+  process.exit(1);
+});
