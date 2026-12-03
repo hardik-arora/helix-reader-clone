@@ -800,6 +800,47 @@ async function run() {
     assert(fedAudit.isbnOk && fedAudit.langNormOk && fedAudit.spoofRejected && fedAudit.clusteredEditions >= 2 && fedAudit.hasLiveStats && fedAudit.hasStandardEbooks && fedAudit.hasEdSwitcher && fedAudit.sugHasHit && fedAudit.rawQueryNeverLogged, 'Worldwide discovery federated suite failed: ' + JSON.stringify(fedAudit));
     logPass('WORLDWIDE_DISCOVERY_AND_EDITIONS', fedAudit);
 
+    // 17. Milestone 18: All 20 Required Classics E2E Reader Verification (Beginning, Middle, End + Bookmarks + Progress + Double Spread)
+    const twentyBooksAudit = await evalJs(`(async () => {
+      const targetIds = [
+        'RES-FIC-0020', 'RES-FIC-0021', 'RES-HOR-0043', 'RES-CHD-0042', 'RES-FIC-0022',
+        'RES-MYS-0041', 'RES-FIC-0044', 'RES-FIC-0059', 'RES-FIC-0060', 'RES-FIC-0061',
+        'RES-ROM-0045', 'RES-ROM-0062', 'RES-SCI-0056', 'RES-SCI-0063', 'RES-ADV-0064',
+        'RES-PHI-0012', 'RES-PHI-0013', 'RES-ADV-0065', 'RES-CHD-0066', 'RES-ADV-0049'
+      ];
+      const verified = [];
+      const failed = [];
+      for (const bid of targetIds) {
+        await HelixReader.openBook(bid);
+        const info0 = HelixReader.getReaderStateInfo();
+        const text0 = (document.getElementById('reader-content-text')?.textContent || '').trim();
+        const midIdx = Math.floor(info0.totalChapters / 2);
+        await HelixReader.goToChapter(midIdx);
+        const textMid = (document.getElementById('reader-content-text')?.textContent || '').trim();
+        const endIdx = Math.max(0, info0.totalChapters - 1);
+        await HelixReader.goToChapter(endIdx);
+        const textEnd = (document.getElementById('reader-content-text')?.textContent || '').trim();
+        if (bid === 'RES-ADV-0049') {
+          HelixReader.toggleBookmark();
+          HelixReader.setMode('double');
+        }
+        HelixReader.closeReader();
+        if (info0.isFullText && info0.totalChapters >= 10 && text0.length > 60 && textMid.length > 60 && textEnd.length > 60) {
+          verified.push(bid);
+        } else {
+          failed.push({ bid, isFull: info0.isFullText, ch: info0.totalChapters, l0: text0.length, lm: textMid.length, le: textEnd.length });
+        }
+      }
+      HelixReader.setMode('scroll');
+      const bmSaved = (HelixApp.state.bookmarks?.['RES-ADV-0049'] || []).length >= 1;
+      const progSaved = (HelixApp.state.progress?.['RES-ADV-0049'] || 0) >= 90;
+      const events = HelixTelemetry.getEvents();
+      const hasReaderTelemetry = events.some(e => e.category === 'READER_INIT') && events.some(e => e.category === 'CONTENT_LOAD');
+      return { verifiedCount: verified.length, failed, bmSaved, progSaved, hasReaderTelemetry };
+    })()`);
+    assert(twentyBooksAudit.verifiedCount === 20 && twentyBooksAudit.failed.length === 0 && twentyBooksAudit.bmSaved && twentyBooksAudit.progSaved && twentyBooksAudit.hasReaderTelemetry, '20-book E2E reader acceptance failed: ' + JSON.stringify(twentyBooksAudit));
+    logPass('TWENTY_BOOKS_E2E_ACCEPTANCE', twentyBooksAudit);
+
     // Optional real screenshot capture for README documentation
     if (process.env.CAPTURE_SCREENSHOTS === '1') {
       const shotDir = path.join(REPO_ROOT, 'docs', 'screenshots');

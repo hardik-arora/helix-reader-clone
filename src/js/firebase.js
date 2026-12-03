@@ -445,6 +445,9 @@
         progress: appState.progress || {},
         chapterIndex: appState.chapterIndex || {},
         readingLocations: appState.readingLocations || {},
+        bookmarks: (appState.bookmarks && typeof appState.bookmarks === 'object')
+          ? Object.fromEntries(Object.entries(appState.bookmarks).filter(([bid]) => !String(bid).startsWith('custom-')))
+          : {},
         readingStats: appState.readingStats || {},
         goals: appState.goals || {},
         interests: Array.isArray(appState.interests) ? appState.interests : [],

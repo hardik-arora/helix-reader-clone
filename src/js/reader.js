@@ -344,7 +344,8 @@
       const estLines = Math.max(1, Math.ceil(len / charsPerLine));
       const blockPx = estLines * linePx + paraGapPx;
 
-      if (current.length > 0 && usedPx + blockPx > budgetPx) {
+      const isTinyHeaderOnly = current.length === 1 && (current[0].text || '').length < 95;
+      if (current.length > 0 && usedPx + blockPx > budgetPx && !isTinyHeaderOnly) {
         pages.push(current);
         current = [b];
         usedPx = blockPx;

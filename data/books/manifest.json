@@ -43,15 +43,15 @@
   },
   "RES-FIC-0022": {
     "file": "data/books/RES-FIC-0022.json",
-    "wordCount": 211335,
-    "chapterCount": 156,
+    "wordCount": 211319,
+    "chapterCount": 152,
     "verifiedComplete": true,
     "copyrightScope": "Public Domain Worldwide"
   },
   "RES-HOR-0043": {
     "file": "data/books/RES-HOR-0043.json",
     "wordCount": 160474,
-    "chapterCount": 29,
+    "chapterCount": 28,
     "verifiedComplete": true,
     "copyrightScope": "Public Domain Worldwide"
   },
@@ -71,8 +71,8 @@
   },
   "RES-ADV-0049": {
     "file": "data/books/RES-ADV-0049.json",
-    "wordCount": 68113,
-    "chapterCount": 8,
+    "wordCount": 67672,
+    "chapterCount": 34,
     "verifiedComplete": true,
     "copyrightScope": "Public Domain Worldwide"
   },
@@ -155,8 +155,8 @@
   },
   "RES-PHI-0016": {
     "file": "data/books/RES-PHI-0016.json",
-    "wordCount": 49724,
-    "chapterCount": 34,
+    "wordCount": 49689,
+    "chapterCount": 33,
     "verifiedComplete": true,
     "copyrightScope": "Public Domain Worldwide"
   },
@@ -211,8 +211,8 @@
   },
   "RES-MYS-0051": {
     "file": "data/books/RES-MYS-0051.json",
-    "wordCount": 194704,
-    "chapterCount": 48,
+    "wordCount": 194689,
+    "chapterCount": 47,
     "verifiedComplete": true,
     "copyrightScope": "Public Domain Worldwide"
   },
@@ -267,8 +267,8 @@
   },
   "RES-DRA-0010": {
     "file": "data/books/RES-DRA-0010.json",
-    "wordCount": 31928,
-    "chapterCount": 11,
+    "wordCount": 31696,
+    "chapterCount": 6,
     "verifiedComplete": true,
     "copyrightScope": "Public Domain Worldwide"
   },

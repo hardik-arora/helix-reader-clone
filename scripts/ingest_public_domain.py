@@ -153,9 +153,25 @@ def parse_chapters(clean_text: str, book_title: str) -> list[dict]:
                 "paragraphs": chunk
             })
 
-    # Drop stray front-matter TOC stub if its heading duplicates a full later chapter
-    while len(filtered) > 3 and filtered[0]["wordCount"] < 120 and any(filtered[k]["title"] == filtered[0]["title"] for k in range(1, len(filtered))):
-        filtered.pop(0)
+    # Drop stray front-matter TOC stubs (short sections whose title duplicates a full later chapter or contains dotted page numbers)
+    cleaned_toc: list[dict] = []
+    for i, sec in enumerate(filtered):
+        joined = " ".join(sec["paragraphs"])
+        has_dotted_pages = bool(re.search(r"\.\s*\.\s*\.\s*\d+", joined))
+        is_duplicate_stub = sec["wordCount"] < 160 and any(
+            filtered[k]["title"] == sec["title"] and filtered[k]["wordCount"] >= 160
+            for k in range(i + 1, len(filtered))
+        )
+        if i < 15 and (has_dotted_pages or is_duplicate_stub) and len(filtered) > 4:
+            continue
+        cleaned_toc.append(sec)
+    filtered = cleaned_toc
+
+    if len(filtered) > 1 and filtered[0]["paragraphs"]:
+        first_p = filtered[0]["paragraphs"][0]
+        if re.match(r"^(THE PREFACE|TRANSLATOR[’']S PREFACE|INTRODUCTION|ILLUSTRATIONS)\b", first_p, re.I):
+            if any(filtered[k]["title"] == filtered[0]["title"] for k in range(1, len(filtered))) or filtered[0]["wordCount"] < 1500:
+                filtered[0]["title"] = re.sub(r"[\s.:—]+$", "", first_p[:48]).title()
 
     # Post-pass: combine abnormally tiny trailing footnote/colophon fragments into the final chapter
     while len(filtered) > 2 and filtered[-1]["wordCount"] < 20:
