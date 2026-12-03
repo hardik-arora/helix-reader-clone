@@ -10,6 +10,17 @@
   - NEVER force-push, delete branches, or bypass repository protections.
   - NEVER merge to `main` or deploy without explicit user authorization.
 
+## Mandatory Preserved Features (Non-Negotiable)
+No future development milestone may remove, hide permanently, or disable any of the following features without explicit user authorization:
+- **Developer Settings** & **Developer Mode**
+- **Live Telemetry Logs** & **Monitoring Dashboard (`monitor.html`)** (including **Firebase-backed real-time monitoring**)
+- **Firebase Authentication** & the **Original Login Page Layout** (Google OAuth, Email/Password sign-in & registration, email verification, forgot/reset password, persistent sessions, logout, guest mode, account management — never imitating Google credential entry or asking for third-party passwords/PINs)
+- **Global Book Discovery** (federated search without fabricated counts like `"158,000,000+"`, honest provider totals & 8-state availability labels)
+- **Studio Reader** & reading tools: **Bionic Reading**, **Text-to-Speech**, **Dictionary**, **Highlights**, **Bookmarks**, **Comprehension Quizzes**, **Personal Book Imports**, **Reading Progress**, and reading customization.
+
+- **Administrator Security & Clone Isolation**: Client-side Developer Mode toggles or LocalStorage flags are UI convenience ONLY and NEVER constitute administrator security. Centralized telemetry reads must require Firebase Auth server-enforced Custom Claims (`request.auth.token.admin == true` / `auth.token.admin === true`). Connect ONLY to a clone-specific Firebase project or Emulator; never connect to `helix-reader-8dba9`.
+- **Observability Privacy & Consent**: Centralized telemetry runs only for consenting users. Telemetry events use non-identifying session correlation IDs and server timestamps, and must NEVER record passwords, auth tokens, API keys, personal emails in logs, keystrokes, private document contents, highlights, notes, or raw search queries. Do not portray local browser metrics as global traffic.
+
 ## Technical Constraints & Stack
 - **Static Hosting**: Must remain 100% compatible with GitHub Pages static hosting (no mandatory server runtime or build step required to open `index.html`).
 - **Modular Vanilla Architecture**: Keep `index.html` clean and modularized into `src/css/*.css`, `src/js/*.js`, and `data/*.json` using standard browser-native JavaScript (`defer` or ES modules/classic scripts compatible with both HTTP servers and static hosts) and CSS custom properties.

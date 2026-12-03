@@ -1,11 +1,12 @@
-# Helix Reader — Editorial Digital Library & Ebook Studio
+# Helix Reader V2 — International Digital Reading Studio & Observability Platform
 
 > **A thousand worlds await.**
 
-Helix Reader V2 is a fast, privacy-first, static digital library and ebook reading studio inspired by dedicated e-readers. Browse verified literature, read complete public-domain editions inside the browser, import personal DRM-free ebooks privately on your device, and organize highlights, notes, vocabulary, and honest reading goals.
+Helix Reader V2 is an editorial, modular, static-hostable digital reading platform inspired by Kindle, Apple Books, and Kobo. It combines verified full-text public-domain literature, multi-provider federated global book search, a distraction-free Studio Reader, a private local-first ebook importer, clone-isolated Firebase Authentication & Cloud Synchronization, and a privacy-safe cross-tab & Firebase RTDB observability suite.
 
 - **Deployed Clone URL**: **[https://hardik-arora.github.io/helix-reader-clone/](https://hardik-arora.github.io/helix-reader-clone/)**
-- **Authorised Repository**: `https://github.com/hardik-arora/helix-reader-clone`
+- **Authorized Repository Only**: `https://github.com/hardik-arora/helix-reader-clone`
+- **Development Branch**: `helix-v2` (releases merge cleanly to `main`)
 
 ---
 
@@ -22,24 +23,64 @@ Helix Reader V2 is a fast, privacy-first, static digital library and ebook readi
 
 ---
 
-## Core Features
+## Architecture Diagram
 
-- **Editorial Library Interface**: Desktop sidebar and responsive mobile bottom navigation across **Home**, **Discover**, **Browse Books**, **My Library**, **Continue Reading**, **Favorites**, **Collections**, **Reading Activity**, **Import Books**, **Study Tools**, and **Settings**.
-- **20 Bundled Complete Public-Domain Classics + Multi-Registry Discovery**: Instant in-app full-text editions stored in static JSON bundles (`data/books/RES-*.json`) paired with 67 curated catalog works across 16 categories (`Fiction`, `Philosophy`, `Psychology`, `History`, `Science`, `Technology`, `Poetry`, `Mystery`, `Adventure`, `Romance`, `Horror`, `Biography`, `Economics`, `Education`, `Children's Literature`, `World Literature`), plus live search across Open Library, Gutendex, Google Books metadata, and Wikisource.
-- **Intelligent 5-Tier Cover Resolution**: Exact ISBN, edition/CDN ID, verified title+author match, Wikimedia Commons licensed artwork, and crisp typographic SVG fallback jackets with source attribution.
-- **Distraction-Free Reading Studio**:
-  - 7 dedicated reading themes (**Paper White**, **Warm Sepia**, **Soft Grey**, **Forest Green**, **Midnight Black**, **High Contrast**, **OLED Black**) plus custom tint picker.
-  - Reflowable typography (`Lora`, `EB Garamond`, `Atkinson Hyperlegible`, `Inter`, `JetBrains Mono`), font weight/size, margins, line/paragraph spacing, drop caps, RTL/LTR auto direction, single-page, double-page spread, continuous scroll, and fullscreen focus mode.
-  - Persistent reading positions, touch swipe turning (with selection conflict protection), Web Worker in-book full-text search (`src/js/search_worker.js`), 4 highlight colors, margin notes, bookmarks, dictionary lookup, optional machine translation popover, Study Companion drawer, and Web Speech TTS with ambient soundscapes.
-- **Personal Book Importer (100% Client-Side Private Storage)**: Drag-and-drop or select `.EPUB`, `.PDF`, `.HTML`, `.TXT`, or `.MD` files with magic-byte validation, zip-bomb decompression limits, embedded EPUB cover extraction, duplicate detection, and private IndexedDB persistence (`HelixReaderV2DB`).
-- **Personal Knowledge System & Honest Analytics**: Searchable, filterable, and taggable highlights/notes with licence-aware Markdown/JSON export (redacting copyrighted excerpts); idle-filtered reading time tracking, streaks, chapters completed, and configurable daily/monthly/annual goals.
-- **Offline Subpath PWA Support**: Scoped Service Worker (`sw.js`) under `./` with `404.html` subpath route recovery and IndexedDB offline downloads with quota tracking (`150 MB` soft limit).
+```mermaid
+flowchart LR
+  UI["Static SPA Shell (index.html, styles.css, themes.css)"] --> Router["HelixApp Router & Library Engine (app.js)"]
+  Router --> Discovery["Federated Discovery (api.js, catalog.js, cover_resolver.js)"]
+  Router --> Reader["Studio Reader Engine (reader.js, search_worker.js)"]
+  Router --> Importer["Private Client Importer (importer.js)"]
+  Router --> Account["Auth & Backup (auth.js, security.js)"]
+  Reader --> Storage["IndexedDB (HelixReaderV2DB) & localStorage (storage.js)"]
+  Importer --> Storage
+  Account --> Firebase["Clone-Isolated Firebase Adapter (firebase.js)"]
+  Firebase --> Auth["Firebase Auth (OAuth, Email/Pass, Guest)"]
+  Firebase --> Firestore["Cloud Firestore (users/uid + consented annotations)"]
+  DevTools["Developer Control Centre (devtools.js)"] --> Telemetry["Telemetry & Redaction Bus (telemetry.js)"]
+  Telemetry --> Monitor["Live Telemetry Monitor (monitor.html via BroadcastChannel / Admin RTDB)"]
+```
+
+---
+
+## Complete Feature List
+
+- **Editorial Discovery & Catalogue**:
+  - **Home**, **Discover**, **Browse Books**, **Global Search**, **Book Details** (interactive edition switcher & citation generator), and **Author Profiles**.
+  - `67` curated canonical catalog titles across all `16` genres (`Fiction`, `Philosophy`, `Psychology`, `History`, `Science`, `Technology`, `Poetry`, `Mystery`, `Adventure`, `Romance`, `Horror`, `Biography`, `Economics`, `Education`, `Children's Literature`, `World Literature`), including **`40` verified complete public-domain full-text JSON bundles** (`data/books/RES-*.json`) loaded cleanly on demand (`0 B` fetched on startup).
+  - Federated search across **Open Library**, **Google Books**, **Gutendex**, **Wikisource**, **DOAB**, and **Standard Ebooks** displaying live provider-reported index totals (never claiming `"158,000,000+"` complete local books), typo-tolerant fuzzy scoring, ISBN auto-detection, edition clustering, and 8 explicit availability classes.
+  - **5-Tier Cover Resolution**: Exact ISBN, CDN Cover ID, verified Title+Author match, licensed Wikimedia Commons artwork, and typographic SVG fallback jackets.
+- **Studio Reader (`src/js/reader.js`)**:
+  - 7 dedicated reading surfaces (**Paper White**, **Warm Sepia**, **Soft Grey**, **Forest Green**, **Midnight Black**, **High Contrast**, **OLED Black**) + custom color picker.
+  - Reflowable typography (`Lora`, `EB Garamond`, `Atkinson Hyperlegible`, `Inter`, `JetBrains Mono`), font size/weight, line/paragraph spacing, drop caps, RTL/LTR auto direction, Single-Page, Double-Page Spread (`>= 980px`), Continuous Scroll, Focus Mode, Auto-Hiding Toolbar, and Fullscreen.
+  - **Bionic Reading** with adjustable emphasis intensity (`Light 30%`, `Balanced 45%`, `Strong 60%`) preserving selectable text and structural reading anchors.
+  - **Web Speech TTS** (play, pause, prev/next paragraph, voice & language selection, `0.75x–1.75x` speed, sleep timer, ambient soundscapes).
+  - **Selection & Study Tools**: 4 highlight colors, margin notes, bookmarks, Web Worker in-book full-text search, copyright-guarded copy, Dictionary lookup + Vocabulary collection, optional translation popover, and offline **Study Companion** (chapter summary, character notes, close-reading exercises, interactive chapter quizzes badged `Original Text Unchanged`).
+- **Personal Reading Ecosystem**:
+  - **My Library**: `Currently Reading`, `Want to Read`, `Completed`, `Favorites`, `Downloaded`, `Recently Opened`, `Imported Books`, custom drag-and-drop/searchable/sortable **Collections**, and **Knowledge Center** (highlight color/book/tag filtering, inline Vocab Review, copyright-aware Markdown/JSON export).
+  - **Reading Analytics & Goals**: Idle-filtered active reading time, daily 7-day & 6-month reading history, consecutive streaks, genre distribution, daily/monthly/annual goals, and optional reminders.
+  - **Private Book Imports**: Client-side `.EPUB`, `.PDF` (`PDF.js` canvas + index), `.HTML`, `.TXT`, and `.MD` ingestion with magic-byte checks, streaming ZIP bomb limits, XXE stripping, HTML sanitization, embedded cover extraction, and local-only IndexedDB persistence.
+- **Authentication, Firebase Cloud Sync & Account Management**:
+  - Original split-card `#auth-page` preserved with official Google OAuth, Email/Password sign-in & registration, verification emails, password reset, PBKDF2-SHA256 local profiles, Guest mode, Profile display name management, JSON backup/restore, and full Account Deletion.
+  - UID-scoped Cloud Firestore sync with timestamp/progress conflict resolution (`mergeStatesWithConflictResolution`), exponential backoff offline retry queueing, header sync status indicator, and explicit `notesConsent` gating for personal highlights/notes/vocab/characterNotes.
+- **Developer Settings & Live Telemetry (`devtools.js`, `telemetry.js`, `monitor.html`)**:
+  - 5-click brand logo Developer Mode activation (zero hardcoded passcodes) + Developer Control Centre (`System Information`, `Feature Flags`, `Firebase Health & Cloud Sync Diagnostics`, `API Diagnostics`, `Storage Management`, `Reader Diagnostics`, `Health Checks`).
+  - Redesigned `monitor.html`: `8` KPI cards, `7` real-data SVG charts, cross-tab `BroadcastChannel` + `storage` stream, Pause/Resume/Auto-Scroll, Time-Range/Severity/Component/Category/Search filters, Event Detail inspection modal, redacted JSON/CSV exports, and Firebase Admin Custom Claim (`admin === true`) RTDB streaming.
+
+---
+
+## Firebase Setup & Administrator Access
+
+Helix Reader V2 is mathematically isolated from the upstream production project (`FORBIDDEN_PROJECT_SHA256` guard in `src/js/firebase.js`) and defaults to unconfigured **Local Fallback Mode** until you connect your own free Spark-plan Firebase clone project:
+
+1. See **[docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md)** for full step-by-step instructions (Web App config in `src/js/firebase-config.js`, authorized domains including `hardik-arora.github.io`, deploying `firestore.rules` + `database.rules.json`, and setting out-of-band server Admin Custom Claims via `scripts/set_admin_claim.mjs`).
+2. See **[docs/SECURITY.md](docs/SECURITY.md)** for our security architecture, CSP allowlist, EPUB/PDF ingestion limits, and privacy redaction policies.
 
 ---
 
 ## Local Installation & Running
 
-No build step or server framework is required; Helix Reader runs directly as static HTML/CSS/JS over any local HTTP server:
+Zero build step or server runtime is required:
 
 ```bash
 git clone https://github.com/hardik-arora/helix-reader-clone.git
@@ -47,9 +88,8 @@ cd helix-reader-clone
 python3 -m http.server 8080 --bind 127.0.0.1
 ```
 
-Then open `http://127.0.0.1:8080/index.html`.
-
-Optional Python NLP / Streamlit tooling (existing CLI helpers):
+Open `http://127.0.0.1:8080/index.html` (or `monitor.html`).  
+Optional Python SQLite & NLP tools:
 
 ```bash
 python3 db_setup.py
@@ -58,51 +98,44 @@ python3 verify_flow.py
 
 ---
 
-## GitHub Pages Deployment
+## Deployment Instructions (GitHub Pages Exclusive to Clone)
 
-Deployment is automated cleanly via [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) exclusively for `hardik-arora/helix-reader-clone` when changes reach `main`:
+Deployment runs exclusively for `https://github.com/hardik-arora/helix-reader-clone` via [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml):
 
-1. Ensure GitHub Pages source is set to **GitHub Actions** (`build_type: workflow`).
-2. The workflow verifies JS syntax (`node --check src/js/*.js`) and Python integration tests (`python3 verify_flow.py`), packages static runtime files (`_site/`), and deploys via `actions/deploy-pages@v4`.
-3. Relative paths (`./`, `src/...`, `data/...`) and [`404.html`](404.html) + [`sw.js`](sw.js) ensure the site operates cleanly at subpath `/helix-reader-clone/` without affecting any other repository paths.
-
----
-
-## Book Data Sources & Content Licensing
-
-| Source | Usage & Licensing Notes |
-| :--- | :--- |
-| **Project Gutenberg (via PGLAF mirror / `scripts/ingest_public_domain.py`)** | Verified complete public-domain full-text JSON bundles (`data/books/RES-*.json`, US public domain; worldwide status noted per edition in `copyrightScope`). |
-| **Open Library & Covers API** | Edition metadata, cover IDs, ISBN lookups, and external borrowing links. |
-| **Wikisource & Wikimedia Commons** | CORS-enabled public-domain full texts (`origin=*`) and verified CC0 / CC-BY / Public Domain frontispiece cover artwork with attribution. |
-| **Gutendex & Google Books API** | Dynamic catalog discovery metadata and preview-only links (Google Books cover thumbnails are kept session-transient only with mandatory attribution). |
-| **Personal Imported Ebooks** | Processed locally inside the user's browser and stored privately in IndexedDB; never uploaded to external servers. |
-
-> **Jurisdiction Notice**: Public-domain status varies by country (for example, pre-1928 US works). Each full-text edition displays its explicit `copyrightStatus`, `copyrightScope`, and `licenceNotice`. Copyrighted books open strictly in Metadata/Preview mode with external library borrow links and have full-text offline caching and passage export disabled.
+1. GitHub Pages is configured to deploy from GitHub Actions (`build_type: workflow`).
+2. Pushing or merging a verified PR into `main` runs JS & Service Worker syntax verification, Firebase rules/RBAC tests, Python catalog verification, builds the clean static `_site/` artifact, and publishes to `https://hardik-arora.github.io/helix-reader-clone/`.
+3. Service Worker ([`sw.js`](sw.js)) and subpath fallback ([`404.html`](404.html)) scope strictly under `/helix-reader-clone/` and block upstream `/helix-reader/` requests.
 
 ---
 
-## Automated Testing
+## Data Providers & Content Licensing
 
-Run both the Python integration suite and the headless Chrome DevTools security, performance, functional, and responsive QA suite:
+See **[docs/DATA_SOURCES.md](docs/DATA_SOURCES.md)** and **[docs/BOOK_PROVIDERS.md](docs/BOOK_PROVIDERS.md)** for complete provider tables, rate-limit budgets, and availability rules. Full-text offline caching and passage export are enabled strictly for verified public-domain or user-imported works; in-copyright editions open only as metadata, publisher previews, or authorized external library links.
+
+---
+
+## Testing Instructions
 
 ```bash
-# 1. JS module syntax verification
-for f in src/js/*.js; do node --check "$f"; done
+# 1. JS & Service Worker syntax verification
+for f in src/js/*.js sw.js scripts/set_admin_claim.mjs tests/*.mjs; do node --check "$f" || exit 1; done
 
-# 2. Python catalog, SQLite & NLP integration tests
+# 2. Firebase Security Rules, Clone Isolation & RBAC Policy Matrix
+node tests/firebase_rules_test.mjs
+
+# 3. Python SQLite catalog & NLP reading support verification
 python3 verify_flow.py
 
-# 3. Full headless Chrome E2E, security, worker, subpath, & responsive suite
+# 4. Full Headless Google Chrome E2E, Security, Perf, Accessibility & Responsive Suite (23 assertions)
 node tests/qa_suite.mjs
 ```
 
-See [docs/QA_REPORT.md](docs/QA_REPORT.md) for detailed test matrices and security/performance audit results.
+Detailed reports: [docs/QA_REPORT.md](docs/QA_REPORT.md) | [docs/FEATURE_INVENTORY.md](docs/FEATURE_INVENTORY.md) | [docs/PROGRESS.md](docs/PROGRESS.md)
 
 ---
 
 ## Known Limitations
 
-- **Client-Side PDF Canvas Rendering (`PDF.js`)**: To avoid committing multi-megabyte binary workers directly to git, `PDF.js 3.11.174` is loaded on-demand from `cdnjs.cloudflare.com` when a user imports or opens a `.pdf` file. In strictly offline sessions before CDN caching, `.pdf` books fall back cleanly to their extracted searchable text chapters.
-- **External Registry Availability**: Dynamic global search (`Open Library`, `Gutendex`, `Google Books`, `Wikisource`), dictionary definitions (`DictionaryAPI` / `Datamuse`), and optional translation (`MyMemory`) depend on browser network connectivity; all 20 bundled classics, local shelves, imported ebooks, and IndexedDB offline books continue working offline.
-- **Local-Only User Profiles**: Accounts use client-side salted PBKDF2-SHA256 hashing (`localStorage`) and portable `.json` library backup export/import rather than centralized cloud authentication.
+- **Firebase CLI & Clone Credentials**: `src/js/firebase-config.js` ships with `firebaseConfig: null` (safe Local Fallback Mode) and zero embedded service-account secrets; `firebase-tools` CLI is absent in this build environment, so live Firebase rules deployment & live RTDB multi-device sync require connecting your own clone Firebase project (`docs/FIREBASE_SETUP.md`).
+- **On-Demand PDF.js Worker**: `PDF.js 3.11.174` loads lazily from `cdnjs.cloudflare.com` on first `.pdf` open to keep the repository lightweight; offline `.pdf` opens gracefully fall back to extracted text chapters stored locally at import time.
+- **External Catalog & Dictionary CORS Services**: Live global search providers, Wikimedia covers, DictionaryAPI, and MyMemory translations depend on network availability and upstream rate limits, whereas all `40` bundled classics, imported books, highlights/notes, and offline IndexedDB downloads work 100% offline.

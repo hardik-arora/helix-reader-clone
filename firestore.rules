@@ -1,0 +1,129 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    function isSafeUserDocWrite(data, uid) {
+      return data.keys().hasOnly([
+        'uid',
+        'schemaVersion',
+        'theme',
+        'readerPrefs',
+        'reading',
+        'wantToRead',
+        'completed',
+        'favorites',
+        'libraryBooks',
+        'recentBooks',
+        'collections',
+        'progress',
+        'chapterIndex',
+        'readingLocations',
+        'bookmarks',
+        'readingStats',
+        'goals',
+        'interests',
+        'xp',
+        'badges',
+        'notesConsent',
+        'updatedAt',
+        'serverUpdatedAt'
+      ])
+      && (!('uid' in data) || data.uid == uid)
+      && !('customBooks' in data)
+      && !('bookFiles' in data)
+      && !('password' in data)
+      && !('passwordHash' in data)
+      && !('isAdmin' in data)
+      && !('role' in data)
+      && !('admin' in data);
+    }
+
+    function isSafeAnnotationsWrite(data, uid) {
+      return data.keys().hasOnly([
+        'uid',
+        'notesConsent',
+        'highlights',
+        'notes',
+        'bookmarks',
+        'vocab',
+        'characterNotes',
+        'tags',
+        'updatedAt'
+      ])
+      && (!('uid' in data) || data.uid == uid)
+      && data.notesConsent == true;
+    }
+
+    function isSafeTelemetryCreate(data) {
+      return isSignedIn()
+        && data.keys().hasOnly([
+          'id',
+          'uid',
+          'correlationId',
+          'severity',
+          'component',
+          'category',
+          'description',
+          'provider',
+          'durationMs',
+          'appVersion',
+          'clientTimestamp',
+          'serverTimestamp',
+          'meta'
+        ])
+        && data.uid == request.auth.uid
+        && data.serverTimestamp == request.time
+        && data.description is string
+        && data.description.size() <= 350
+        && data.severity in ['DEBUG', 'INFO', 'SUCCESS', 'WARNING', 'ERROR', 'CRITICAL']
+        && (!('email' in data.meta))
+        && (!('password' in data.meta))
+        && (!('token' in data.meta))
+        && (!('rawQuery' in data.meta))
+        && (!('content' in data.meta));
+    }
+
+    // Strict UID-based ownership for personal profile, progress, preferences, goals, stats
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && isSafeUserDocWrite(request.resource.data, uid);
+      allow delete: if isOwner(uid);
+
+      // Personal annotations sync only when user gives explicit informed consent (notesConsent == true)
+      match /annotations/{docId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isSafeAnnotationsWrite(request.resource.data, uid);
+      }
+
+      // Disallow storing raw/private imported binary ebooks in Firestore
+      match /importedBooks/{bookId} {
+        allow read, write: if false;
+      }
+    }
+
+    // Centralized Diagnostic Telemetry: append-only for consenting signed-in clients; read/delete ONLY for Custom Claim admins
+    match /telemetry/{eventId} {
+      allow create: if isSafeTelemetryCreate(request.resource.data);
+      allow read, delete: if isAdmin();
+      allow update: if false;
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

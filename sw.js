@@ -5,15 +5,19 @@
    ========================================================================== */
 'use strict';
 
-const CACHE_NAME = 'helix-reader-clone-shell-v2';
+const CACHE_NAME = 'helix-reader-clone-shell-v4';
 
 const CORE_ASSETS = [
   './',
   './index.html',
+  './monitor.html',
   './404.html',
   './src/css/themes.css',
   './src/css/styles.css',
   './src/js/security.js',
+  './src/js/telemetry.js',
+  './src/js/firebase-config.js',
+  './src/js/firebase.js',
   './src/js/storage.js',
   './src/js/catalog.js',
   './src/js/cover_resolver.js',
@@ -23,6 +27,7 @@ const CORE_ASSETS = [
   './src/js/ai_tools.js',
   './src/js/copilot.js',
   './src/js/auth.js',
+  './src/js/devtools.js',
   './src/js/app.js',
   './src/js/search_worker.js',
   './data/books/manifest.json'

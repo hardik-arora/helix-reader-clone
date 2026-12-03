@@ -268,10 +268,25 @@
 
     const task = runWithCoverSlot(async () => {
       // Check IndexedDB cache (permitted Open Library / Wikimedia / Gutenberg sources only)
+      const startMs = performance.now();
+      const emitCover = (desc, cached = false) => {
+        if (global.HelixTelemetry && typeof global.HelixTelemetry.emit === 'function') {
+          const dur = Math.round(performance.now() - startMs);
+          global.HelixTelemetry.emit(
+            cached ? 'DEBUG' : 'INFO',
+            'Covers',
+            'COVER_LOAD',
+            `Resolved cover via ${desc.source}${cached ? ' (cache)' : ''}`,
+            { provider: desc.source, durationMs: dur }
+          );
+        }
+        return desc;
+      };
+
       const persisted = await global.HelixStorage.getCachedCover(cacheKey);
       if (persisted && persisted.url) {
         sessionCache.set(cacheKey, persisted);
-        return persisted;
+        return emitCover(persisted, true);
       }
 
       const offlineOrConstrained = (navigator.onLine === false) || isLowBandwidth();
@@ -283,7 +298,7 @@
         if (ok) {
           sessionCache.set(cacheKey, initial);
           await global.HelixStorage.saveCachedCover(cacheKey, { ...initial, coverSource: initial.source });
-          return initial;
+          return emitCover(initial, false);
         }
       }
 
@@ -293,7 +308,7 @@
           const gb = await queryGoogleBooksByIsbn(book.isbn, book.title);
           if (gb && (await validateImageLoads(gb.url))) {
             sessionCache.set(cacheKey, gb);
-            return gb;
+            return emitCover(gb, false);
           }
         }
 
@@ -302,7 +317,7 @@
         if (ol && (await validateImageLoads(ol.url))) {
           sessionCache.set(cacheKey, ol);
           await global.HelixStorage.saveCachedCover(cacheKey, { ...ol, coverSource: ol.source });
-          return ol;
+          return emitCover(ol, false);
         }
 
         // Tier 4: Wikimedia Commons licensed artwork (for public-domain classics)
@@ -311,7 +326,7 @@
           if (wm && (await validateImageLoads(wm.url))) {
             sessionCache.set(cacheKey, wm);
             await global.HelixStorage.saveCachedCover(cacheKey, { ...wm, coverSource: wm.source });
-            return wm;
+            return emitCover(wm, false);
           }
         }
       }
@@ -324,7 +339,7 @@
         sourceUrl: ''
       };
       sessionCache.set(cacheKey, fallback);
-      return fallback;
+      return emitCover(fallback, false);
     });
 
     inflightMap.set(cacheKey, task);

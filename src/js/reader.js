@@ -43,6 +43,13 @@
 
   // Companion & Auto-Hide State
   let assistActiveTab = 'summary';
+  let chapterQuizState = {}; // key: `${bookId}:${chapterIdx}` -> { answers: {}, score: 0 }
+
+  // Extended Diagnostics State (sanitized, zero personal content)
+  let lastRenderDurationMs = 0;
+  let lastCacheStatus = 'Idle';
+  let lastRenderError = 'None';
+  let renderErrorCount = 0;
   let autoHideTimer = null;
 
   // Web Audio Soundscape State
@@ -201,6 +208,8 @@
     contentEl.style.textAlign = prefs.textAlign || 'left';
     contentEl.classList.toggle('dyslexic-font', Boolean(prefs.dyslexic));
     contentEl.classList.toggle('reader-drop-caps', Boolean(prefs.dropCaps) && !prefs.bionic && !prefs.easyMode);
+    const expTypo = Boolean(global.HelixTelemetry && global.HelixTelemetry.isFlag('experimentalReaderTypography'));
+    shell.classList.toggle('reader-exp-typography', expTypo);
 
     const dir = resolveDirection();
     contentEl.setAttribute('dir', dir);
@@ -232,6 +241,32 @@
     }
 
     syncControlButtons();
+    renderDiagHud();
+  }
+
+  function renderDiagHud() {
+    const hud = document.getElementById('reader-diag-overlay');
+    if (!hud) return;
+    const enabled = Boolean(global.HelixTelemetry && global.HelixTelemetry.isFlag('readerDiagnosticsOverlay'));
+    if (!enabled) {
+      hud.style.display = 'none';
+      return;
+    }
+    const prefs = getPrefs();
+    const diag = (global.HelixTelemetry && global.HelixTelemetry.getMetrics().lastReaderDiag) || {};
+    const totalCh = (activePayload && activePayload.chapters && activePayload.chapters.length) || 0;
+    const engineLabel = activePdfDoc ? 'PDF.js Canvas' : (activeBook && activeBook.importFormat === 'epub' ? 'EPUB Reflow' : 'Helix Reflow');
+    const bionicLabel = prefs.bionic ? `ON (${Math.round((Number(prefs.bionicIntensity) || 0.45) * 100)}%)` : 'OFF';
+    const pagStatus = diag.paginationStatus || `${prefs.mode || 'scroll'} (${activePageIdx + 1}/${Math.max(1, chapterPages.length)})`;
+    hud.style.display = 'block';
+    hud.innerHTML = `
+      <div style="font-weight:700; margin-bottom:0.2rem; color:var(--accent);">Reader Diagnostics HUD</div>
+      <div>Engine: <strong>${escapeHtml(engineLabel)}</strong> · Format: ${escapeHtml((activeBook && activeBook.importFormat) || 'html')}</div>
+      <div>Chapter: ${activeChapterIdx + 1}/${totalCh} · ${escapeHtml(pagStatus)}</div>
+      <div>Surface: ${escapeHtml(prefs.surface || 'match')} · Font: ${escapeHtml(prefs.fontFamily || 'lora')} ${prefs.fontSize || 19}px · Bionic: ${escapeHtml(bionicLabel)}</div>
+      <div>Load/Render: ${diag.loadDurationMs || 0}ms / ${lastRenderDurationMs}ms · Cache: ${escapeHtml(lastCacheStatus)}</div>
+      <div>Errors: ${renderErrorCount} (${escapeHtml(lastRenderError)})</div>
+    `;
   }
 
   function syncControlButtons() {
@@ -265,6 +300,9 @@
     });
     document.querySelectorAll('[data-reader-dir]').forEach((el) => {
       el.classList.toggle('active', el.dataset.readerDir === (prefs.direction || 'auto'));
+    });
+    document.querySelectorAll('[data-bionic-intensity]').forEach((el) => {
+      el.classList.toggle('active', Math.abs(Number(el.dataset.bionicIntensity) - (Number(prefs.bionicIntensity) || 0.45)) < 0.02);
     });
 
     const toggleMap = {
@@ -319,7 +357,8 @@
       const estLines = Math.max(1, Math.ceil(len / charsPerLine));
       const blockPx = estLines * linePx + paraGapPx;
 
-      if (current.length > 0 && usedPx + blockPx > budgetPx) {
+      const isTinyHeaderOnly = current.length === 1 && (current[0].text || '').length < 95;
+      if (current.length > 0 && usedPx + blockPx > budgetPx && !isTinyHeaderOnly) {
         pages.push(current);
         current = [b];
         usedPx = blockPx;
@@ -389,31 +428,48 @@
   }
 
   function formatBionicText(plainText) {
+    const ratio = Math.min(0.7, Math.max(0.2, Number(getPrefs().bionicIntensity) || 0.45));
     return plainText
       .split(/(\s+)/)
       .map((tok) => {
         if (/^\s+$/.test(tok) || tok.length <= 1) return escapeHtml(tok);
-        const splitIdx = Math.max(1, Math.ceil(tok.length * 0.45));
+        const splitIdx = Math.max(1, Math.min(tok.length - 1, Math.ceil(tok.length * ratio)));
         return `<strong>${escapeHtml(tok.slice(0, splitIdx))}</strong>${escapeHtml(tok.slice(splitIdx))}`;
       })
       .join('');
   }
 
-  function renderParagraphHtml(text, paraIdx, bookHighlights) {
-    const illMatch = String(text || '').match(/^\[Illustration(?::\s*(.+?))?\]$/i);
-    if (illMatch) {
-      const cap = (illMatch[1] || 'Editorial Illustration Plate').trim();
-      return `<figure class="reader-illustration"><div class="ill-badge">🖼 Illustration</div><figcaption>${escapeHtml(cap)}</figcaption></figure>`;
+  function parseInlineEmphasisSegments(rawText) {
+    const str = String(rawText || '');
+    const segments = [];
+    const empRe = /(^|[^a-zA-Z0-9])_([^_\n]{1,140}?)_(?=$|[^a-zA-Z0-9])/g;
+    let last = 0;
+    let m;
+    while ((m = empRe.exec(str)) !== null) {
+      const prefix = m[1] || '';
+      const start = m.index + prefix.length;
+      if (start > last) {
+        segments.push({ text: str.slice(last, start), em: false });
+      }
+      segments.push({ text: m[2], em: true });
+      last = empRe.lastIndex;
     }
+    if (last < str.length) {
+      segments.push({ text: str.slice(last), em: false });
+    }
+    return segments.length ? segments : [{ text: str, em: false }];
+  }
 
+  function renderParagraphHtml(text, paraIdx, bookHighlights) {
+    const cleanDisplayText = parseInlineEmphasisSegments(text).map((s) => s.text).join('');
     const prefs = getPrefs();
     if (prefs.bionic) {
-      return formatBionicText(text);
+      return formatBionicText(cleanDisplayText);
     }
 
-    const matches = bookHighlights.filter((h) => h.text && text.includes(h.text));
+    const matches = bookHighlights.filter((h) => h.text && (text.includes(h.text) || cleanDisplayText.includes(h.text)));
     if (matches.length > 0) {
-      let safe = escapeHtml(text);
+      let safe = escapeHtml(cleanDisplayText);
       for (const hl of matches) {
         const safeQuote = escapeHtml(hl.text);
         const colorCls = ['yellow', 'green', 'blue', 'pink'].includes(hl.color) ? hl.color : 'yellow';
@@ -425,20 +481,36 @@
       return safe;
     }
 
-    const tokens = text.split(/(\s+)/);
+    const segments = parseInlineEmphasisSegments(text);
     let charPos = 0;
-    return tokens
-      .map((tok) => {
-        if (/^\s+$/.test(tok) || !tok) {
-          charPos += tok.length;
-          return tok;
-        }
-        const len = tok.length;
-        const html = `<span class="reader-word" id="rw-${paraIdx}-${charPos}" data-char="${charPos}" data-len="${len}">${escapeHtml(tok)}</span>`;
-        charPos += len;
-        return html;
+    return segments
+      .map((seg) => {
+        const inner = seg.text
+          .split(/(\s+)/)
+          .map((tok) => {
+            if (!tok) return '';
+            if (/^\s+$/.test(tok)) {
+              charPos += tok.length;
+              return tok;
+            }
+            const len = tok.length;
+            const html = `<span class="reader-word" id="rw-${paraIdx}-${charPos}" data-char="${charPos}" data-len="${len}">${escapeHtml(tok)}</span>`;
+            charPos += len;
+            return html;
+          })
+          .join('');
+        return seg.em ? `<em>${inner}</em>` : inner;
       })
       .join('');
+  }
+
+  function renderBlockHtml(b, localIdx, bookHighlights) {
+    const illMatch = String(b.text || '').match(/^\[Illustration(?::\s*(.+?))?\]$/i);
+    if (illMatch) {
+      const cap = (illMatch[1] || 'Editorial Illustration Plate').trim();
+      return `<figure class="reader-illustration" id="r-para-${localIdx}" data-block-idx="${b.idx}"><div class="ill-badge">🖼 Illustration</div><figcaption>${escapeHtml(cap)}</figcaption></figure>`;
+    }
+    return `<p id="r-para-${localIdx}" data-block-idx="${b.idx}">${renderParagraphHtml(b.text, localIdx, bookHighlights)}</p>`;
   }
 
   function computeRemainingBookStats() {
@@ -503,7 +575,7 @@
     app.saveCurrentState();
 
     document.body.classList.add('in-reader');
-    app.showReaderView();
+    app.showReaderView(bookId);
     applyReaderPreferences();
 
     document.getElementById('reader-book-title').textContent = book.title;
@@ -523,8 +595,23 @@
       </div>
     `;
 
+    const loadStart = performance.now();
+    lastRenderError = 'None';
     activePayload = await global.HelixAPI.fetchLegalFullText(book);
     if (!activeBook || activeBook.id !== book.id) return;
+    const loadDurationMs = Math.round(performance.now() - loadStart);
+    lastCacheStatus = activePayload && activePayload.isOfflineSaved
+      ? 'IndexedDB Offline Cache'
+      : (book.isUserImport || book.importFormat ? 'IndexedDB Personal Import' : ((activePayload && activePayload.sourceLabel && activePayload.sourceLabel.includes('Bundled')) || book.public_domain ? 'Verified Static Bundle' : 'Live Provider Cache'));
+    if (global.HelixTelemetry) {
+      global.HelixTelemetry.emit('INFO', 'Books', 'CONTENT_LOAD', `Loaded book content via ${activePayload?.sourceLabel || 'Catalog'} (${loadDurationMs} ms)`, {
+        durationMs: loadDurationMs,
+        meta: { isFullText: Boolean(activePayload?.isFullText), chapters: (activePayload?.chapters && activePayload.chapters.length) || 0 }
+      });
+      if (book.importFormat === 'epub') {
+        global.HelixTelemetry.emit('SUCCESS', 'Reader', 'EPUB_RENDER', `Rendered EPUB package (${activePayload?.chapters?.length || 0} spine sections)`, { durationMs: loadDurationMs });
+      }
+    }
 
     // PDF Binary Handling via PDF.js
     if (book.importFormat === 'pdf') {
@@ -533,6 +620,22 @@
         renderTocDrawer();
         renderAnnotationsDrawer();
         updateBookmarkButton();
+        if (global.HelixTelemetry) {
+          global.HelixTelemetry.recordReaderInit({
+            engine: 'PDF.js Canvas',
+            format: 'pdf',
+            chapterCount: activePdfDoc ? activePdfDoc.numPages : 0,
+            totalPages: activePdfDoc ? activePdfDoc.numPages : 1,
+            loadDurationMs,
+            renderDurationMs: lastRenderDurationMs,
+            cacheStatus: lastCacheStatus,
+            paginationStatus: `PDF Page ${activePdfPage}/${activePdfDoc ? activePdfDoc.numPages : 1}`,
+            renderErrors: renderErrorCount,
+            lastRenderError,
+            formatNote: 'PDF.js Sandbox Worker Ready'
+          });
+        }
+        renderDiagHud();
         return;
       }
     }
@@ -543,12 +646,32 @@
       activePageIdx = 0;
     }
 
-    await renderActiveChapter(Boolean(savedLoc && savedLoc.blockIdx > 0));
+    await renderActiveChapter(Boolean(savedLoc && (savedLoc.blockIdx > 0 || savedLoc.scrollY > 40 || savedLoc.pageIdx > 0)));
     renderTocDrawer();
     renderAnnotationsDrawer();
     updateBookmarkButton();
     markReaderActivity();
     startReadingTelemetry();
+    if (global.HelixTelemetry) {
+      const engineName = book.importFormat === 'epub' ? 'EPUB Reflow' : 'Helix Reflow';
+      const prefsNow = getPrefs();
+      const pagText = prefsNow.mode === 'double'
+        ? `Double Spread (${activePageIdx + 1}/${Math.max(1, chapterPages.length)})`
+        : (prefsNow.mode === 'paginated' ? `Single Page (${activePageIdx + 1}/${Math.max(1, chapterPages.length)})` : 'Continuous Scroll');
+      global.HelixTelemetry.recordReaderInit({
+        engine: engineName,
+        format: book.importFormat || (book.contentSource || 'JSON').toLowerCase(),
+        chapterCount: (activePayload.chapters && activePayload.chapters.length) || 0,
+        totalPages: chapterPages.length || 1,
+        loadDurationMs,
+        renderDurationMs: lastRenderDurationMs,
+        cacheStatus: lastCacheStatus,
+        paginationStatus: pagText,
+        renderErrors: renderErrorCount,
+        lastRenderError,
+        formatNote: activePayload.isFullText ? 'Full Text Verified' : 'Preview / External Borrow'
+      });
+    }
   }
 
   // ── PDF.js Canvas Renderer ──
@@ -557,7 +680,11 @@
       const fileRec = book._rawBuffer
         ? { buffer: book._rawBuffer }
         : await global.HelixStorage.getBookFile(book.id);
-      if (!fileRec || !fileRec.buffer) return false;
+      if (!fileRec || !fileRec.buffer) {
+        lastRenderError = 'PDF binary not found in local IndexedDB store';
+        renderErrorCount++;
+        return false;
+      }
 
       const pdfjs = await global.HelixImporter.ensurePdfJsLoaded();
       activePdfDoc = await pdfjs.getDocument({
@@ -568,8 +695,13 @@
       }).promise;
       activePdfPage = Math.max(1, Math.min(activePdfDoc.numPages, activePdfPage || 1));
       await renderPdfView();
+      if (global.HelixTelemetry) {
+        global.HelixTelemetry.emit('SUCCESS', 'Reader', 'PDF_RENDER', `Rendered PDF document (${activePdfDoc.numPages} pages) via PDF.js`);
+      }
       return true;
     } catch (e) {
+      renderErrorCount++;
+      lastRenderError = `PDF: ${(e && e.message) ? String(e.message).slice(0, 60) : 'Render fallback'}`;
       getApp().showNotification(`PDF rendering fallback to text: ${e.message}`);
       return false;
     }
@@ -577,6 +709,7 @@
 
   async function renderPdfView() {
     if (!activePdfDoc || !activeBook) return;
+    const renderStart = performance.now();
     const contentEl = document.getElementById('reader-content-text');
     const pdfStage = document.getElementById('reader-pdf-stage');
     const pdfCtrls = document.getElementById('reader-pdf-controls');
@@ -664,6 +797,20 @@
     if (eta) eta.textContent = `${total - activePdfPage} p. left`;
     persistReadingLocation(pct);
     updateBookmarkButton();
+    lastRenderDurationMs = Math.max(1, Math.round(performance.now() - renderStart));
+    if (global.HelixTelemetry) {
+      global.HelixTelemetry.updateReaderDiag({
+        currentChapter: activePdfPage,
+        chapterCount: total,
+        totalPages: total,
+        renderDurationMs: lastRenderDurationMs,
+        cacheStatus: lastCacheStatus,
+        paginationStatus: `PDF Page ${activePdfPage}/${total}`,
+        renderErrors: renderErrorCount,
+        lastRenderError
+      });
+    }
+    renderDiagHud();
   }
 
   function zoomPdf(delta) {
@@ -683,6 +830,7 @@
       await renderPdfView();
       return;
     }
+    const renderStart = performance.now();
 
     const ch = await global.HelixAPI.ensureChapterLoaded(activePayload.chapters[activeChapterIdx]);
     const st = getState();
@@ -714,8 +862,8 @@
         easyActiveIdx = activeAnchorBlockIdx;
       }
       if (easyActiveIdx >= blocks.length) easyActiveIdx = 0;
-      const single = blocks[easyActiveIdx] ? blocks[easyActiveIdx].text : '';
-      contentEl.innerHTML = `<p id="r-para-0" data-block-idx="${easyActiveIdx}">${renderParagraphHtml(single, 0, bookHighlights)}</p>`;
+      const singleBlock = blocks[easyActiveIdx] || { idx: easyActiveIdx, text: '' };
+      contentEl.innerHTML = renderBlockHtml(singleBlock, 0, bookHighlights);
       renderPagerControls(easyActiveIdx, Math.max(1, blocks.length), 'Segment');
     } else if (prefs.mode === 'paginated' || prefs.mode === 'double') {
       chapterPages = computeLayoutPages(blocks, prefs);
@@ -729,7 +877,7 @@
       if (doubleActive) {
         const leftSlice = chapterPages[activePageIdx] || [];
         const rightSlice = chapterPages[activePageIdx + 1] || [];
-        const renderSlice = (arr, offset) => arr.map((b, k) => `<p id="r-para-${offset + k}" data-block-idx="${b.idx}">${renderParagraphHtml(b.text, offset + k, bookHighlights)}</p>`).join('');
+        const renderSlice = (arr, offset) => arr.map((b, k) => renderBlockHtml(b, offset + k, bookHighlights)).join('');
         contentEl.innerHTML = `<div class="reader-double-columns"><div class="double-col-left">${renderSlice(leftSlice, 0)}</div><div class="double-col-right">${rightSlice.length ? renderSlice(rightSlice, leftSlice.length) : '<p style="opacity:0.4; font-style:italic;">End of chapter spread.</p>'}</div></div>`;
         if (leftSlice[0]) activeAnchorBlockIdx = leftSlice[0].idx;
         const spreadEnd = Math.min(chapterPages.length, activePageIdx + 2);
@@ -737,7 +885,7 @@
       } else {
         const slice = chapterPages[activePageIdx] || [];
         contentEl.innerHTML = slice
-          .map((b, localIdx) => `<p id="r-para-${localIdx}" data-block-idx="${b.idx}">${renderParagraphHtml(b.text, localIdx, bookHighlights)}</p>`)
+          .map((b, localIdx) => renderBlockHtml(b, localIdx, bookHighlights))
           .join('');
         if (slice[0]) activeAnchorBlockIdx = slice[0].idx;
         renderPagerControls(activePageIdx, chapterPages.length, 'Display Page');
@@ -759,12 +907,17 @@
     } else {
       chapterPages = [];
       contentEl.innerHTML = blocks
-        .map((b) => `<p id="r-para-${b.idx}" data-block-idx="${b.idx}">${renderParagraphHtml(b.text, b.idx, bookHighlights)}</p>`)
+        .map((b) => renderBlockHtml(b, b.idx, bookHighlights))
         .join('');
       renderChapterOnlyPager(totalChapters);
-      if (preserveAnchor && activeAnchorBlockIdx > 0) {
-        const anchorEl = contentEl.querySelector(`[data-block-idx="${activeAnchorBlockIdx}"]`);
-        if (anchorEl) setTimeout(() => anchorEl.scrollIntoView({ block: 'start' }), 40);
+      if (preserveAnchor) {
+        const savedLoc = activeBook && st.readingLocations && st.readingLocations[activeBook.id];
+        if (activeAnchorBlockIdx > 0) {
+          const anchorEl = contentEl.querySelector(`[data-block-idx="${activeAnchorBlockIdx}"]`);
+          if (anchorEl) setTimeout(() => anchorEl.scrollIntoView({ block: 'start' }), 40);
+        } else if (savedLoc && savedLoc.scrollY > 40) {
+          setTimeout(() => window.scrollTo({ top: savedLoc.scrollY, behavior: 'auto' }), 40);
+        }
       }
     }
 
@@ -809,6 +962,23 @@
     updateProgressPct(remStats);
     renderTocDrawer();
     updateBookmarkButton();
+    lastRenderDurationMs = Math.max(1, Math.round(performance.now() - renderStart));
+    const pagStatus = prefs.mode === 'double'
+      ? `Double Spread (${activePageIdx + 1}/${Math.max(1, chapterPages.length)})`
+      : (prefs.mode === 'paginated' ? `Single Page (${activePageIdx + 1}/${Math.max(1, chapterPages.length)})` : `Continuous Scroll (${blocks.length} blocks)`);
+    if (global.HelixTelemetry) {
+      global.HelixTelemetry.updateReaderDiag({
+        currentChapter: activeChapterIdx + 1,
+        chapterCount: totalChapters,
+        totalPages: Math.max(1, chapterPages.length),
+        renderDurationMs: lastRenderDurationMs,
+        cacheStatus: lastCacheStatus,
+        paginationStatus: pagStatus,
+        renderErrors: renderErrorCount,
+        lastRenderError
+      });
+    }
+    renderDiagHud();
     if (pagerEl) pagerEl.style.display = 'flex';
   }
 
@@ -928,7 +1098,9 @@
     }
   }
 
-  function updateProgressPct(remStatsOverride) {
+  let scrollPersistTimer = null;
+
+  function updateProgressPct(remStatsOverride, debounced = false) {
     if (!activeBook || !activePayload) return;
     const totalCh = Math.max(1, activePayload.chapters.length);
     const prefs = getPrefs();
@@ -953,10 +1125,18 @@
     const rem = remStatsOverride || computeRemainingBookStats();
     if (eta) eta.textContent = formatDurationLabel(rem.estRemMin);
 
-    persistReadingLocation(pct);
+    if (debounced) {
+      clearTimeout(scrollPersistTimer);
+      scrollPersistTimer = setTimeout(() => persistReadingLocation(pct), 240);
+    } else {
+      clearTimeout(scrollPersistTimer);
+      persistReadingLocation(pct);
+    }
   }
 
   function closeReader() {
+    clearTimeout(scrollPersistTimer);
+    updateProgressPct(null, false);
     stopAudio();
     closeAllDrawers();
     if (document.fullscreenElement && document.exitFullscreen) {
@@ -1051,6 +1231,117 @@
     renderAssistDrawer();
   }
 
+  function quickFillCharacter(name) {
+    const el = document.getElementById('char-note-name');
+    if (el) {
+      el.value = name || '';
+      const desc = document.getElementById('char-note-desc');
+      if (desc) desc.focus();
+    }
+  }
+
+  function extractChapterEntities(paragraphs) {
+    const sample = (paragraphs || []).slice(0, 20).join(' ');
+    const matches = sample.match(/\b[A-Z][a-z]{2,}\b/g) || [];
+    const stop = new Set(['The', 'And', 'But', 'For', 'Nor', 'Yet', 'Chapter', 'This', 'That', 'There', 'When', 'Where', 'What', 'With', 'From', 'They', 'Their', 'Then', 'Here', 'She', 'His', 'Her', 'You', 'Your', 'How', 'Why', 'Who']);
+    const counts = {};
+    for (const w of matches) {
+      if (stop.has(w)) continue;
+      counts[w] = (counts[w] || 0) + 1;
+    }
+    return Object.entries(counts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map((e) => e[0]);
+  }
+
+  function buildChapterQuizQuestions(ch, book) {
+    const paras = ch.paragraphs || [];
+    const chWords = paras.slice(0, 25).join(' ');
+    const keywords = (global.HelixTools && global.HelixTools.extractKeywords(chWords, 5)) || [];
+    const primaryKw = keywords[0] || (book && book.topic) || 'narrative focus';
+    const wordTotal = paras.join(' ').split(/\s+/).filter(Boolean).length;
+    const q1 = {
+      prompt: `Which recurring concept or motif stands out in "${ch.title || 'this chapter'}"?`,
+      opts: [
+        `Themes centered around "${primaryKw}" and the unfolding narrative`,
+        'Automated 21st-century semiconductor lithography',
+        'Deep-sea hydrothermal pipeline maintenance'
+      ],
+      ans: 0
+    };
+    const q2 = {
+      prompt: `Roughly how substantial is this chapter section for pacing your reading session?`,
+      opts: [
+        wordTotal < 400 ? 'A brief vignette (~under 400 words)' : (wordTotal <= 2500 ? `A standard chapter (~${wordTotal} words)` : `An extended chapter (~${wordTotal} words)`),
+        'A 50-million-word multi-volume encyclopedia',
+        'A blank title plate containing zero prose'
+      ],
+      ans: 0
+    };
+    return [q1, q2];
+  }
+
+  function answerChapterQuiz(qIdx, optIdx, correctIdx) {
+    if (!activeBook) return;
+    const key = `${activeBook.id}:${activeChapterIdx}`;
+    if (!chapterQuizState[key]) chapterQuizState[key] = { answers: {}, awarded: false };
+    chapterQuizState[key].answers[qIdx] = { picked: optIdx, correct: optIdx === correctIdx };
+    const answers = Object.values(chapterQuizState[key].answers);
+    if (answers.length >= 2 && answers.every((a) => a.correct) && !chapterQuizState[key].awarded) {
+      chapterQuizState[key].awarded = true;
+      getApp().addXP(25);
+      getApp().checkBadgesUnlock();
+      getApp().showNotification('🎯 Chapter comprehension mastered! +25 XP');
+    }
+    renderAssistDrawer();
+  }
+
+  function quickSaveVocab(word) {
+    if (!word) return;
+    const st = getState();
+    if (st.vocab.some((v) => v.word.toLowerCase() === word.toLowerCase())) {
+      getApp().showNotification(`"${word}" is already in your Vocabulary Collection.`);
+      return;
+    }
+    const ch = (activePayload && activePayload.chapters[activeChapterIdx]) || { title: 'Chapter' };
+    const ctxDef = `Collected from "${activeBook ? activeBook.title : 'Reader'}" (${ch.title || 'Ch. ' + (activeChapterIdx + 1)})`;
+    st.vocab.unshift({ word, def: ctxDef, book: activeBook ? activeBook.title : 'Reader' });
+    getApp().addXP(15);
+    getApp().checkBadgesUnlock();
+    getApp().saveCurrentState();
+    getApp().showNotification(`🎒 Added "${word}" to Vocabulary Collection (+15 XP)`);
+    renderAssistDrawer();
+  }
+
+  function saveStudyNoteFromDrawer() {
+    if (!activeBook) return;
+    const input = document.getElementById('study-personal-note-input');
+    const text = input ? input.value.trim() : '';
+    if (!text) {
+      getApp().showNotification('Write a short study reflection or note before saving.');
+      return;
+    }
+    const st = getState();
+    if (!st.notes) st.notes = [];
+    st.notes.unshift({
+      id: `note-${Date.now()}`,
+      bookId: activeBook.id,
+      bookTitle: activeBook.title,
+      chapterIdx: activeChapterIdx,
+      quote: '',
+      note: text,
+      tags: ['study'],
+      createdAt: new Date().toISOString()
+    });
+    getApp().addXP(10);
+    getApp().saveCurrentState();
+    if (input) input.value = '';
+    renderAnnotationsDrawer();
+    renderAssistDrawer();
+    getApp().showNotification('📝 Personal study note saved (+10 XP)');
+  }
+
   function renderAssistDrawer() {
     const body = document.getElementById('reader-assist-body');
     if (!body || !activeBook || !activePayload) return;
@@ -1061,11 +1352,11 @@
       { id: 'summary', label: 'Summary' },
       { id: 'vocab', label: 'Vocab' },
       { id: 'characters', label: 'Characters' },
-      { id: 'questions', label: 'Questions' }
+      { id: 'questions', label: 'Quiz & Study' }
     ];
 
     const navHtml = `
-      <div class="btn-group" style="margin-bottom:1rem;">
+      <div class="btn-group" style="margin-bottom:0.85rem;">
         ${tabs.map((t) => `<button class="btn-group-btn ${assistActiveTab === t.id ? 'active' : ''}" onclick="HelixReader.switchAssistTab('${t.id}')">${t.label}</button>`).join('')}
       </div>
     `;
@@ -1074,26 +1365,35 @@
     if (assistActiveTab === 'summary') {
       const keywords = (global.HelixTools && global.HelixTools.extractKeywords(paras.slice(0, 25).join(' '), 6)) || [];
       const summary = buildExtractiveChapterSummary(paras);
+      const bookStudyNotes = (st.notes || []).filter((n) => n.bookId === activeBook.id && n.chapterIdx === activeChapterIdx).slice(0, 3);
       panelHtml = `
-        <span class="study-gen-badge">Optional Generated Overview · Original Text Unchanged</span>
+        <span class="study-gen-badge">Generated Overview Aid · Does Not Replace Original Text</span>
         <h4 style="font-family:var(--heading-font); font-size:1.15rem; margin-bottom:0.4rem;">${escapeHtml(ch.title)}</h4>
         <p style="font-size:0.86rem; line-height:1.65; color:var(--text2); background:var(--bg2); padding:0.85rem; border-radius:8px; margin-bottom:0.85rem;">${escapeHtml(summary)}</p>
-        ${keywords.length ? `<div style="font-size:0.75rem; font-weight:700; color:var(--text3); margin-bottom:0.35rem;">KEY CHAPTER TERMS</div><div style="display:flex; flex-wrap:wrap; gap:0.35rem;">${keywords.map((k) => `<button class="filter-chip" style="font-size:0.76rem; padding:0.2rem 0.55rem;" data-word="${escapeHtml(k)}" onclick="HelixReader.quickDefineWord(this.dataset.word)">${escapeHtml(k)}</button>`).join('')}</div>` : ''}
+        ${keywords.length ? `<div style="font-size:0.75rem; font-weight:700; color:var(--text3); margin-bottom:0.35rem;">KEY CHAPTER TERMS (DEFINE)</div><div style="display:flex; flex-wrap:wrap; gap:0.35rem; margin-bottom:0.95rem;">${keywords.map((k) => `<button class="filter-chip" style="font-size:0.76rem; padding:0.2rem 0.55rem;" data-word="${escapeHtml(k)}" onclick="HelixReader.quickDefineWord(this.dataset.word)">${escapeHtml(k)}</button>`).join('')}</div>` : ''}
+        <div style="font-size:0.75rem; font-weight:700; color:var(--text3); margin-bottom:0.4rem;">PERSONAL STUDY NOTES (CH. ${activeChapterIdx + 1})</div>
+        <div style="display:flex; flex-direction:column; gap:0.4rem; margin-bottom:0.65rem;">
+          <textarea id="study-personal-note-input" rows="2" placeholder="Record your interpretation, thesis, or study reminder..." style="padding:0.48rem 0.65rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2); font-size:0.82rem;"></textarea>
+          <button class="btn-primary btn-sm" onclick="HelixReader.saveStudyNoteFromDrawer()">Save Study Note</button>
+        </div>
+        ${bookStudyNotes.map((n) => `<div class="record-card" style="padding:0.55rem 0.75rem; margin-bottom:0.4rem; font-size:0.8rem;">${escapeHtml(n.note)}</div>`).join('')}
       `;
     } else if (assistActiveTab === 'vocab') {
       const bookVocab = (st.vocab || []).slice(0, 12);
       const rareWords = Array.from(new Set((paras.slice(0, 12).join(' ').match(/\b[a-zA-Z]{8,}\b/g) || []).map((w) => w.toLowerCase()))).slice(0, 8);
       panelHtml = `
-        <div style="font-size:0.75rem; font-weight:700; color:var(--text3); margin-bottom:0.4rem;">NOTABLE WORDS IN CHAPTER (CLICK TO DEFINE)</div>
-        <div style="display:flex; flex-wrap:wrap; gap:0.35rem; margin-bottom:1rem;">
-          ${rareWords.length ? rareWords.map((w) => `<button class="filter-chip" style="font-size:0.76rem; padding:0.2rem 0.55rem;" data-word="${escapeHtml(w)}" onclick="HelixReader.quickDefineWord(this.dataset.word)">${escapeHtml(w)}</button>`).join('') : '<span style="font-size:0.8rem; color:var(--text3);">No terms extracted.</span>'}
+        <div style="font-size:0.75rem; font-weight:700; color:var(--text3); margin-bottom:0.4rem;">NOTABLE WORDS IN CHAPTER (CLICK TO DEFINE OR SAVE)</div>
+        <div style="display:flex; flex-direction:column; gap:0.35rem; margin-bottom:1rem;">
+          ${rareWords.length ? rareWords.map((w) => `<div style="display:flex; align-items:center; justify-content:space-between; gap:0.4rem; padding:0.35rem 0.55rem; background:var(--bg2); border-radius:6px;"><button style="font-size:0.82rem; font-weight:700; text-align:left;" data-word="${escapeHtml(w)}" onclick="HelixReader.quickDefineWord(this.dataset.word)">${escapeHtml(w)}</button><button class="btn-secondary btn-sm" style="padding:0.18rem 0.5rem; font-size:0.72rem;" data-word="${escapeHtml(w)}" onclick="HelixReader.quickSaveVocab(this.dataset.word)">+ Vocab</button></div>`).join('') : '<span style="font-size:0.8rem; color:var(--text3);">No terms extracted.</span>'}
         </div>
-        <div style="font-size:0.75rem; font-weight:700; color:var(--text3); margin-bottom:0.4rem;">SAVED VOCABULARY (${(st.vocab || []).length})</div>
+        <div style="font-size:0.75rem; font-weight:700; color:var(--text3); margin-bottom:0.4rem;">VOCABULARY COLLECTION (${(st.vocab || []).length})</div>
         ${bookVocab.length ? bookVocab.map((v) => `<div class="record-card" style="padding:0.6rem 0.8rem; margin-bottom:0.45rem; flex-direction:column; align-items:flex-start;"><strong>${escapeHtml(v.word)}</strong><span style="font-size:0.78rem; color:var(--text2);">${escapeHtml(v.def)}</span></div>`).join('') : '<p style="font-size:0.8rem; color:var(--text3);">Select any word in the book and click Define → Save Vocab.</p>'}
       `;
     } else if (assistActiveTab === 'characters') {
       const charList = (st.characterNotes && st.characterNotes[activeBook.id]) || [];
+      const detectedEntities = extractChapterEntities(paras);
       panelHtml = `
+        ${detectedEntities.length ? `<div style="font-size:0.74rem; font-weight:700; color:var(--text3); margin-bottom:0.35rem;">SUGGESTED NAMES / PLACES IN CHAPTER</div><div style="display:flex; flex-wrap:wrap; gap:0.35rem; margin-bottom:0.75rem;">${detectedEntities.map((e) => `<button class="filter-chip" style="font-size:0.74rem; padding:0.18rem 0.5rem;" data-entity="${escapeHtml(e)}" onclick="HelixReader.quickFillCharacter(this.dataset.entity)">+ ${escapeHtml(e)}</button>`).join('')}</div>` : ''}
         <div style="font-size:0.75rem; font-weight:700; color:var(--text3); margin-bottom:0.45rem;">CHARACTER &amp; THEME NOTES</div>
         <div style="display:flex; flex-direction:column; gap:0.4rem; margin-bottom:1rem;">
           <input type="text" id="char-note-name" placeholder="Character or theme name..." style="padding:0.48rem 0.65rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2);" />
@@ -1103,17 +1403,34 @@
         ${charList.length ? charList.map((c, idx) => `<div class="record-card" style="padding:0.65rem 0.8rem; margin-bottom:0.45rem; flex-direction:column; align-items:flex-start;"><div style="width:100%; display:flex; justify-content:space-between;"><strong>${escapeHtml(c.name)}</strong><button style="font-size:0.74rem; color:var(--coral);" onclick="HelixReader.deleteCharacterNote(${idx})">Remove</button></div><div style="font-size:0.72rem; color:var(--text3);">Noted in Ch. ${(c.chapterIdx || 0) + 1}</div><p style="font-size:0.82rem; margin-top:0.2rem;">${escapeHtml(c.desc)}</p></div>`).join('') : '<p style="font-size:0.8rem; color:var(--text3);">Track characters, relationships, and motifs as you read.</p>'}
       `;
     } else if (assistActiveTab === 'questions') {
+      const questions = buildChapterQuizQuestions(ch, activeBook);
+      const qKey = `${activeBook.id}:${activeChapterIdx}`;
+      const qState = chapterQuizState[qKey] || { answers: {} };
       panelHtml = `
-        <span class="study-gen-badge">Optional Comprehension &amp; Reflection Prompts</span>
-        <div style="display:flex; flex-direction:column; gap:0.65rem; margin-bottom:1rem;">
-          <div class="record-card" style="padding:0.75rem; flex-direction:column; align-items:flex-start;">
-            <strong style="font-size:0.8rem;">1. Central Conflict / Idea</strong>
-            <p style="font-size:0.82rem; color:var(--text2); margin-top:0.2rem;">What key shift or argument occurs in "${escapeHtml(ch.title)}"?</p>
-          </div>
-          <div class="record-card" style="padding:0.75rem; flex-direction:column; align-items:flex-start;">
-            <strong style="font-size:0.8rem;">2. Close Reading</strong>
-            <p style="font-size:0.82rem; color:var(--text2); margin-top:0.2rem;">Which passage best reveals the narrator's tone or the protagonist's motive in this chapter?</p>
-          </div>
+        <span class="study-gen-badge">Offline Study Companion Aid · Original Text Unchanged</span>
+        <div style="font-size:0.75rem; font-weight:700; color:var(--text3); margin-bottom:0.5rem;">CHAPTER COMPREHENSION QUIZ (CH. ${activeChapterIdx + 1})</div>
+        <div style="display:flex; flex-direction:column; gap:0.75rem; margin-bottom:1rem;">
+          ${questions.map((q, qIdx) => {
+            const ansRec = qState.answers[qIdx];
+            return `
+              <div class="quiz-box" style="padding:0.75rem;">
+                <div style="font-size:0.82rem; font-weight:700; margin-bottom:0.45rem;">${qIdx + 1}. ${escapeHtml(q.prompt)}</div>
+                <div style="display:flex; flex-direction:column; gap:0.35rem;">
+                  ${q.opts.map((opt, optIdx) => {
+                    const cls = ansRec ? (optIdx === q.ans ? 'correct' : (ansRec.picked === optIdx ? 'wrong' : '')) : '';
+                    return `<button class="quiz-option ${cls}" style="font-size:0.78rem; padding:0.45rem 0.6rem; text-align:left;" onclick="HelixReader.answerChapterQuiz(${qIdx}, ${optIdx}, ${q.ans})">${escapeHtml(opt)}</button>`;
+                  }).join('')}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <div style="font-size:0.75rem; font-weight:700; color:var(--text3); margin-bottom:0.4rem;">COMPREHENSION EXERCISE</div>
+        <div class="record-card" style="padding:0.75rem; flex-direction:column; align-items:flex-start; margin-bottom:0.75rem;">
+          <strong style="font-size:0.8rem;">Close Reading Exercise — "${escapeHtml(ch.title)}"</strong>
+          <p style="font-size:0.8rem; color:var(--text2); margin:0.25rem 0 0.5rem;">Summarize the pivotal turning point or rhetorical claim in one sentence:</p>
+          <textarea id="study-personal-note-input" rows="2" placeholder="Write your exercise response..." style="width:100%; padding:0.45rem 0.6rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2); font-size:0.8rem;"></textarea>
+          <button class="btn-primary btn-sm" style="margin-top:0.4rem;" onclick="HelixReader.saveStudyNoteFromDrawer()">Save Exercise to Study Notes</button>
         </div>
         <button class="btn-secondary btn-sm" style="width:100%;" onclick="HelixReader.closeReader()">View Book Challenge Quiz on Details Page</button>
       `;
@@ -1169,6 +1486,9 @@
     }
     st.bookmarks[activeBook.id] = list;
     getApp().saveCurrentState();
+    if (global.HelixTelemetry) {
+      global.HelixTelemetry.emit('INFO', 'Reader', 'BOOKMARK_TOGGLE', existingIdx > -1 ? 'Removed bookmark' : 'Added bookmark');
+    }
     updateBookmarkButton();
     renderTocDrawer();
     renderAnnotationsDrawer();
@@ -1533,6 +1853,7 @@
       getApp().addXP(15);
       getApp().checkBadgesUnlock();
       getApp().saveCurrentState();
+      renderAssistDrawer();
       getApp().showNotification(`🎒 Saved "${word}" to Vocabulary Sanctuary (+15 XP)`);
     } else {
       getApp().showNotification(`"${word}" is already in your Vocabulary Sanctuary.`);
@@ -1550,7 +1871,8 @@
     mutator();
     getApp().saveCurrentState();
     applyReaderPreferences();
-    if (activeBook && activePayload) renderActiveChapter(true);
+    if (activeBook && activePayload) return renderActiveChapter(true);
+    return Promise.resolve();
   }
 
   function setSurface(surface) {
@@ -1567,31 +1889,31 @@
   }
 
   function setFontFamily(fontFamily) {
-    updateLayoutPrefWithAnchor(() => { getPrefs().fontFamily = fontFamily; });
+    return updateLayoutPrefWithAnchor(() => { getPrefs().fontFamily = fontFamily; });
   }
 
   function setFontWeight(weight) {
-    updateLayoutPrefWithAnchor(() => { getPrefs().fontWeight = Number(weight) || 400; });
+    return updateLayoutPrefWithAnchor(() => { getPrefs().fontWeight = Number(weight) || 400; });
   }
 
   function setFontSize(val) {
-    updateLayoutPrefWithAnchor(() => { getPrefs().fontSize = Number(val); });
+    return updateLayoutPrefWithAnchor(() => { getPrefs().fontSize = Number(val); });
   }
 
   function setLineHeight(val) {
-    updateLayoutPrefWithAnchor(() => { getPrefs().lineHeight = Number(val); });
+    return updateLayoutPrefWithAnchor(() => { getPrefs().lineHeight = Number(val); });
   }
 
   function setParaSpacing(val) {
-    updateLayoutPrefWithAnchor(() => { getPrefs().paraSpacing = Number(val) || 1.25; });
+    return updateLayoutPrefWithAnchor(() => { getPrefs().paraSpacing = Number(val) || 1.25; });
   }
 
   function setPageMargin(marginName) {
-    updateLayoutPrefWithAnchor(() => { getPrefs().pageMargin = marginName || 'balanced'; });
+    return updateLayoutPrefWithAnchor(() => { getPrefs().pageMargin = marginName || 'balanced'; });
   }
 
   function setMaxWidth(val) {
-    updateLayoutPrefWithAnchor(() => { getPrefs().maxWidth = Number(val); });
+    return updateLayoutPrefWithAnchor(() => { getPrefs().maxWidth = Number(val); });
   }
 
   function setTextAlign(align) {
@@ -1601,7 +1923,7 @@
   }
 
   function setMode(mode) {
-    updateLayoutPrefWithAnchor(() => { getPrefs().mode = mode; });
+    return updateLayoutPrefWithAnchor(() => { getPrefs().mode = mode; });
   }
 
   function setDirection(dir) {
@@ -1642,11 +1964,19 @@
   }
 
   function setDyslexic(enabled) {
-    updateLayoutPrefWithAnchor(() => { getPrefs().dyslexic = Boolean(enabled); });
+    return updateLayoutPrefWithAnchor(() => { getPrefs().dyslexic = Boolean(enabled); });
   }
 
   function toggleBionic() {
-    updateLayoutPrefWithAnchor(() => { getPrefs().bionic = !getPrefs().bionic; });
+    return updateLayoutPrefWithAnchor(() => { getPrefs().bionic = !getPrefs().bionic; });
+  }
+
+  function setBionicIntensity(val) {
+    const ratio = Math.min(0.7, Math.max(0.2, Number(val) || 0.45));
+    return updateLayoutPrefWithAnchor(() => {
+      getPrefs().bionic = true;
+      getPrefs().bionicIntensity = ratio;
+    });
   }
 
   function toggleRuler() {
@@ -2055,8 +2385,15 @@
       markReaderActivity();
       const prefs = getPrefs();
       if (prefs.mode === 'scroll' && !prefs.easyMode && !activePdfDoc) {
-        updateProgressPct();
+        updateProgressPct(null, true);
       }
+    }
+  });
+
+  window.addEventListener('pagehide', () => {
+    const readerPage = document.getElementById('reader-page');
+    if (readerPage && readerPage.classList.contains('active') && activeBook) {
+      updateProgressPct(null, false);
     }
   });
 
@@ -2118,6 +2455,11 @@
     toggleAutoHideNav,
     setDyslexic,
     toggleBionic,
+    setBionicIntensity,
+    quickSaveVocab,
+    answerChapterQuiz,
+    saveStudyNoteFromDrawer,
+    quickFillCharacter,
     toggleRuler,
     setRulerHeight,
     toggleEasyMode,

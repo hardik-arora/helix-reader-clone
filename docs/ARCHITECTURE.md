@@ -12,7 +12,7 @@ helix-reader-clone/
 ├── digital_library_starter.csv # Starter CSV dataset aligned with SQLite/Python tools
 ├── data/
 │   ├── public_domain_catalog.json  # 40 verified public-domain metadata entries (16 genres, OLID/ISBN/Cover IDs, translator & copyrightScope)
-│   └── books/                      # 20 unabridged public-domain JSON editions + manifest.json (ingested via scripts/ingest_public_domain.py)
+│   └── books/                      # 40 unabridged public-domain JSON editions + manifest.json (ingested via scripts/ingest_public_domain.py)
 ├── scripts/
 │   └── ingest_public_domain.py     # Polite static mirror ingestion pipeline with completeness verification & licence metadata
 ├── src/
@@ -21,28 +21,33 @@ helix-reader-clone/
 │   │   └── styles.css          # Responsive layout, 2:3 editorial jackets, Kindle/Apple Books reader UI
 │   └── js/
 │       ├── security.js         # XSS sanitization, sanitizeBookHtml() allowlist, URL safety, PBKDF2 hashing
+│       ├── telemetry.js        # BroadcastChannel cross-tab observability, redaction (emails/tokens/cookies), sync metrics & 7d retention
 │       ├── storage.js          # localStorage + IndexedDB (v3: bookTexts, customBooks, coverCache, bookFiles) & offline quota stats
-│       ├── catalog.js          # Canonical 16-category data model, deduplication, manifest completeness check
+│       ├── catalog.js          # Canonical 16-category data model, 8-state availability labels, deduplication
 │       ├── cover_resolver.js   # 5-tier cover matcher, attribution tracker, low-bandwidth & OL rate-limit guard
-│       ├── api.js              # Static bundle loader, streaming offline downloader, Gutendex/Open Library/Google Books/Wikisource
-│       ├── importer.js         # EPUB (JSZip/epub.js/CFI/embedded images/CSS), PDF (PDF.js), HTML, MD, TXT importer
-│       ├── reader.js           # Paginated & continuous reader, TOC, highlights, notes, bookmarks, TTS, soundscapes
+│       ├── api.js              # Federated Open Library/Gutendex/Google Books/Wikisource/DOAB search, fuzzy ranking & probes
+│       ├── importer.js         # EPUB (zip bomb guarded, embedded images/CSS), PDF (PDF.js), HTML, MD, TXT importer
+│       ├── reader.js           # Paginated & continuous reader, HUD diagnostics, TOC, highlights, notes, bookmarks, TTS
 │       ├── ai_tools.js         # Flesch-Kincaid NLP readability, summarizer, dictionary, quizzes, citations
-│       ├── copilot.js          # Command palette / AI assistant & voice control
-│       ├── auth.js             # Local-first accounts, Guest mode, profile sync/export
-│       └── app.js              # SPA router, Discover shelves, Search & Browse, Book Detail, My Library
+│       ├── copilot.js          # Command palette / AI assistant (incl. developer, telemetry, bionic) & voice control
+│       ├── auth.js             # Local-first salted PBKDF2 accounts, local recovery, Guest mode & non-harvesting OAuth notice
+│       ├── devtools.js         # 5-click Developer Mode unlock & 6-panel Developer Settings control centre
+│       └── app.js              # SPA router (#developer support), Discover, Search & Browse filters, Details, My Library
 ├── docs/
 │   ├── ARCHITECTURE.md
-│   └── PROGRESS.md
+│   ├── FEATURE_INVENTORY.md
+│   ├── BOOK_PROVIDERS.md
+│   ├── PROGRESS.md
+│   └── QA_REPORT.md
 ├── AGENTS.md
 └── verify_flow.py / app.py / db_setup.py / search.py / reading_support.py / ai_tools.py
 ```
 
 ## 3. Data & Content Pipeline
 ### 3.1 Catalog, Taxonomy & Canonical Schema
-1. **Curated 16-Category Local Catalog**: Merges `data/public_domain_catalog.json`, `books.json`, and `digital_library_starter.csv` with deterministic deduplication by normalized `(title, author)`, `title`, and `isbn`, preserving rich public-domain identifiers over legacy fields (`59` unique books across all `16` supported categories: `Fiction`, `Philosophy`, `Psychology`, `History`, `Science`, `Technology`, `Poetry`, `Mystery`, `Adventure`, `Romance`, `Horror`, `Biography`, `Economics`, `Education`, `Children's Literature`, `World Literature`).
-2. **Canonical Book Data Model**: Every catalog and search record normalizes to a uniform schema containing `id`, `title`, `author`, `description`, `coverUrl`, `coverSource`, `editionId`, `isbn`, `publicationYear`, `language`, `genre`, `availableFormats`, `fullTextAvailable`, `availabilityStatus` (`full_text` | `preview_only` | `externally_borrowable` | `unavailable`), `contentSource`, `copyrightStatus`, and `licenceInfo`.
-3. **Paginated Browse & On-Demand Remote Search**: Local catalog browsing uses client-side pagination (`24` cards/page) while live external search (`searchGlobalCatalog`) queries **Gutendex**, **Open Library**, **Wikisource**, and **Google Books** on demand with session result caching (`remoteSearchCache`) and strict metadata validation (`validateRemoteRecord`) — never bulk-downloading external catalogues.
+1. **Curated 16-Category Local Catalog**: Merges `data/public_domain_catalog.json`, `books.json`, and `digital_library_starter.csv` with deterministic deduplication by normalized `(title, author)`, `title`, and `isbn`, preserving rich public-domain identifiers (`67` curated unique books across all `16` categories, with `40` verified complete public-domain full-text JSON bundles).
+2. **Canonical Book Data Model & 8-State Availability**: Every catalog and federated record normalizes via `normalizeBook()` with `id`, `title`, `author`, `publisher`, `description`, `coverUrl`, `coverSource`, `editionId`, `editions[]`, `isbn`, `publicationYear`, `language`, `genre`, `availableFormats`, `fullTextAvailable`, `availabilityStatus`, `availabilityLabel` (`Full Book Available` | `Public Domain` | `Open Access` | `Preview Available` | `Borrow Available` | `Purchase Available` | `Metadata Only` | `Personal Import`), `contentSource`, `copyrightStatus`, and `licenceInfo`. Strict validation (`validateAvailabilitySource`) prevents marking unverified metadata records as `full_text`.
+3. **Paginated Federated Discovery (`searchGlobalCatalog`)**: Queries **Open Library**, **Google Books**, **Gutendex**, **Wikisource**, **DOAB**, and **Standard Ebooks** concurrently on demand with `300ms` debounce, `AbortController` cancellation, sliding-window rate limits, ISBN routing, ISO language forwarding, typo-tolerant fuzzy scoring, and edition clustering (`editions[]`) selectable inside Book Details — never downloading bulk external datasets into the browser or repository.
 
 ### 3.2 Real Book Cover Resolution & Licensing Compliance
 Implemented in `src/js/cover_resolver.js` using a 5-tier accuracy pipeline that rejects mismatched editions via `titlesMatch()` and `authorsMatch()`:
@@ -69,7 +74,8 @@ Additional safeguards:
 - **7 Dedicated Reading Themes & Custom Tint**: `Paper White`, `Warm Sepia`, `Soft Grey`, `Forest Green`, `Midnight Black`, `High Contrast`, `OLED Black`, plus custom background colour picker with luminance-based foreground contrast adjustment.
 - **Accessible Typography & Book Craft**: Font families (`Lora Serif`, `EB Garamond`, `Atkinson Hyperlegible` [SIL OFL accessible sans], `Inter`, `JetBrains Mono`), font size (`14px`–`30px`), font weight (`400`/`500`/`600`), line height, paragraph spacing, adjustable page margins (`tight`/`balanced`/`generous`), reading width (`580px`/`720px`/`920px`), alignment, optional drop caps, subtle page-turn transitions (honoring `prefers-reduced-motion`), and optional auto-hiding navigation bar.
 - **Layouts & Directions**: Single-page (`paginated`), Double-page book spread (`double`, 2-column spread on desktop widths `>= 980px` degrading smoothly on tablet/mobile), Continuous scrolling (`scroll`), Full-screen focus mode, and Right-to-Left (`auto`/`ltr`/`rtl`) support.
-- **Contextual Selection & Study Companion**: Highlight (`yellow`/`green`/`blue`/`pink`), Margin Notes, Bookmark Passage, Search Within Book, Copy Selected Text (copyright-guarded), Optional Authorized Translation (`MyMemory API` with explicit machine-translation notice), Define Word, plus the non-destructive Study Companion drawer (`Summary`, `Vocab`, `Characters & Notes`, `Questions` — clearly badged as optional assistance without modifying source text).
+- **Contextual Selection & Study Companion**: Highlight (`yellow`/`green`/`blue`/`pink`), Margin Notes, Bookmark Passage, Search Within Book, Copy Selected Text (copyright-guarded), Optional Authorized Translation (`MyMemory API` with explicit machine-translation notice), Define Word, adjustable Bionic Reading intensity (`30%`/`45%`/`60%`), plus the non-destructive Study Companion drawer (`Summary` + study notes, `Vocab` collection with one-click chapter term saving, `Characters` with detected chapter entities & theme notes, and `Quiz & Study` featuring 100% offline interactive chapter comprehension quizzes and close-reading exercises — clearly badged without modifying source text).
+- **Reader Diagnostics & Telemetry**: Tracks `loadDurationMs`, `renderDurationMs`, `paginationStatus`, `cacheStatus` (`IndexedDB Offline Cache`, `Verified Static Bundle`, `Personal Import`, `Live Provider Cache`), and sanitized `renderErrors` across reflowable, EPUB, and PDF.js canvas pipelines without logging private user text or notes.
 - **Text-to-Speech Studio**: Paragraph-level navigation (`prevAudioParagraph`/`nextAudioParagraph`), language & voice selection (explicitly labeling `Local` vs `Online (Internet)` voices), speed control (`0.75x`–`1.75x`), active paragraph & word synchronized highlighting + scroll tracking, sleep timer (`5/15/30 min` or `End of Chapter`), and ambient soundscapes.
 - **Independent Preference Persistence**: Preferences store cleanly under `helix_v2_reader_prefs` (in `src/js/storage.js`) alongside guest/user state so typography/theme preferences persist across different books and browser reloads independently of reading progress.
 - **Sanitized Rendering (`HelixSecurity.sanitizeBookHtml`)**: All imported HTML/EPUB content passes through an allowlist DOM sanitizer stripping `<script>`, `<iframe>`, `on*` handlers, and `javascript:` URLs.
@@ -80,4 +86,5 @@ Additional safeguards:
 - **Web Worker Search (`search_worker.js`) & Concurrency Controls**: Non-blocking full-book search runs in a dedicated Web Worker, while cover resolution enforces a 4-slot concurrency queue and low-bandwidth/offline bypass.
 - **Opt-In Local Session Logs**: Unnecessary automatic session logging is disabled by default (`HelixStorage.isTelemetryEnabled() === false`) and controllable in Settings alongside full local wipe (`deleteAllLocalData()`).
 - **Versioned Storage Schema (`STATE_SCHEMA_VERSION = 2`)**: `HelixStorage.migrateUserState()` safely upgrades legacy library state preserving progress, notes, highlights, and collections while adding `wantToRead`, `readingStats` (idle-filtered active reading time, daily seconds, streaks, completed chapters, daily/monthly goals), and `tags`. Supports full JSON backup export/restore.
+- **Clone-Isolated Firebase Integration (`src/js/firebase.js`, `firestore.rules`, `database.rules.json`)**: When configured with a clone-specific Firebase project or local Firebase Emulator Suite (explicitly blocking upstream production hashes at runtime), connects on demand to `firebase-app/auth/firestore/database-compat` v10.14.1. Implements UID-owned Firestore docs (`users/{uid}`), multi-device conflict resolution (`mergeStatesWithConflictResolution`), exponential backoff offline sync retries, explicit `notesConsent` for `annotations` (including `highlights`, `notes`, `vocab`, `characterNotes`), zero private imported book syncing, rate-limited/batched RTDB telemetry (`telemetry_live/events`) with server timestamps, account deletion cleanup, and server-verified Custom Claim (`auth.token.admin === true`) access control for centralized log viewing/pruning.
 - **Accessibility & XSS Mitigation**: Skip-to-content landmark (`#main-content`), `:focus-visible` outlines, `aria-live` notifications, RTL reading support, high-contrast reader theme, reduced-motion CSS overrides, strict `escapeHtml()` / `data-*` attribute passing / `sanitizeBookHtml()` filtering, and URL scheme allowlisting (`http:`, `https:`, raster `data:image/`, and sanitized SVG fallback).

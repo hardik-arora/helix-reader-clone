@@ -111,19 +111,88 @@
     });
   }
 
+  const LANGUAGE_MAP = {
+    en: 'English', eng: 'English', english: 'English',
+    fr: 'French', fre: 'French', fra: 'French', french: 'French',
+    es: 'Spanish', spa: 'Spanish', spanish: 'Spanish',
+    de: 'German', ger: 'German', deu: 'German', german: 'German',
+    it: 'Italian', ita: 'Italian', italian: 'Italian',
+    pt: 'Portuguese', por: 'Portuguese', portuguese: 'Portuguese',
+    ru: 'Russian', rus: 'Russian', russian: 'Russian',
+    ar: 'Arabic', ara: 'Arabic', arabic: 'Arabic',
+    la: 'Latin', lat: 'Latin', latin: 'Latin',
+    el: 'Greek', gre: 'Greek', grc: 'Greek', greek: 'Greek',
+    zh: 'Chinese', chi: 'Chinese', zho: 'Chinese', chinese: 'Chinese',
+    ja: 'Japanese', jpn: 'Japanese', japanese: 'Japanese',
+    hi: 'Hindi', hin: 'Hindi', hindi: 'Hindi'
+  };
+
+  function normalizeLanguageCode(raw) {
+    const clean = String(raw || '').trim().toLowerCase();
+    if (!clean) return 'English';
+    return LANGUAGE_MAP[clean] || (clean.charAt(0).toUpperCase() + clean.slice(1));
+  }
+
+  function validateAvailabilitySource(book, proposedStatus) {
+    if (!book) return 'unavailable';
+    if (book.isCustom || (Array.isArray(book.chapters) && book.chapters.length > 0)) return 'full_text';
+    if (proposedStatus === 'full_text') {
+      const hasValidContentSource = Boolean(
+        book.verifiedComplete ||
+        (book.bundledChapters && book.bundledChapters > 0) ||
+        book.gutenbergId ||
+        book.gutenberg_id ||
+        book.wikisourceTitle ||
+        book.wikisource_title ||
+        (book.public_domain && (book.archiveId || book.archive_id))
+      );
+      if (!hasValidContentSource) {
+        if (book.archiveId || book.archive_id || book.olid || book.ol_work_url) return 'externally_borrowable';
+        if (book.purchaseUrl) return 'purchase_available';
+        if (book.googleInfoUrl || book.description || book.excerpt) return 'preview_only';
+        return 'unavailable';
+      }
+    }
+    return proposedStatus;
+  }
+
   function determineAvailability(raw, yearNum) {
     if (raw.isCustom) return 'full_text';
     const isPd = Boolean(raw.public_domain || raw.gutenberg_id || raw.wikisource_title || (!isNaN(yearNum) && yearNum < 1928));
+    if (raw.availabilityStatus) {
+      return validateAvailabilitySource(raw, raw.availabilityStatus);
+    }
     if (isPd && (raw.wikisource_title || raw.gutenberg_id || raw.archive_id)) {
       return 'full_text';
     }
     if (raw.archive_id || raw.olid || raw.ol_work_url) {
       return 'externally_borrowable';
     }
+    if (raw.purchaseUrl) {
+      return 'purchase_available';
+    }
     if (raw.excerpt || raw.summary || raw.description) {
       return 'preview_only';
     }
     return 'unavailable';
+  }
+
+  /**
+   * Maps a normalized book record into the 8-state clarity taxonomy required
+   * across Browse, Search, and Book Detail views while keeping internal filters compatible.
+   */
+  function getAvailabilityLabel(book) {
+    if (!book) return 'Metadata Only';
+    if (book.isCustom || book.availabilityStatus === 'imported') return 'Personal Import';
+    if (book.availabilityStatus === 'open_access' || (book.contentSource || '').includes('DOAB')) return 'Open Access';
+    if (book.availabilityStatus === 'full_text') {
+      return book.public_domain && !book.verifiedComplete ? 'Public Domain' : 'Full Book Available';
+    }
+    if (book.public_domain && (book.gutenbergId || book.wikisourceTitle)) return 'Public Domain';
+    if (book.availabilityStatus === 'externally_borrowable' || book.archiveId) return 'Borrow Available';
+    if (book.availabilityStatus === 'purchase_available' || book.purchaseUrl) return 'Purchase Available';
+    if (book.availabilityStatus === 'preview_only' || book.googleInfoUrl || book.description) return 'Preview Available';
+    return 'Metadata Only';
   }
 
   function normalizeBook(raw, index = 0) {
@@ -142,7 +211,7 @@
     const yearNum = parseInt(raw.publicationYear || raw.published_year || raw.year, 10);
     const pubYear = !isNaN(yearNum) ? yearNum : 1900;
     const pagesNum = parseInt(raw.pages || raw.page_count, 10);
-    const availabilityStatus = raw.availabilityStatus || determineAvailability(raw, pubYear);
+    const availabilityStatus = validateAvailabilitySource(raw, raw.availabilityStatus || determineAvailability(raw, pubYear));
     const fullTextAvailable = availabilityStatus === 'full_text';
     const isPublicDomain = Boolean(raw.public_domain || raw.gutenberg_id || raw.wikisource_title || pubYear < 1928);
 
@@ -187,6 +256,7 @@
       title,
       author,
       translator: String(raw.translator || '').trim(),
+      publisher: String(raw.publisher || '').trim(),
       description,
       summary: description,
       coverUrl,
@@ -205,7 +275,7 @@
       archive_id: raw.archiveId || raw.archive_id || '',
       publicationYear: pubYear,
       year: pubYear,
-      language: raw.language || raw.lang || 'English',
+      language: normalizeLanguageCode(raw.language || raw.lang || 'English'),
       genre,
       topic: genre,
       continent: raw.continent || inferContinent(author),
@@ -214,6 +284,19 @@
       availableFormats: formats,
       availabilityStatus,
       fullTextAvailable,
+      availabilityLabel: getAvailabilityLabel({
+        isCustom: Boolean(raw.isCustom),
+        availabilityStatus,
+        contentSource,
+        public_domain: isPublicDomain,
+        verifiedComplete: Boolean(raw.verifiedComplete),
+        gutenbergId: raw.gutenbergId || raw.gutenberg_id || null,
+        wikisourceTitle: raw.wikisourceTitle || raw.wikisource_title || '',
+        archiveId: raw.archiveId || raw.archive_id || '',
+        purchaseUrl: raw.purchaseUrl || '',
+        googleInfoUrl: raw.googleInfoUrl || '',
+        description
+      }),
       public_domain: isPublicDomain,
       contentSource,
       source: contentSource,
@@ -354,6 +437,9 @@
     FAMOUS_AUTHORS,
     loadCatalog,
     normalizeBook,
+    getAvailabilityLabel,
+    normalizeLanguageCode,
+    validateAvailabilitySource,
     mapToCanonicalGenre,
     inferContinent
   };

@@ -265,6 +265,10 @@ async function run() {
       await HelixReader.goToChapter(2);
       await sleep(150);
       const ch1Para = document.querySelector('#reader-content-text p')?.textContent || '';
+      const chHeadingClean = document.getElementById('reader-display-title')?.textContent || '';
+      const hasItalicEm = document.querySelectorAll('#reader-content-text em').length > 0;
+      const illDivs = document.querySelectorAll('#reader-content-text figure.reader-illustration');
+      const noFigureInsideP = Array.from(illDivs).every(f => f.parentElement?.tagName !== 'P');
       HelixReader.setMode('paginated');
       await sleep(150);
       const infoPaged = HelixReader.getReaderStateInfo();
@@ -288,8 +292,11 @@ async function run() {
       return {
         isFullText: info1.isFullText,
         chaptersCount: info1.totalChapters,
-        hasTitleMatter: firstPara.includes('GEORGE ALLEN') || firstPara.includes('Illustration'),
+        hasTitleMatter: firstPara.includes('GEORGE ALLEN') || firstPara.includes('Saintsbury') || firstPara.includes('Pride'),
         hasAuthenticOpening: ch1Para.includes('truth universally acknowledged'),
+        chHeadingNoBracket: !chHeadingClean.endsWith(']'),
+        hasItalicEm,
+        noFigureInsideP,
         pagedPages: infoPaged.totalDisplayPages,
         pageAdvanced: afterNext.pageIdx > infoPaged.pageIdx,
         pageReturned: afterPrev.pageIdx === 0,
@@ -299,6 +306,7 @@ async function run() {
       };
     })()`);
     assert(readerAudit.isFullText && readerAudit.chaptersCount >= 60 && readerAudit.hasAuthenticOpening, 'Full text did not open authentically');
+    assert(readerAudit.chHeadingNoBracket && readerAudit.hasItalicEm && readerAudit.noFigureInsideP, 'Reader typography/DOM check failed: ' + JSON.stringify(readerAudit));
     assert(readerAudit.pageAdvanced && readerAudit.pageReturned && readerAudit.chapterJumped && readerAudit.persistedChapter, 'Reader pagination/nav/persistence failed');
     assert(readerAudit.workerSearchHits > 0, 'Worker in-book search returned zero hits');
     logPass('READER_E2E_AND_WORKER', readerAudit);
@@ -516,6 +524,662 @@ async function run() {
     assert(routeSwAudit.hashRestoredAfterReload && routeSwAudit.swBlocksUpstream && (routeSwAudit.swCount === 0 || routeSwAudit.swScopedToCloneOnly), 'Subpath routing or SW scope audit failed: ' + JSON.stringify(routeSwAudit));
     logPass('SUBPATH_ROUTING_AND_SW', routeSwAudit);
 
+    // 9. Mid-Reading Hash Reload Restoration & Complete Catalog Bundle Coverage
+    await evalJs(`(async () => { await HelixReader.openBook('RES-FIC-0020'); await HelixReader.goToChapter(3); })()`);
+    await sleep(150);
+    await cdp('Page.reload', { ignoreCache: false });
+    for (let w = 0; w < 30; w++) {
+      const ok = await evalJs(`Boolean(window.HelixReader && document.getElementById('reader-page')?.classList.contains('active') && window.HelixReader.getReaderStateInfo()?.isFullText)`).catch(() => false);
+      if (ok) break;
+      await sleep(200);
+    }
+    const readReloadAudit = await evalJs(`(async () => {
+      const hashReadRestored = location.hash.startsWith('#read/RES-FIC-0020');
+      const info = HelixReader.getReaderStateInfo();
+      HelixReader.closeReader();
+      const man = await (await fetch('./data/books/manifest.json')).json();
+      const ids = Object.keys(man);
+      const sampleIds = ['RES-PHI-0037', 'RES-PHI-0039', 'RES-FIC-0035', 'RES-DRA-0010', 'RES-WLD-0054', 'RES-SCI-0057'];
+      const sampleOk = {};
+      for (const id of sampleIds) {
+        if (man[id]) {
+          const b = HelixApp.findBookById(id);
+          const p = b ? await HelixAPI.fetchLegalFullText(b) : null;
+          sampleOk[id] = Boolean(p && p.isFullText && p.chapters.length >= 1 && p.chapters[0].paragraphs.length >= 1);
+        }
+      }
+      return {
+        hashReadRestored,
+        restoredChapterIdx: info.chapterIdx,
+        manifestTotal: ids.length,
+        verifiedCount: ids.filter(k => man[k].verifiedComplete).length,
+        sampleOk
+      };
+    })()`);
+    assert(readReloadAudit.hashReadRestored && readReloadAudit.restoredChapterIdx === 3 && readReloadAudit.verifiedCount === 40 && Object.values(readReloadAudit.sampleOk).every(Boolean), 'Mid-reading reload or full manifest audit failed: ' + JSON.stringify(readReloadAudit));
+    logPass('READ_RELOAD_AND_ALL_BUNDLES', readReloadAudit);
+
+    // 10. Milestone 14: Developer Mode 5-Click Activation, Control Centre, HUD Overlay & Health Check
+    const devAudit = await evalJs(`(async () => {
+      const initHidden = getComputedStyle(document.getElementById('sb-developer')).display === 'none';
+      const brand = document.getElementById('sidebar-brand-trigger');
+      for (let i = 0; i < 5; i++) brand.click();
+      await new Promise(r => setTimeout(r, 150));
+      const unlocked = HelixDevTools.isDevMode() && getComputedStyle(document.getElementById('sb-developer')).display !== 'none';
+      const html = document.getElementById('developer-content-target')?.textContent || '';
+      const has6Panels = ['System Information', 'Feature Flags', 'API Diagnostics', 'Storage Management', 'Reader Diagnostics', 'Debugging Tools'].every(s => html.includes(s));
+      const checks = await HelixDevTools.runHealthCheck();
+      HelixDevTools.toggleFlag('readerDiagnosticsOverlay', true);
+      await HelixReader.openBook('RES-FIC-0020');
+      const hudVisible = getComputedStyle(document.getElementById('reader-diag-overlay')).display !== 'none';
+      const hudText = document.getElementById('reader-diag-overlay')?.textContent || '';
+      HelixReader.closeReader();
+      HelixDevTools.toggleFlag('readerDiagnosticsOverlay', false);
+      return { initHidden, unlocked, has6Panels, healthPassed: checks.every(c => c.ok), hudVisible, hudHasEngine: hudText.includes('Engine:') };
+    })()`);
+    assert(devAudit.initHidden && devAudit.unlocked && devAudit.has6Panels && devAudit.healthPassed && devAudit.hudVisible && devAudit.hudHasEngine, 'Developer control centre audit failed: ' + JSON.stringify(devAudit));
+    logPass('DEV_MODE_AND_SETTINGS', devAudit);
+
+    // 11. Milestone 14: Privacy Redaction & Original Auth Login UX
+    const privacyAuthAudit = await evalJs(`(() => {
+      HelixApp.navigate('auth');
+      const hasForgot = Boolean(document.querySelector('#auth-login-form .auth-forgot-link'));
+      const oauthBtns = document.querySelectorAll('#auth-page .auth-oauth-btn').length;
+      HelixAuth.attemptExternalOAuth('Google');
+      const noticeText = document.getElementById('auth-oauth-notice')?.textContent || '';
+      HelixTelemetry.emit('INFO', 'Auth', 'PRIVACY_TEST', 'Authorization: Bearer tok_123456 password=MySecretPass99 highlight=sensitive');
+      const dumped = HelixTelemetry.exportEventsJson();
+      HelixApp.navigate('home');
+      return {
+        hasForgot,
+        oauthBtns,
+        noticeSafe: noticeText.includes('never prompts for third-party passwords'),
+        redactsSecrets: !dumped.includes('tok_123456') && !dumped.includes('MySecretPass99') && dumped.includes('[REDACTED]')
+      };
+    })()`);
+    assert(privacyAuthAudit.hasForgot && privacyAuthAudit.oauthBtns === 2 && privacyAuthAudit.noticeSafe && privacyAuthAudit.redactsSecrets, 'Privacy redaction or Auth UX audit failed: ' + JSON.stringify(privacyAuthAudit));
+    logPass('PRIVACY_REDACTION_AND_AUTH', privacyAuthAudit);
+
+    // 12. Milestone 14: Cross-Tab Live Observability (monitor.html) & JSON/CSV Exports
+    const monitorUrl = `http://127.0.0.1:${port}${SUBPATH}/monitor.html`;
+    const newTabRes = await fetch(`http://127.0.0.1:${cdpPort}/json/new?${encodeURIComponent(monitorUrl)}`, { method: 'PUT' });
+    const monTab = await newTabRes.json();
+    const monWs = new WebSocket(monTab.webSocketDebuggerUrl);
+    await new Promise((res, rej) => {
+      monWs.addEventListener('open', res, { once: true });
+      monWs.addEventListener('error', rej, { once: true });
+    });
+    let monMsgId = 1;
+    const monEval = (expression) => new Promise((resolve, reject) => {
+      const id = monMsgId++;
+      const handler = (ev) => {
+        const m = JSON.parse(ev.data);
+        if (m.id === id) {
+          monWs.removeEventListener('message', handler);
+          if (m.error) reject(new Error(m.error.message));
+          else resolve(m.result?.result?.value);
+        }
+      };
+      monWs.addEventListener('message', handler);
+      monWs.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
+    });
+    await monEval(`new Promise(r => { if (document.readyState === 'complete') r(); else window.addEventListener('load', r); })`);
+    await sleep(300);
+
+    const uniqueMarker = 'CROSS_TAB_PING_' + Date.now();
+    await evalJs(`HelixTelemetry.emit('SUCCESS', 'SyncTest', 'CROSS_TAB', '${uniqueMarker}')`);
+    await sleep(450);
+
+    const monAudit = await monEval(`(async () => {
+      const kpiCount = document.querySelectorAll('#mon-kpi-grid .mon-kpi-card').length;
+      const chartCount = document.querySelectorAll('#mon-charts-grid .mon-chart-card').length;
+      const streamHtml = document.getElementById('mon-log-stream')?.textContent || '';
+      const csvOk = HelixTelemetry.exportEventsCsv().startsWith('timestamp,appVersion,severity,component,category');
+      await HelixMonitor.switchSource('firebase');
+      const fbErr = document.getElementById('mon-fb-auth-error')?.textContent || '';
+      await HelixMonitor.switchSource('local');
+      return { kpiCount, chartCount, syncedAcrossTabs: streamHtml.includes('${uniqueMarker}'), csvOk, fbRejectedWithoutAdminClaim: fbErr.includes('Admin') || fbErr.includes('not connected') };
+    })()`);
+    try { monWs.close(); } catch (_) {}
+    await fetch(`http://127.0.0.1:${cdpPort}/json/close/${monTab.id}`, { method: 'PUT' }).catch(() => {});
+    assert(monAudit.kpiCount >= 8 && monAudit.chartCount >= 7 && monAudit.syncedAcrossTabs && monAudit.csvOk && monAudit.fbRejectedWithoutAdminClaim, 'Cross-tab live monitor audit failed: ' + JSON.stringify(monAudit));
+    logPass('CROSS_TAB_LIVE_MONITOR', monAudit);
+
+    // 13. Milestone 14: Federated Catalog Filters, Fuzzy Typo Matching & Copilot Commands
+    const browseCopilotAudit = await evalJs(`(() => {
+      const hasProv = document.querySelectorAll('#browse-provider-select option').length >= 6;
+      const hasYear = document.querySelectorAll('#browse-year-select option').length >= 6;
+      const has8Avail = document.querySelectorAll('#browse-avail-select option').length >= 9;
+      HelixApp.activeSearchQuery = 'Prid and Prejudce';
+      HelixApp.renderBrowsePage();
+      const fuzzyMatched = (document.getElementById('browse-results-grid')?.textContent || '').includes('Pride and Prejudice');
+      HelixApp.activeSearchQuery = '';
+      HelixCopilot.processInput('developer mode');
+      const copilotDev = document.getElementById('developer-page')?.classList.contains('active');
+      HelixApp.navigate('home');
+      return { hasProv, hasYear, has8Avail, fuzzyMatched, copilotDev };
+    })()`);
+    assert(browseCopilotAudit.hasProv && browseCopilotAudit.hasYear && browseCopilotAudit.has8Avail && browseCopilotAudit.fuzzyMatched && browseCopilotAudit.copilotDev, 'Browse filters or Copilot audit failed: ' + JSON.stringify(browseCopilotAudit));
+    logPass('BROWSE_FILTERS_FUZZY_AND_COPILOT', browseCopilotAudit);
+
+    // 14. Milestone 15: Firebase Isolation, Auth/Settings Controls & Expanded Telemetry Events
+    const fbSuiteAudit = await evalJs(`(async () => {
+      const status = HelixFirebase.getStatus();
+      let blockedUpstream = false;
+      try {
+        const upId = ['helix', 'reader', '8dba9'].join('-');
+        await HelixFirebase.saveRuntimeConfig({ firebaseConfig: { projectId: upId, apiKey: 'AIzaTestBlocked' } });
+      } catch (e) {
+        blockedUpstream = /Clone isolation/i.test(e.message);
+      }
+      HelixApp.navigate('developer');
+      await new Promise(r => setTimeout(r, 150));
+      const devHtml = document.getElementById('developer-content-target')?.textContent || '';
+      const hasFbPanel = devHtml.includes('Firebase Health, Auth & Database Diagnostics') && devHtml.includes('Server Admin Claim');
+      HelixApp.navigate('settings');
+      const settingsHtml = document.getElementById('settings-content-target')?.textContent || '';
+      const hasConsentUi = settingsHtml.includes('Consent to Sync Highlights & Notes') && settingsHtml.includes('Change Account Password');
+      const cats = new Set(HelixTelemetry.getEvents().map(e => e.category));
+      HelixApp.navigate('home');
+      return {
+        honestLocalMode: status.mode === 'local' && !status.configured && !status.isAdmin,
+        blockedUpstream,
+        hasFbPanel,
+        hasConsentUi,
+        hasLifecycleEvents: cats.has('APP_INIT') && cats.has('CONTENT_LOAD') && cats.has('READER_INIT') && cats.has('FIREBASE_STATUS')
+      };
+    })()`);
+    assert(fbSuiteAudit.honestLocalMode && fbSuiteAudit.blockedUpstream && fbSuiteAudit.hasFbPanel && fbSuiteAudit.hasConsentUi && fbSuiteAudit.hasLifecycleEvents, 'Firebase integration & telemetry lifecycle audit failed: ' + JSON.stringify(fbSuiteAudit));
+    logPass('FIREBASE_INTEGRATION_AND_RBAC', fbSuiteAudit);
+
+    // 15. Milestone 16: Editorial Redesign Visual & Multi-Page Responsive Verification (375, 768, 1024, 1440)
+    const visualAudit = {};
+    for (const [label, w, h, isMob] of [
+      ['Mobile_375', 375, 812, true],
+      ['Tablet_768', 768, 1024, false],
+      ['Laptop_1024', 1024, 768, false],
+      ['Desktop_1440', 1440, 900, false]
+    ]) {
+      await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: isMob });
+      await evalJs(`HelixApp.navigate('auth')`);
+      await sleep(120);
+      const authOv = await evalJs(`({ scrollW: document.documentElement.scrollWidth, innerW: window.innerWidth, mobileLogoDisplay: getComputedStyle(document.querySelector('#auth-page .auth-mobile-logo')).display })`);
+      await evalJs(`HelixApp.navigate('browse')`);
+      await sleep(120);
+      const browseOv = await evalJs(`document.documentElement.scrollWidth <= window.innerWidth + 1`);
+      await evalJs(`HelixApp.navigate('developer')`);
+      await sleep(140);
+      const devOv = await evalJs(`document.documentElement.scrollWidth <= window.innerWidth + 1`);
+      assert(authOv.scrollW <= authOv.innerW + 1 && browseOv && devOv, `Overflow detected on ${label}: auth=${JSON.stringify(authOv)}, browse=${browseOv}, dev=${devOv}`);
+      if (w <= 768) assert(authOv.mobileLogoDisplay === 'flex', `Mobile auth logo hidden at ${label}`);
+      visualAudit[label] = { authOk: true, browseOk: browseOv, devOk: devOv };
+    }
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    const homeControlsAudit = await evalJs(`(async () => {
+      HelixApp.navigate('home');
+      const hasHomeGlobalSearch = Boolean(document.getElementById('home-global-search-input'));
+      const sbGlobalSearch = Boolean(document.getElementById('sb-global-search'));
+      document.querySelector('#home-page .section-link').click();
+      const fixedFullTextFilter = HelixApp.activeSearchAvailability === 'full_text';
+      await HelixApp.openBookDetails('RES-FIC-0020');
+      const detailText = document.getElementById('book-detail-target')?.textContent || '';
+      const hasEditionsMeta = detailText.includes('Editions & Identifiers');
+      HelixApp.navigate('home');
+      return { hasHomeGlobalSearch, sbGlobalSearch, fixedFullTextFilter, hasEditionsMeta };
+    })()`);
+    assert(homeControlsAudit.hasHomeGlobalSearch && homeControlsAudit.sbGlobalSearch && homeControlsAudit.fixedFullTextFilter && homeControlsAudit.hasEditionsMeta, 'Home & detail polish check failed: ' + JSON.stringify(homeControlsAudit));
+    logPass('REDESIGN_VISUAL_AND_RESPONSIVE', { visualAudit, homeControlsAudit });
+
+    // 16. Milestone 17: Worldwide Federated Search, Edition Clustering, Multilingual, Validation & Privacy
+    const fedAudit = await evalJs(`(async () => {
+      const isbnOk = HelixAPI.normalizeIsbnQuery('978-0-14-143951-8') === '9780141439518';
+      const langNormOk = HelixCatalog.normalizeLanguageCode('fr') === 'French' && HelixCatalog.normalizeLanguageCode('es') === 'Spanish';
+      const spoofed = HelixCatalog.normalizeBook({ id: 'spoof-1', title: 'Unverified Book', author: 'Test', availabilityStatus: 'full_text', description: 'Just metadata' });
+      const spoofRejected = spoofed.availabilityStatus !== 'full_text' && !spoofed.fullTextAvailable;
+
+      const origFetch = window.fetch;
+      window.fetch = async (url) => {
+        const s = String(url);
+        const mkRes = (obj) => new Response(JSON.stringify(obj), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        if (s.includes('openlibrary.org')) {
+          return mkRes({ numFound: 41200, docs: [{ key: '/works/OL1W', title: 'SecretSearchQueryXYZ_99Novel', author_name: ['Miguel de Cervantes'], publisher: ['Castilla Press'], first_publish_year: 1605, isbn: ['9780142437230'], edition_key: ['OL1M'], ia: ['donquixote_ol'], public_scan_b: true, language: ['spa'] }] });
+        }
+        if (s.includes('gutendex.com')) {
+          return mkRes({ count: 74100, results: [{ id: 996, title: 'SecretSearchQueryXYZ_99Novel', authors: [{ name: 'Cervantes, Miguel de', death_year: 1616 }], languages: ['en'], subjects: ['Fiction'], formats: { 'application/epub+zip': 'https://example.org/996.epub' } }] });
+        }
+        if (s.includes('googleapis.com')) {
+          return mkRes({ totalItems: 8200, items: [{ id: 'gb99', volumeInfo: { title: 'SecretSearchQueryXYZ_99Novel', authors: ['Miguel de Cervantes'], publisher: 'Penguin Classics', publishedDate: '2003', language: 'en', industryIdentifiers: [{ type: 'ISBN_13', identifier: '9780142437230' }], description: 'Classic edition' }, saleInfo: { buyLink: 'https://books.google.com/buy' }, accessInfo: { viewability: 'PARTIAL' } }] });
+        }
+        if (s.includes('wikisource.org')) {
+          return mkRes({ query: { searchinfo: { totalhits: 14 }, search: [] } });
+        }
+        if (s.includes('doabooks.org')) {
+          return mkRes([]);
+        }
+        if (s.includes('standardebooks.org')) {
+          return new Response('<feed><entry><title>Standard Ebooks Test</title><author><name>Editor</name></author><id>/ebooks/test</id><summary>CC0</summary></entry></feed>', { status: 200, headers: { 'Content-Type': 'application/xml' } });
+        }
+        return origFetch(url);
+      };
+
+      try {
+        HelixApp.searchQuery('SecretSearchQueryXYZ_99');
+        const results = await HelixAPI.searchGlobalCatalog('SecretSearchQueryXYZ_99', null, null, { provider: 'all', language: 'All' });
+        HelixApp.dynamicSearchCache = results;
+        const primary = results.find(r => r.title === 'SecretSearchQueryXYZ_99Novel');
+        const clusteredEditions = primary && Array.isArray(primary.editions) ? primary.editions.length : 0;
+        const provStats = HelixAPI.getLastProviderStats();
+        await HelixApp.openBookDetails(primary.id);
+        const edSel = document.getElementById('detail-edition-select');
+        const hasEdSwitcher = Boolean(edSel && edSel.options.length >= 2);
+        if (hasEdSwitcher) {
+          HelixApp.switchBookEdition(primary.id, 1);
+        }
+        HelixApp.renderSearchSuggestions('SecretSearchQueryXYZ');
+        const sugHasHit = document.getElementById('header-suggestions')?.classList.contains('show');
+        const dumpedTel = HelixTelemetry.exportEventsJson();
+        const rawQueryNeverLogged = !dumpedTel.includes('SecretSearchQueryXYZ_99');
+        HelixApp.activeSearchQuery = '';
+        HelixApp.dynamicSearchCache = [];
+        HelixApp.navigate('home');
+        return {
+          isbnOk,
+          langNormOk,
+          spoofRejected,
+          clusteredEditions,
+          hasLiveStats: provStats['Open Library']?.totalFound === 41200 && provStats['Gutendex']?.totalFound === 74100,
+          hasStandardEbooks: results.some(r => r.contentSource === 'Standard Ebooks'),
+          hasEdSwitcher,
+          sugHasHit,
+          rawQueryNeverLogged
+        };
+      } finally {
+        window.fetch = origFetch;
+      }
+    })()`);
+    assert(fedAudit.isbnOk && fedAudit.langNormOk && fedAudit.spoofRejected && fedAudit.clusteredEditions >= 2 && fedAudit.hasLiveStats && fedAudit.hasStandardEbooks && fedAudit.hasEdSwitcher && fedAudit.sugHasHit && fedAudit.rawQueryNeverLogged, 'Worldwide discovery federated suite failed: ' + JSON.stringify(fedAudit));
+    logPass('WORLDWIDE_DISCOVERY_AND_EDITIONS', fedAudit);
+
+    // 17. Milestone 18: All 20 Required Classics E2E Reader Verification (Beginning, Middle, End + Bookmarks + Progress + Double Spread)
+    const twentyBooksAudit = await evalJs(`(async () => {
+      const targetIds = [
+        'RES-FIC-0020', 'RES-FIC-0021', 'RES-HOR-0043', 'RES-CHD-0042', 'RES-FIC-0022',
+        'RES-MYS-0041', 'RES-FIC-0044', 'RES-FIC-0059', 'RES-FIC-0060', 'RES-FIC-0061',
+        'RES-ROM-0045', 'RES-ROM-0062', 'RES-SCI-0056', 'RES-SCI-0063', 'RES-ADV-0064',
+        'RES-PHI-0012', 'RES-PHI-0013', 'RES-ADV-0065', 'RES-CHD-0066', 'RES-ADV-0049'
+      ];
+      const verified = [];
+      const failed = [];
+      for (const bid of targetIds) {
+        await HelixReader.openBook(bid);
+        const info0 = HelixReader.getReaderStateInfo();
+        const text0 = (document.getElementById('reader-content-text')?.textContent || '').trim();
+        const midIdx = Math.floor(info0.totalChapters / 2);
+        await HelixReader.goToChapter(midIdx);
+        const textMid = (document.getElementById('reader-content-text')?.textContent || '').trim();
+        const endIdx = Math.max(0, info0.totalChapters - 1);
+        await HelixReader.goToChapter(endIdx);
+        const textEnd = (document.getElementById('reader-content-text')?.textContent || '').trim();
+        if (bid === 'RES-ADV-0049') {
+          HelixReader.toggleBookmark();
+          HelixReader.setMode('double');
+        }
+        HelixReader.closeReader();
+        if (info0.isFullText && info0.totalChapters >= 10 && text0.length > 60 && textMid.length > 60 && textEnd.length > 60) {
+          verified.push(bid);
+        } else {
+          failed.push({ bid, isFull: info0.isFullText, ch: info0.totalChapters, l0: text0.length, lm: textMid.length, le: textEnd.length });
+        }
+      }
+      HelixReader.setMode('scroll');
+      const bmSaved = (HelixApp.state.bookmarks?.['RES-ADV-0049'] || []).length >= 1;
+      const progSaved = (HelixApp.state.progress?.['RES-ADV-0049'] || 0) >= 90;
+      const events = HelixTelemetry.getEvents();
+      const hasReaderTelemetry = events.some(e => e.category === 'READER_INIT') && events.some(e => e.category === 'CONTENT_LOAD');
+      return { verifiedCount: verified.length, failed, bmSaved, progSaved, hasReaderTelemetry };
+    })()`);
+    assert(twentyBooksAudit.verifiedCount === 20 && twentyBooksAudit.failed.length === 0 && twentyBooksAudit.bmSaved && twentyBooksAudit.progSaved && twentyBooksAudit.hasReaderTelemetry, '20-book E2E reader acceptance failed: ' + JSON.stringify(twentyBooksAudit));
+    logPass('TWENTY_BOOKS_E2E_ACCEPTANCE', twentyBooksAudit);
+
+    // 18. Milestone 19: Enhanced Studio Reader Controls, Bionic Intensity, Study Companion, Diagnostics HUD & Responsive Layout
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    const studioAudit = await evalJs(`(async () => {
+      await HelixReader.openBook('RES-FIC-0020');
+      await HelixReader.goToChapter(2);
+
+      // 7 Reading Themes
+      const themes = ['paper', 'sepia', 'midnight', 'forest', 'grey', 'highcontrast', 'oled'];
+      const themeResults = themes.map((t) => {
+        HelixReader.setSurface(t);
+        return document.getElementById('reader-shell').classList.contains('reader-surface-' + t);
+      });
+
+      // Typography & Layout Anchor Preservation
+      await HelixReader.setMode('paginated');
+      await HelixReader.nextStep();
+      const beforeAnchor = HelixReader.getReaderStateInfo().blockIdx;
+      await HelixReader.setFontFamily('garamond');
+      await HelixReader.setFontWeight(500);
+      await HelixReader.setLineHeight(1.9);
+      const afterAnchor = HelixReader.getReaderStateInfo().blockIdx;
+
+      // Bionic Reading + Adjustable Intensity (0.3 vs 0.6 bold ratio & selectable text intact)
+      await HelixReader.setBionicIntensity(0.3);
+      const lightTotalChars = Array.from(document.querySelectorAll('#reader-content-text p strong')).reduce((s, el) => s + el.textContent.length, 0);
+      await HelixReader.setBionicIntensity(0.6);
+      const strongTotalChars = Array.from(document.querySelectorAll('#reader-content-text p strong')).reduce((s, el) => s + el.textContent.length, 0);
+      const plainPreserved = (document.getElementById('reader-content-text')?.textContent || '').length > 100;
+
+      // Study Companion: Summary Study Note, Vocab Save, Characters, Interactive Chapter Quiz
+      HelixReader.toggleDrawer('reader-assist-drawer');
+      HelixReader.switchAssistTab('summary');
+      const noteInput = document.getElementById('study-personal-note-input');
+      if (noteInput) noteInput.value = 'Observing Darcy and Elizabeth thematic tension';
+      HelixReader.saveStudyNoteFromDrawer();
+
+      HelixReader.switchAssistTab('vocab');
+      HelixReader.quickSaveVocab('benevolent');
+
+      HelixReader.switchAssistTab('characters');
+      const sugBtn = document.querySelector('#reader-assist-body .filter-chip');
+      if (sugBtn) sugBtn.click();
+      const chDesc = document.getElementById('char-note-desc');
+      if (chDesc) chDesc.value = 'Tracked via Study Companion character sheet';
+      HelixReader.addCharacterNote();
+
+      HelixReader.switchAssistTab('questions');
+      const badgeOk = (document.querySelector('#reader-assist-body .study-gen-badge')?.textContent || '').includes('Original Text Unchanged');
+      HelixReader.answerChapterQuiz(0, 0, 0);
+      HelixReader.answerChapterQuiz(1, 0, 0);
+      const quizHasCorrect = document.querySelectorAll('#reader-assist-body .quiz-option.correct').length >= 2;
+
+      // Modes & Features: Double Spread, RTL, Auto-Hide, TTS UI Bar
+      await HelixReader.setMode('double');
+      const doubleOk = document.querySelectorAll('.reader-double-columns').length === 1;
+      HelixReader.setDirection('rtl');
+      const rtlOk = HelixReader.getReaderStateInfo().direction === 'rtl';
+      HelixReader.setDirection('auto');
+      HelixReader.toggleAudioBar();
+      const audioVisible = document.getElementById('audio-controls-bar')?.classList.contains('show');
+      HelixReader.toggleAudioBar();
+
+      // Reader Diagnostics Overlay HUD + Dev Panel #5
+      HelixDevTools.toggleFlag('readerDiagnosticsOverlay', true);
+      await HelixReader.setMode('paginated');
+      const hudText = document.getElementById('reader-diag-overlay')?.textContent || '';
+      const hudOk = hudText.includes('Cache:') && hudText.includes('Load/Render:') && hudText.includes('Errors:');
+      HelixDevTools.toggleFlag('readerDiagnosticsOverlay', false);
+      HelixReader.closeReader();
+
+      HelixDevTools.renderDeveloperPage();
+      const devPag = document.getElementById('dev-diag-pagination')?.textContent || '';
+      const devCache = document.getElementById('dev-diag-cache')?.textContent || '';
+      const devErr = document.getElementById('dev-diag-errors')?.textContent || '';
+      HelixApp.navigate('home');
+
+      return {
+        allThemesOk: themeResults.every(Boolean),
+        anchorPreserved: Math.abs(afterAnchor - beforeAnchor) <= 2,
+        bionicScaled: strongTotalChars > lightTotalChars && lightTotalChars >= 10 && plainPreserved,
+        studySaved: (HelixApp.state.notes || []).some(n => n.note.includes('Darcy')) && (HelixApp.state.vocab || []).some(v => v.word === 'benevolent'),
+        badgeOk,
+        quizHasCorrect,
+        doubleOk,
+        rtlOk,
+        audioVisible,
+        hudOk,
+        devDiagOk: devPag.length > 0 && devCache.length > 0 && devErr.includes('0')
+      };
+    })()`);
+    assert(
+      studioAudit.allThemesOk && studioAudit.anchorPreserved && studioAudit.bionicScaled &&
+      studioAudit.studySaved && studioAudit.badgeOk && studioAudit.quizHasCorrect &&
+      studioAudit.doubleOk && studioAudit.rtlOk && studioAudit.audioVisible &&
+      studioAudit.hudOk && studioAudit.devDiagOk,
+      'Studio Reader Milestone 19 audit failed: ' + JSON.stringify(studioAudit)
+    );
+
+    // Responsive Overflow Audit inside Studio Reader at 768px iPad & 375px Mobile
+    await evalJs(`HelixReader.openBook('RES-FIC-0020'); HelixReader.setBionicIntensity(0.45);`);
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 768, height: 1024, deviceScaleFactor: 2, mobile: true });
+    await sleep(200);
+    const tabletOverflow = await evalJs(`document.documentElement.scrollWidth > document.documentElement.clientWidth`);
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
+    await sleep(200);
+    const mobileReaderOverflow = await evalJs(`document.documentElement.scrollWidth > document.documentElement.clientWidth`);
+    await evalJs(`HelixReader.closeReader(); HelixReader.toggleBionic();`);
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    assert(!tabletOverflow && !mobileReaderOverflow, `Reader responsive overflow detected: tablet=${tabletOverflow}, mobile=${mobileReaderOverflow}`);
+    logPass('STUDIO_READER_CONTROLS_AND_DIAGNOSTICS', { ...studioAudit, tabletOverflow, mobileReaderOverflow });
+
+    // 19. Milestone 20: Personal Reading Ecosystem, Conflict Resolution, Monthly Analytics & Account Management
+    const ecoAudit = await evalJs(`(async () => {
+      // A. Collections search, filter, sort
+      HelixApp.navigate('collections');
+      HelixApp.state.collections = [
+        { id: 'col-z', name: 'Zeta Classics', bookIds: ['RES-FIC-0020'] },
+        { id: 'col-a', name: 'Alpha Philosophy', bookIds: ['RES-PHI-0012', 'RES-PHI-0013'] },
+        { id: 'col-e', name: 'Empty Drawer', bookIds: [] }
+      ];
+      HelixApp.collectionSortBy = 'name';
+      HelixApp.renderCollectionsPage();
+      const firstSortedTitle = document.querySelector('#collections-list-target .collection-dropzone h3')?.textContent || '';
+      HelixApp.collectionShelfFilter = 'nonempty';
+      HelixApp.collectionSortBy = 'count';
+      HelixApp.renderCollectionsPage();
+      const visibleColsCount = document.querySelectorAll('#collections-list-target .collection-dropzone').length;
+
+      // B. Knowledge Center highlight color filter & inline Vocab Review
+      HelixApp.state.highlights = [
+        { bookId: 'RES-FIC-0020', book: 'Pride and Prejudice', chapterIdx: 0, color: 'blue', text: 'Truth universally acknowledged', tags: ['irony'] },
+        { bookId: 'RES-FIC-0020', book: 'Pride and Prejudice', chapterIdx: 1, color: 'yellow', text: 'You are over scrupulous', tags: ['dialogue'] }
+      ];
+      HelixApp.knowledgeFilterColor = 'blue';
+      HelixApp.knowledgeShowVocab = true;
+      HelixApp.navigate('library');
+      HelixApp.switchLibTab('highlights');
+      const blueCount = document.querySelectorAll('#lib-section-highlights .record-card').length;
+      const inlineVocabRendered = Boolean(document.getElementById('knowledge-vocab-preview'));
+      HelixApp.knowledgeFilterColor = 'All';
+
+      // C. Monthly Reading History Analytics & Goal Completion
+      HelixApp.navigate('activity');
+      const monthlyText = document.getElementById('activity-monthly-history')?.textContent || '';
+      const hasMonthlyHistory = monthlyText.includes('Monthly Reading History') && monthlyText.includes('Combined Goal Progress:');
+
+      // D. Two-Device Cloud Sync Conflict Resolution Simulation + Diagnostics Check
+      const devAState = HelixStorage.migrateUserState({
+        reading: ['RES-FIC-0020', 'custom-private-1'],
+        favorites: ['RES-FIC-0020'],
+        progress: { 'RES-FIC-0020': 65 },
+        chapterIndex: { 'RES-FIC-0020': 14 },
+        readingLocations: { 'RES-FIC-0020': { chapterIdx: 14, blockIdx: 8, pageIdx: 2, updatedAt: '2026-12-03T12:00:00Z' } },
+        collections: [{ id: 'col-shared', name: 'Classics', bookIds: ['RES-FIC-0020'] }],
+        readingStats: { totalActiveSeconds: 420, dailySeconds: { '2026-12-03': 420 }, chaptersCompleted: ['RES-FIC-0020:14'] },
+        bookmarks: { 'RES-FIC-0020': [{ chapterIdx: 14, pageIdx: 2, quote: 'Darcy' }] },
+        notesConsent: true,
+        highlights: [{ bookId: 'RES-FIC-0020', chapterIdx: 14, text: 'Device A quote', color: 'green' }],
+        vocab: [{ word: 'candor', def: 'openness', book: 'Pride and Prejudice' }],
+        updatedAt: '2026-12-03T12:00:00Z'
+      });
+      const devBState = HelixStorage.migrateUserState({
+        reading: ['RES-PHI-0012'],
+        favorites: ['RES-PHI-0012'],
+        wantToRead: ['RES-HOR-0043'],
+        progress: { 'RES-FIC-0020': 25, 'RES-PHI-0012': 40 },
+        chapterIndex: { 'RES-FIC-0020': 3, 'RES-PHI-0012': 4 },
+        readingLocations: { 'RES-FIC-0020': { chapterIdx: 3, blockIdx: 1, pageIdx: 0, updatedAt: '2026-12-03T10:00:00Z' } },
+        collections: [{ id: 'col-shared', name: 'Classics', bookIds: ['RES-PHI-0012'] }],
+        readingStats: { totalActiveSeconds: 180, dailySeconds: { '2026-12-03': 180, '2026-12-02': 90 }, chaptersCompleted: ['RES-PHI-0012:4'] },
+        bookmarks: { 'RES-PHI-0012': [{ chapterIdx: 4, pageIdx: 1, quote: 'Logos' }] },
+        notesConsent: true,
+        highlights: [{ bookId: 'RES-PHI-0012', chapterIdx: 4, text: 'Device B quote', color: 'yellow' }],
+        vocab: [{ word: 'ataraxia', def: 'tranquility', book: 'Meditations' }],
+        updatedAt: '2026-12-03T10:00:00Z'
+      });
+      const merged = HelixFirebase.mergeStatesWithConflictResolution(devBState, devAState);
+      const syncDiagAfter = HelixFirebase.getSyncDiagnostics();
+
+      // E. Explainable Recommendations & Privacy Guard (no private titles in monitor telemetry)
+      HelixApp.state = merged;
+      const recs = HelixApp.getRecommendedBooks();
+      const recsHaveReasons = recs.length > 0 && recs.every((r) => Boolean(r._recReason));
+      const allLogsDump = HelixTelemetry.exportEventsJson();
+      const telemetryLeaksTitles = allLogsDump.includes('custom-private-1') || allLogsDump.includes('Device A quote');
+
+      // F. Account Management & Profile Rename + Account Deletion + Dev Sync Panel Check
+      await HelixAuth.updateDisplayName('Alex Reader');
+      HelixApp.navigate('settings');
+      const profileNameSaved = (document.getElementById('header-username')?.textContent || '') === 'Alex Reader';
+      const hasDeleteAcctBtn = Boolean(document.getElementById('settings-delete-account-btn'));
+      HelixDevTools.renderDeveloperPage();
+      const devSyncConflictsTxt = document.getElementById('dev-sync-conflicts')?.textContent || '';
+      const hasSyncPill = Boolean(document.getElementById('sync-status-pill'));
+
+      await HelixAuth.deleteAccount(true);
+      const resetToGuest = HelixAuth.getActiveUsername() === 'Guest Reader';
+      HelixApp.navigate('home');
+
+      return {
+        colSortedFirst: firstSortedTitle === 'Alpha Philosophy',
+        nonEmptyFiltered: visibleColsCount === 2,
+        blueFilterOk: blueCount === 1 && inlineVocabRendered,
+        hasMonthlyHistory,
+        conflictChapterWon: merged.chapterIndex['RES-FIC-0020'] === 14 && merged.progress['RES-FIC-0020'] === 65 && merged.progress['RES-PHI-0012'] === 40,
+        unionPreserved: merged.favorites.includes('RES-FIC-0020') && merged.favorites.includes('RES-PHI-0012') && (merged.collections.find(c => c.id === 'col-shared')?.bookIds.length === 2),
+        statsMerged: merged.readingStats.totalActiveSeconds === 420 && merged.readingStats.dailySeconds['2026-12-02'] === 90 && merged.vocab.length === 2,
+        syncDiagOk: syncDiagAfter.conflictMergesCount >= 1 && devSyncConflictsTxt.includes('resolved') && hasSyncPill,
+        recsHaveReasons,
+        telemetrySafe: !telemetryLeaksTitles,
+        accountMgmtOk: profileNameSaved && hasDeleteAcctBtn && resetToGuest
+      };
+    })()`);
+    assert(
+      ecoAudit.colSortedFirst && ecoAudit.nonEmptyFiltered && ecoAudit.blueFilterOk &&
+      ecoAudit.hasMonthlyHistory && ecoAudit.conflictChapterWon && ecoAudit.unionPreserved &&
+      ecoAudit.statsMerged && ecoAudit.syncDiagOk && ecoAudit.recsHaveReasons &&
+      ecoAudit.telemetrySafe && ecoAudit.accountMgmtOk,
+      'Personal ecosystem or cross-device sync audit failed: ' + JSON.stringify(ecoAudit)
+    );
+    logPass('PERSONAL_ECOSYSTEM_AND_CROSS_DEVICE_SYNC', ecoAudit);
+
+    // 20. Milestone 21: Observability Platform, Redaction, Sync Chart & Mobile monitor.html Audit
+    const obsAudit = await evalJs(`(async () => {
+      HelixTelemetry.recordSyncPerf(142, true);
+      const red = HelixTelemetry.redactString('User alice@example.com opened https://x.test?token=tok99&pin=1234 cookie=sess_abc');
+      const redOk = !red.includes('alice@example.com') && !red.includes('tok99') && !red.includes('1234') && !red.includes('sess_abc') && red.includes('[REDACTED_EMAIL]');
+      const ev = HelixTelemetry.emit('WARNING', 'ObservabilityTest', 'REDACT_CHECK', 'Contact bob@domain.org cookie=xyz123');
+      const hasAppVer = Boolean(ev && ev.appVersion);
+      await HelixDevTools.renderDeveloperPage();
+      const devHasNewFields = Boolean(document.getElementById('dev-fb-latency') && document.getElementById('dev-fb-lastconn') && document.getElementById('dev-fb-err'));
+      const devHtml = document.getElementById('developer-content-target')?.textContent || '';
+      const hasDownloadMgr = devHtml.includes('Manage Offline Downloads');
+      return { redOk, hasAppVer, evRedacted: !(ev?.description || '').includes('bob@domain.org'), devHasNewFields, hasDownloadMgr };
+    })()`);
+
+    // Open monitor.html in a fresh CDP tab at Mobile 375px and Desktop 1440px to test Event Details modal, Copy, Time filter, 7 Charts, and Responsive layout
+    const monUrl2 = `http://127.0.0.1:${port}${SUBPATH}/monitor.html`;
+    const tab2Res = await fetch(`http://127.0.0.1:${cdpPort}/json/new?${encodeURIComponent(monUrl2)}`, { method: 'PUT' });
+    const monTab2 = await tab2Res.json();
+    const monWs2 = new WebSocket(monTab2.webSocketDebuggerUrl);
+    await new Promise((res, rej) => {
+      monWs2.addEventListener('open', res, { once: true });
+      monWs2.addEventListener('error', rej, { once: true });
+    });
+    let mon2Id = 1;
+    const monCdp2 = (method, params = {}) => new Promise((resolve, reject) => {
+      const id = mon2Id++;
+      const handler = (ev) => {
+        const m = JSON.parse(ev.data);
+        if (m.id === id) {
+          monWs2.removeEventListener('message', handler);
+          if (m.error) reject(new Error(m.error.message));
+          else resolve(m.result);
+        }
+      };
+      monWs2.addEventListener('message', handler);
+      monWs2.send(JSON.stringify({ id, method, params }));
+    });
+    const monEval2 = async (expr) => (await monCdp2('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })).result?.value;
+    await monEval2(`new Promise(r => { if (document.readyState === 'complete') r(); else window.addEventListener('load', r); })`);
+    await monCdp2('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
+    await sleep(300);
+
+    const mon2Audit = await monEval2(`(() => {
+      const mobileOverflow = document.documentElement.scrollWidth > document.documentElement.clientWidth;
+      const chartTitles = Array.from(document.querySelectorAll('#mon-charts-grid .mon-chart-title')).map(el => el.textContent);
+      const hasSyncChart = chartTitles.some(t => t.includes('Cloud Sync Performance'));
+      const hasFreqChart = chartTitles.some(t => t.includes('Diagnostic Event Frequency'));
+      const firstRow = document.querySelector('#mon-log-stream .mon-log-row');
+      const evtId = firstRow ? firstRow.getAttribute('data-evt-id') : '';
+      HelixMonitor.inspectEvent(evtId);
+      const modalOpen = document.getElementById('mon-event-detail-modal')?.classList.contains('show');
+      HelixMonitor.closeEventDetail();
+      HelixMonitor.copyEvent(evtId);
+      const copiedOk = (HelixMonitor.getLastCopiedEvent() || '').includes('correlationId');
+      const timeSel = document.getElementById('mon-time-filter');
+      if (timeSel) { timeSel.value = '5m'; HelixMonitor.render(); }
+      const timeCountOk = document.querySelectorAll('#mon-log-stream .mon-log-row').length >= 1;
+      return { mobileOverflow, chartCount: chartTitles.length, hasSyncChart, hasFreqChart, modalOpen, copiedOk, timeCountOk };
+    })()`);
+    try { monWs2.close(); } catch (_) {}
+    await fetch(`http://127.0.0.1:${cdpPort}/json/close/${monTab2.id}`, { method: 'PUT' }).catch(() => {});
+    assert(
+      obsAudit.redOk && obsAudit.hasAppVer && obsAudit.evRedacted && obsAudit.devHasNewFields && obsAudit.hasDownloadMgr &&
+      !mon2Audit.mobileOverflow && mon2Audit.chartCount === 7 && mon2Audit.hasSyncChart && mon2Audit.hasFreqChart &&
+      mon2Audit.modalOpen && mon2Audit.copiedOk && mon2Audit.timeCountOk,
+      'Observability Platform & Mobile Monitor audit failed: ' + JSON.stringify({ obsAudit, mon2Audit })
+    );
+    logPass('OBSERVABILITY_PLATFORM_AND_MOBILE_MONITOR', { ...obsAudit, ...mon2Audit });
+
+    // 21. Milestone 22: Accessibility, Performance Telemetry & Final Regression Verification
+    const a11yPerfAudit = await evalJs(`(async () => {
+      const navEntry = performance.getEntriesByType('navigation')[0];
+      const domReadyMs = navEntry ? Math.round(navEntry.domContentLoadedEventEnd) : 0;
+      const loadMs = navEntry ? Math.round(navEntry.loadEventEnd) : 0;
+
+      // Verify all icon-only buttons have accessible labels (aria-label or textContent)
+      const btns = Array.from(document.querySelectorAll('#reader-page .reader-btn, #reader-page .audio-btn, .top-header .icon-btn, #copilot-mic-btn'));
+      const missingLabels = btns.filter((b) => !(b.getAttribute('aria-label') || '').trim() && !(b.textContent || '').replace(/[🔍🔖📝✨🔊📜👁️⛶⏮⏭🎙️🌙📥✕☰]/g, '').trim()).length;
+
+      // Verify Escape dismissal closes active popups/sheets
+      HelixCopilot.toggleCopilot();
+      const wasCopilotOpen = document.getElementById('helix-copilot-drawer')?.classList.contains('show');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      const closedOnEscape = !document.getElementById('helix-copilot-drawer')?.classList.contains('show');
+
+      // Verify updated WCAG AA --text3 contrast tokens & mandatory core globals intact
+      HelixApp.applyTheme('ivory');
+      const ivoryMuted = getComputedStyle(document.body).getPropertyValue('--text3').trim().toLowerCase();
+      HelixApp.applyTheme('charcoal');
+      const charcoalMuted = getComputedStyle(document.body).getPropertyValue('--text3').trim().toLowerCase();
+      HelixApp.applyTheme('ivory');
+
+      const coreModulesOk = Boolean(
+        window.HelixSecurity && window.HelixTelemetry && window.HelixStorage &&
+        window.HelixCatalog && window.HelixAPI && window.HelixCoverResolver &&
+        window.HelixImporter && window.HelixReader && window.HelixTools &&
+        window.HelixCopilot && window.HelixAuth && window.HelixDevTools &&
+        window.HelixFirebase && window.HelixApp
+      );
+
+      return {
+        domReadyMs,
+        loadMs,
+        missingLabels,
+        wasCopilotOpen,
+        closedOnEscape,
+        contrastTokensUpdated: ivoryMuted === '#655d53' && charcoalMuted === '#a1988c',
+        coreModulesOk
+      };
+    })()`);
+    assert(
+      a11yPerfAudit.missingLabels === 0 && a11yPerfAudit.wasCopilotOpen &&
+      a11yPerfAudit.closedOnEscape && a11yPerfAudit.contrastTokensUpdated && a11yPerfAudit.coreModulesOk,
+      'A11y, Perf & Regression audit failed: ' + JSON.stringify(a11yPerfAudit)
+    );
+    logPass('A11Y_PERF_AND_REGRESSION_AUDIT', a11yPerfAudit);
+
     // Optional real screenshot capture for README documentation
     if (process.env.CAPTURE_SCREENSHOTS === '1') {
       const shotDir = path.join(REPO_ROOT, 'docs', 'screenshots');
@@ -524,14 +1188,21 @@ async function run() {
         await HelixStorage.deleteAllLocalData(HelixApp.currentUser);
         HelixApp.state = HelixStorage.createEmptyUserState();
         HelixApp.customBooks = [];
-        HelixApp.state.reading = ['RES-FIC-0020'];
+        HelixApp.state.reading = ['RES-FIC-0020', 'RES-PHI-0012'];
         HelixApp.state.favorites = ['RES-FIC-0020', 'RES-PHI-0012'];
         HelixApp.state.progress['RES-FIC-0020'] = 28;
+        HelixApp.state.progress['RES-PHI-0012'] = 14;
+        const hInp = document.getElementById('header-search-input');
+        if (hInp) hInp.value = '';
+        const toast = document.getElementById('toast-notify');
+        if (toast) toast.classList.remove('show');
+        HelixApp.switchLibTab('reading');
         HelixApp.saveCurrentState();
       })()`);
       await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
       await evalJs(`HelixApp.applyTheme('ivory'); HelixApp.navigate('home');`);
-      await sleep(1000);
+      await sleep(900);
+      await evalJs(`document.getElementById('toast-notify')?.classList.remove('show');`);
       const homeShot = await cdp('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(path.join(shotDir, 'home-desktop.png'), Buffer.from(homeShot.data, 'base64'));
 
@@ -544,7 +1215,7 @@ async function run() {
       await evalJs(`HelixReader.closeReader();`);
 
       await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-      await evalJs(`HelixApp.applyTheme('charcoal'); HelixApp.navigate('library');`);
+      await evalJs(`HelixApp.applyTheme('charcoal'); HelixApp.switchLibTab('reading'); HelixApp.navigate('library');`);
       await sleep(700);
       const mobileShot = await cdp('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(path.join(shotDir, 'mobile-library-dark.png'), Buffer.from(mobileShot.data, 'base64'));

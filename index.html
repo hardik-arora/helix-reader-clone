@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://openlibrary.org https://covers.openlibrary.org https://gutendex.com https://www.googleapis.com https://en.wikisource.org https://archive.org https://*.archive.org https://commons.wikimedia.org https://en.wikipedia.org https://api.dictionaryapi.dev https://api.datamuse.com https://api.mymemory.translated.net; object-src 'none'; base-uri 'self'; form-action 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://www.gstatic.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://openlibrary.org https://covers.openlibrary.org https://gutendex.com https://www.googleapis.com https://en.wikisource.org https://archive.org https://*.archive.org https://commons.wikimedia.org https://en.wikipedia.org https://api.dictionaryapi.dev https://api.datamuse.com https://api.mymemory.translated.net https://directory.doabooks.org https://standardebooks.org https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com http://127.0.0.1:9099 http://127.0.0.1:8080 http://127.0.0.1:9000; object-src 'none'; base-uri 'self'; form-action 'self';" />
   <title>Helix Reader — A thousand worlds await.</title>
   <meta name="description" content="Helix Reader: An editorial digital library and reading studio. Discover classics, read verified public-domain full texts, import personal ebooks, and curate your shelves." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📖</text></svg>" />
@@ -14,6 +14,9 @@
   <link rel="stylesheet" href="src/css/themes.css" />
   <link rel="stylesheet" href="src/css/styles.css" />
   <script src="src/js/security.js" defer></script>
+  <script src="src/js/telemetry.js" defer></script>
+  <script src="src/js/firebase-config.js" defer></script>
+  <script src="src/js/firebase.js" defer></script>
   <script src="src/js/storage.js" defer></script>
   <script src="src/js/catalog.js" defer></script>
   <script src="src/js/cover_resolver.js" defer></script>
@@ -23,6 +26,7 @@
   <script src="src/js/ai_tools.js" defer></script>
   <script src="src/js/copilot.js" defer></script>
   <script src="src/js/auth.js" defer></script>
+  <script src="src/js/devtools.js" defer></script>
   <script src="src/js/app.js" defer></script>
 </head>
 <body class="ivory-theme">
@@ -33,7 +37,7 @@
        DESKTOP EDITORIAL SIDEBAR
        ════════════════════════════════════════ -->
   <aside class="app-sidebar" id="app-sidebar" aria-label="Primary Navigation">
-    <div class="sidebar-brand" onclick="HelixApp.navigate('home')">
+    <div class="sidebar-brand" id="sidebar-brand-trigger" onclick="HelixDevTools.handleLogoClick()" title="Helix Reader (Click 5x quickly for Developer Mode)">
       <div class="sidebar-brand-mark" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M6 2h11a2 2 0 0 1 2 2v16a1 1 0 0 1-1.5.86L12 17.5l-5.5 3.36A1 1 0 0 1 5 20V4a2 2 0 0 1 1-2zm0 2v14.15l5.5-3.36a1 1 0 0 1 1 0L17 18.15V4H6z"/></svg>
       </div>
@@ -53,6 +57,9 @@
       </button>
       <button class="sidebar-item" id="sb-browse" onclick="HelixApp.navigate('browse')">
         <span class="sidebar-item-icon">🔍</span><span>Browse Books</span>
+      </button>
+      <button class="sidebar-item" id="sb-global-search" onclick="HelixApp.openGlobalSearch()">
+        <span class="sidebar-item-icon">🌐</span><span>Global Search</span>
       </button>
 
       <div class="sidebar-section-label">Your Shelves</div>
@@ -86,6 +93,9 @@
       <button class="sidebar-item" id="sb-settings" onclick="HelixApp.navigate('settings')">
         <span class="sidebar-item-icon">⚙️</span><span>Settings</span>
       </button>
+      <button class="sidebar-item" id="sb-developer" onclick="HelixApp.navigate('developer')" style="display:none;">
+        <span class="sidebar-item-icon">🛠️</span><span>Developer Settings</span>
+      </button>
     </nav>
 
     <div class="sidebar-footer">
@@ -109,6 +119,7 @@
       </div>
 
       <div class="header-actions">
+        <span class="status-tag" id="sync-status-pill" style="font-size:0.7rem;" title="Cloud &amp; Offline Sync Status">Local Mode</span>
         <button class="icon-btn" id="quick-theme-btn" onclick="HelixApp.toggleLightDark()" title="Toggle Ivory / Charcoal Mode" aria-label="Toggle Light or Dark Mode">🌙</button>
         <button class="icon-btn" onclick="HelixApp.navigate('importer')" title="Import Book" aria-label="Import Book">📥</button>
 
@@ -123,9 +134,10 @@
               <div style="font-size:0.76rem; color:var(--accent2); font-weight:700;" id="profile-xp">0 XP</div>
             </div>
             <button class="dropdown-action-btn" onclick="HelixApp.navigate('settings')">⚙️ Settings &amp; Preferences</button>
+            <button class="dropdown-action-btn" id="dropdown-dev-settings" style="display:none;" onclick="HelixApp.navigate('developer')">🛠️ Developer Settings</button>
             <button class="dropdown-action-btn" onclick="HelixApp.navigate('auth')">🔑 Switch / Create Account</button>
             <button class="dropdown-action-btn" onclick="HelixAuth.exportLibraryBackup()">📦 Export Backup (.json)</button>
-            <a class="dropdown-action-btn" href="monitor.html">📊 Local Activity Monitor</a>
+            <a class="dropdown-action-btn" id="dropdown-dev-monitor" style="display:none;" href="monitor.html" target="_blank" rel="noopener noreferrer">📊 Live Telemetry Monitor ↗</a>
             <button class="dropdown-action-btn danger" onclick="HelixAuth.logoutUser()">🚪 Sign Out</button>
           </div>
         </div>
@@ -150,11 +162,14 @@
 
         <section class="shelf-section">
           <div class="section-header">
-            <h2 class="section-heading">Literary Classics</h2>
+            <div>
+              <h2 class="section-heading">Popular Classics</h2>
+              <p style="font-size:0.8rem; color:var(--text3);">Verified unabridged public-domain volumes ready to read in-app</p>
+            </div>
             <div class="section-controls">
               <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-classics', -1)" aria-label="Scroll left">‹</button>
               <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-classics', 1)" aria-label="Scroll right">›</button>
-              <button class="section-link" onclick="HelixApp.activeSearchAvailability='fulltext'; HelixApp.navigate('browse');">View all →</button>
+              <button class="section-link" onclick="HelixApp.activeSearchAvailability='full_text'; HelixApp.navigate('browse');">View all →</button>
             </div>
           </div>
           <div class="shelf-row" id="home-shelf-classics"></div>
@@ -162,7 +177,10 @@
 
         <section class="shelf-section">
           <div class="section-header">
-            <h2 class="section-heading">Recently Added</h2>
+            <div>
+              <h2 class="section-heading">Discover New Books</h2>
+              <p style="font-size:0.8rem; color:var(--text3);">Latest catalog additions, open editions &amp; personal imports</p>
+            </div>
             <div class="section-controls">
               <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-recent-added', -1)" aria-label="Scroll left">‹</button>
               <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-recent-added', 1)" aria-label="Scroll right">›</button>
@@ -292,14 +310,36 @@
           <h1 class="section-heading-lg" id="browse-heading">Browse Books</h1>
 
           <div class="search-controls-bar">
-            <input type="text" id="browse-search-input" class="header-search-input" style="border-radius:var(--radius-sm); padding-left:0.9rem;" placeholder="Search by title, author, genre, or ISBN..." oninput="HelixApp.handleHeaderSearch(this.value)" />
-            <select id="browse-lang-select" class="editorial-select" aria-label="Filter by language" onchange="HelixApp.activeSearchLanguage=this.value; HelixApp.renderBrowsePage();"></select>
-            <select class="editorial-select" aria-label="Filter by availability" onchange="HelixApp.activeSearchAvailability=this.value; HelixApp.browsePageNum=1; HelixApp.renderBrowsePage();">
+            <input type="text" id="browse-search-input" class="header-search-input" style="border-radius:var(--radius-sm); padding-left:0.9rem;" placeholder="Search by title, author, publisher, genre, or ISBN..." oninput="HelixApp.handleHeaderSearch(this.value)" />
+            <select id="browse-lang-select" class="editorial-select" aria-label="Filter by language" onchange="HelixApp.activeSearchLanguage=this.value; HelixApp.browsePageNum=1; HelixApp.lastGlobalQuery=''; HelixApp.renderBrowsePage();"></select>
+            <select id="browse-avail-select" class="editorial-select" aria-label="Filter by availability" onchange="HelixApp.activeSearchAvailability=this.value; HelixApp.browsePageNum=1; HelixApp.renderBrowsePage();">
               <option value="All">All Editions</option>
-              <option value="full_text">Full Text Available</option>
-              <option value="externally_borrowable">Externally Borrowable</option>
-              <option value="preview_only">Preview Only</option>
-              <option value="imported">Imported Books</option>
+              <option value="full_text">Full Book Available</option>
+              <option value="public_domain">Public Domain</option>
+              <option value="open_access">Open Access</option>
+              <option value="preview_only">Preview Available</option>
+              <option value="externally_borrowable">Borrow Available</option>
+              <option value="purchase_available">Purchase Available</option>
+              <option value="unavailable">Metadata Only</option>
+              <option value="imported">Personal Import</option>
+            </select>
+            <select id="browse-provider-select" class="editorial-select" aria-label="Filter by provider" onchange="HelixApp.activeSearchProvider=this.value; HelixApp.browsePageNum=1; HelixApp.lastGlobalQuery=''; HelixApp.renderBrowsePage();">
+              <option value="All">Provider: All Sources</option>
+              <option value="Local">Curated Local Catalog</option>
+              <option value="Open Library">Open Library</option>
+              <option value="Project Gutenberg">Project Gutenberg / Gutendex</option>
+              <option value="Google Books">Google Books</option>
+              <option value="Wikisource">Wikisource</option>
+              <option value="Standard Ebooks">Standard Ebooks</option>
+              <option value="DOAB">DOAB Open Access</option>
+            </select>
+            <select id="browse-year-select" class="editorial-select" aria-label="Filter by publication era" onchange="HelixApp.activeSearchYearRange=this.value; HelixApp.browsePageNum=1; HelixApp.renderBrowsePage();">
+              <option value="All">Any Era</option>
+              <option value="classic">Ancient &amp; Classical (&lt; 1800)</option>
+              <option value="19c">19th Century (1800–1899)</option>
+              <option value="early20">Early Modern (1900–1949)</option>
+              <option value="mid20">Mid Century (1950–1999)</option>
+              <option value="modern">Contemporary (2000+)</option>
             </select>
             <select class="editorial-select" aria-label="Sort results" onchange="HelixApp.activeSearchSort=this.value; HelixApp.browsePageNum=1; HelixApp.renderBrowsePage();">
               <option value="relevance">Sort: Relevance</option>
@@ -494,6 +534,12 @@
       </div>
     </section>
 
+    <section id="developer-page" class="page">
+      <div class="page-container">
+        <div id="developer-content-target"></div>
+      </div>
+    </section>
+
     <!-- ════════════════════════════════════════
          STUDY TOOLS PAGE
          ════════════════════════════════════════ -->
@@ -567,8 +613,8 @@
       <div id="reader-shell" class="reader-shell">
         <div class="reader-nav">
           <div class="reader-nav-left">
-            <button class="reader-btn" onclick="HelixReader.closeReader()" title="Back">← Back</button>
-            <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-toc-drawer')" title="Table of Contents">☰ Chapters</button>
+            <button class="reader-btn" onclick="HelixReader.closeReader()" title="Back" aria-label="Back to library">← Back</button>
+            <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-toc-drawer')" title="Table of Contents" aria-label="Open Table of Contents">☰ Chapters</button>
             <div class="reader-nav-title" id="reader-book-title">—</div>
           </div>
 
@@ -579,35 +625,35 @@
           </div>
 
           <div class="reader-controls">
-            <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-search-drawer')" title="Search in book">🔍</button>
-            <button class="reader-btn" id="reader-bookmark-btn" onclick="HelixReader.toggleBookmark()" title="Bookmark chapter">🔖</button>
-            <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-notes-drawer')" title="Bookmarks &amp; Notes">📝</button>
-            <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-assist-drawer')" title="Reading Companion (Summary, Vocab, Characters, Quiz)">✨</button>
-            <button class="reader-btn" onclick="HelixReader.toggleAudioBar()" title="Narration &amp; Soundscapes">🔊</button>
-            <button class="reader-btn" onclick="HelixReader.toggleFontConfig()" title="Typography &amp; Surface">Aa</button>
-            <button class="reader-btn" onclick="HelixTools.openCitationModal()" title="Cite">📜</button>
-            <button class="reader-btn" id="reader-easy-mode-btn" onclick="HelixReader.toggleEasyMode()" title="Focus Mode">👁️</button>
-            <button class="reader-btn" id="reader-fullscreen-btn" onclick="HelixReader.toggleFullscreen()" title="Fullscreen (F)">⛶</button>
+            <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-search-drawer')" title="Search in book" aria-label="Search inside book">🔍</button>
+            <button class="reader-btn" id="reader-bookmark-btn" onclick="HelixReader.toggleBookmark()" title="Bookmark chapter" aria-label="Bookmark current chapter">🔖</button>
+            <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-notes-drawer')" title="Bookmarks &amp; Notes" aria-label="Open bookmarks and notes">📝</button>
+            <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-assist-drawer')" title="Reading Companion (Summary, Vocab, Characters, Quiz)" aria-label="Open Study Companion">✨</button>
+            <button class="reader-btn" onclick="HelixReader.toggleAudioBar()" title="Narration &amp; Soundscapes" aria-label="Open narration and soundscapes">🔊</button>
+            <button class="reader-btn" onclick="HelixReader.toggleFontConfig()" title="Typography &amp; Surface" aria-label="Typography and reading theme settings">Aa</button>
+            <button class="reader-btn" onclick="HelixTools.openCitationModal()" title="Cite" aria-label="Academic citation generator">📜</button>
+            <button class="reader-btn" id="reader-easy-mode-btn" onclick="HelixReader.toggleEasyMode()" title="Focus Mode" aria-label="Toggle focus mode">👁️</button>
+            <button class="reader-btn" id="reader-fullscreen-btn" onclick="HelixReader.toggleFullscreen()" title="Fullscreen (F)" aria-label="Toggle fullscreen">⛶</button>
           </div>
         </div>
 
-        <aside class="reader-drawer" id="reader-toc-drawer">
-          <div class="reader-drawer-header"><span>Table of Contents</span><button onclick="HelixReader.closeAllDrawers()">✕</button></div>
+        <aside class="reader-drawer" id="reader-toc-drawer" aria-label="Table of Contents">
+          <div class="reader-drawer-header"><span>Table of Contents</span><button onclick="HelixReader.closeAllDrawers()" aria-label="Close Table of Contents">✕</button></div>
           <div class="reader-drawer-body" id="reader-toc-list"></div>
         </aside>
 
-        <aside class="reader-drawer right" id="reader-notes-drawer">
-          <div class="reader-drawer-header"><span>Bookmarks &amp; Notes</span><button onclick="HelixReader.closeAllDrawers()">✕</button></div>
+        <aside class="reader-drawer right" id="reader-notes-drawer" aria-label="Bookmarks and Notes">
+          <div class="reader-drawer-header"><span>Bookmarks &amp; Notes</span><button onclick="HelixReader.closeAllDrawers()" aria-label="Close Bookmarks and Notes">✕</button></div>
           <div class="reader-drawer-body" id="reader-notes-list"></div>
         </aside>
 
-        <aside class="reader-drawer right" id="reader-assist-drawer">
-          <div class="reader-drawer-header"><span>Study Companion</span><button onclick="HelixReader.closeAllDrawers()">✕</button></div>
+        <aside class="reader-drawer right" id="reader-assist-drawer" aria-label="Study Companion">
+          <div class="reader-drawer-header"><span>Study Companion</span><button onclick="HelixReader.closeAllDrawers()" aria-label="Close Study Companion">✕</button></div>
           <div class="reader-drawer-body" id="reader-assist-body"></div>
         </aside>
 
-        <aside class="reader-drawer right" id="reader-search-drawer">
-          <div class="reader-drawer-header"><span>Search Inside Book</span><button onclick="HelixReader.closeAllDrawers()">✕</button></div>
+        <aside class="reader-drawer right" id="reader-search-drawer" aria-label="Search Inside Book">
+          <div class="reader-drawer-header"><span>Search Inside Book</span><button onclick="HelixReader.closeAllDrawers()" aria-label="Close In-Book Search">✕</button></div>
           <div class="reader-drawer-body">
             <div style="display:flex; gap:0.4rem; margin-bottom:1rem;">
               <input type="text" id="reader-search-input" placeholder="Search chapters..." style="flex:1; padding:0.5rem 0.7rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2);" onkeydown="if(event.key==='Enter') HelixReader.runInBookSearch()" />
@@ -714,18 +760,26 @@
               <button class="btn-group-btn" id="btn-focus-ruler" onclick="HelixReader.toggleRuler()">Reading Ruler</button>
             </div>
             <div style="margin-top:0.45rem;">
+              <span class="config-label">Bionic Intensity</span>
+              <div class="btn-group" style="margin-top:0.25rem;">
+                <button class="btn-group-btn" data-bionic-intensity="0.3" onclick="HelixReader.setBionicIntensity(0.3)">Light</button>
+                <button class="btn-group-btn" data-bionic-intensity="0.45" onclick="HelixReader.setBionicIntensity(0.45)">Balanced</button>
+                <button class="btn-group-btn" data-bionic-intensity="0.6" onclick="HelixReader.setBionicIntensity(0.6)">Strong</button>
+              </div>
+            </div>
+            <div style="margin-top:0.45rem;">
               <span class="config-label">Ruler Height: <span id="ruler-height-val-panel">48px</span></span>
-              <input type="range" min="24" max="120" value="48" step="4" style="width:100%; margin-top:0.25rem; accent-color:var(--accent);" oninput="HelixReader.setRulerHeight(this.value)" />
+              <input type="range" min="24" max="120" value="48" step="4" aria-label="Reading ruler height" style="width:100%; margin-top:0.25rem; accent-color:var(--accent);" oninput="HelixReader.setRulerHeight(this.value)" />
             </div>
           </div>
         </div>
 
-        <div class="audio-controls-bar" id="audio-controls-bar">
-          <button class="audio-btn" onclick="HelixReader.prevAudioParagraph()" title="Previous paragraph">⏮</button>
-          <button class="audio-btn" id="audio-play-btn" onclick="HelixReader.startAudio()" title="Play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
-          <button class="audio-btn" id="audio-pause-btn" onclick="HelixReader.pauseAudio()" title="Pause" style="display:none;"><svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg></button>
-          <button class="audio-btn" onclick="HelixReader.nextAudioParagraph()" title="Next paragraph">⏭</button>
-          <button class="audio-btn" onclick="HelixReader.stopAudio()" title="Stop"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg></button>
+        <div class="audio-controls-bar" id="audio-controls-bar" role="region" aria-label="Text to Speech Narration Controls">
+          <button class="audio-btn" onclick="HelixReader.prevAudioParagraph()" title="Previous paragraph" aria-label="Previous paragraph">⏮</button>
+          <button class="audio-btn" id="audio-play-btn" onclick="HelixReader.startAudio()" title="Play" aria-label="Start narration"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+          <button class="audio-btn" id="audio-pause-btn" onclick="HelixReader.pauseAudio()" title="Pause" aria-label="Pause narration" style="display:none;"><svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg></button>
+          <button class="audio-btn" onclick="HelixReader.nextAudioParagraph()" title="Next paragraph" aria-label="Next paragraph">⏭</button>
+          <button class="audio-btn" onclick="HelixReader.stopAudio()" title="Stop" aria-label="Stop narration"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg></button>
           <select id="audio-lang-select" onchange="HelixReader.changeAudioLanguage(this.value)" aria-label="Language">
             <option value="en">Lang: EN</option>
           </select>
@@ -758,6 +812,7 @@
         </div>
 
         <div class="focus-ruler-overlay" id="focus-ruler-overlay"></div>
+        <div id="reader-diag-overlay" style="display:none;"></div>
 
         <div class="reader-workspace">
           <article class="reader-viewport" id="reader-viewport">
@@ -801,8 +856,15 @@
 
       <div class="auth-form-side">
         <div class="auth-card">
+          <div class="auth-mobile-logo">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="var(--accent)" aria-hidden="true"><path d="M6 2h11a2 2 0 0 1 2 2v16a1 1 0 0 1-1.5.86L12 17.5l-5.5 3.36A1 1 0 0 1 5 20V4a2 2 0 0 1 1-2zm0 2v14.15l5.5-3.36a1 1 0 0 1 1 0L17 18.15V4H6z"/></svg>
+            <div>
+              <div style="font-family:var(--heading-font); font-size:1.35rem; font-weight:700; line-height:1;">Helix Reader</div>
+              <div style="font-size:0.72rem; color:var(--accent2); font-style:italic;">A thousand worlds await.</div>
+            </div>
+          </div>
           <h2 class="section-heading" style="text-align:center;">Sign In to Helix Reader</h2>
-          <p style="font-size:0.83rem; color:var(--text3); text-align:center; margin-top:0.25rem;">Encrypted local profile with JSON backup portability</p>
+          <p style="font-size:0.83rem; color:var(--text3); text-align:center; margin-top:0.25rem;">Clone Firebase Auth &amp; salted local profile with JSON portability</p>
 
           <div class="auth-tabs">
             <div class="auth-tab-btn active" id="auth-tab-login" onclick="HelixAuth.switchAuthTab('login')">Sign In</div>
@@ -811,17 +873,31 @@
 
           <form id="auth-login-form" class="auth-form-wrap" onsubmit="HelixAuth.handleAuthSubmit(event, 'login')">
             <div class="form-group">
-              <label for="login-username">Username or Email</label>
+              <label for="login-username">Email or Username</label>
               <input type="text" id="login-username" required autocomplete="username" />
             </div>
             <div class="form-group">
-              <label for="login-password">Password</label>
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <label for="login-password">Password</label>
+                <button type="button" class="auth-forgot-link" onclick="HelixAuth.toggleRecoveryBox()">Forgot Password?</button>
+              </div>
               <div style="position:relative; display:flex; align-items:center;">
                 <input type="password" id="login-password" required autocomplete="current-password" style="padding-right:2.4rem;" />
-                <button type="button" onclick="HelixAuth.togglePasswordVisibility('login-password', this)" style="position:absolute; right:0.7rem;">👁️</button>
+                <button type="button" onclick="HelixAuth.togglePasswordVisibility('login-password', this)" aria-label="Show password" style="position:absolute; right:0.7rem;">👁️</button>
               </div>
             </div>
             <button type="submit" class="btn-primary" style="width:100%;">Sign In</button>
+          </form>
+
+          <form id="auth-recovery-box" class="auth-recovery-box" style="display:none;" onsubmit="HelixAuth.handleLocalPasswordReset(event)">
+            <div style="font-weight:700; font-size:0.82rem; margin-bottom:0.4rem;">Password Reset &amp; Recovery</div>
+            <p style="font-size:0.75rem; color:var(--text3); margin-bottom:0.55rem;">Enter your Firebase email to request a reset link, or enter an existing local username + new password to update your PBKDF2-SHA256 local profile.</p>
+            <input type="text" id="recovery-username" placeholder="Email or local username" style="width:100%; margin-bottom:0.45rem; padding:0.45rem 0.65rem; border:1px solid var(--border); border-radius:6px; background:var(--bg2);" required />
+            <input type="password" id="recovery-new-password" placeholder="New password (local fallback only)" style="width:100%; margin-bottom:0.55rem; padding:0.45rem 0.65rem; border:1px solid var(--border); border-radius:6px; background:var(--bg2);" />
+            <div style="display:flex; gap:0.45rem;">
+              <button type="submit" class="btn-primary btn-sm">Send Reset / Update Password</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="HelixAuth.toggleRecoveryBox(false)">Cancel</button>
+            </div>
           </form>
 
           <form id="auth-register-form" class="auth-form-wrap" style="display:none;" onsubmit="HelixAuth.handleAuthSubmit(event, 'register')">
@@ -835,7 +911,10 @@
             </div>
             <div class="form-group">
               <label for="register-password">Password (min 6 chars)</label>
-              <input type="password" id="register-password" required autocomplete="new-password" />
+              <div style="position:relative; display:flex; align-items:center;">
+                <input type="password" id="register-password" required autocomplete="new-password" style="padding-right:2.4rem;" />
+                <button type="button" onclick="HelixAuth.togglePasswordVisibility('register-password', this)" aria-label="Show password" style="position:absolute; right:0.7rem;">👁️</button>
+              </div>
             </div>
             <div class="form-group">
               <label for="register-confirm-password">Confirm Password</label>
@@ -843,6 +922,19 @@
             </div>
             <button type="submit" class="btn-primary" style="width:100%;">Create Account</button>
           </form>
+
+          <div class="auth-divider"><span>or sign in with</span></div>
+          <div class="auth-oauth-row">
+            <button type="button" class="auth-oauth-btn" onclick="HelixAuth.attemptExternalOAuth('Google')">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="#EA4335" d="M12 5.04c1.67 0 3.17.58 4.35 1.71l3.25-3.25C17.63 1.7 15.01 1 12 1 7.37 1 3.4 3.66 1.54 7.54l3.86 3C6.31 7.56 8.93 5.04 12 5.04z"/><path fill="#4285F4" d="M23.49 12.27c0-.81-.07-1.59-.2-2.36H12v4.51h6.46c-.29 1.48-1.14 2.73-2.42 3.57v2.97h3.91c2.28-2.1 3.54-5.19 3.54-8.69z"/><path fill="#FBBC05" d="M5.4 14.54c-.24-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.96H1.54C.56 8.93 0 11.13 0 13.43c0 2.3.56 4.5 1.54 6.47l3.86-3.36z"/><path fill="#34A853" d="M12 23c3.24 0 5.97-1.07 7.96-2.91l-3.91-2.97c-1.08.72-2.48 1.16-4.05 1.16-3.07 0-5.69-2.52-6.6-5.5H1.54v3.36C3.4 20.34 7.37 23 12 23z"/></svg>
+              <span>Google</span>
+            </button>
+            <button type="button" class="auth-oauth-btn" onclick="HelixAuth.attemptExternalOAuth('GitHub')">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.477 2 12c0 4.42 2.865 8.05 6.839 9.38.5.092.682-.217.682-.482 0-.237-.008-.866-.013-1.7-2.782.603-3.369-1.34-3.369-1.34-.454-1.156-1.11-1.464-1.11-1.464-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.203 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.579.688.481C19.137 20.047 22 16.418 22 12c0-5.523-4.477-10-10-10z"/></svg>
+              <span>GitHub</span>
+            </button>
+          </div>
+          <div id="auth-oauth-notice" style="display:none; font-size:0.78rem; color:var(--text2); background:var(--bg2); border:1px solid var(--border); border-radius:8px; padding:0.65rem 0.75rem; margin-top:0.65rem; line-height:1.45;"></div>
 
           <div class="auth-guest-btn" onclick="HelixAuth.continueAsGuest()">Continue as Guest Reader →</div>
         </div>
@@ -866,9 +958,10 @@
   <div class="modal-card" onclick="event.stopPropagation()">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
       <h3 class="section-heading">All Sections</h3>
-      <button onclick="HelixApp.closeMobileMoreSheet()">✕</button>
+      <button onclick="HelixApp.closeMobileMoreSheet()" aria-label="Close Sections Menu">✕</button>
     </div>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.6rem;">
+      <button class="btn-secondary" onclick="HelixApp.openGlobalSearch()">🌐 Global Search</button>
       <button class="btn-secondary" onclick="HelixApp.navigate('continue')">📖 Continue Reading</button>
       <button class="btn-secondary" onclick="HelixApp.navigate('favorites')">♡ Favorites</button>
       <button class="btn-secondary" onclick="HelixApp.navigate('collections')">🗂️ Collections</button>
@@ -876,6 +969,7 @@
       <button class="btn-secondary" onclick="HelixApp.navigate('importer')">📥 Import Books</button>
       <button class="btn-secondary" onclick="HelixApp.navigate('tools')">🪶 Study Tools</button>
       <button class="btn-secondary" onclick="HelixApp.navigate('settings')">⚙️ Settings</button>
+      <button class="btn-secondary" id="mb-more-developer" style="display:none;" onclick="HelixApp.navigate('developer')">🛠️ Developer</button>
       <button class="btn-secondary" onclick="HelixApp.closeMobileMoreSheet(); HelixCopilot.toggleCopilot();">⚡ Assistant</button>
     </div>
   </div>
@@ -884,26 +978,26 @@
 <!-- ════════════════════════════════════════
      POPUPS, MODALS & COPILOT
      ════════════════════════════════════════ -->
-<div class="highlight-toolbar" id="text-highlight-toolbar" style="flex-wrap:wrap; max-width:94vw;">
-  <button class="hl-color-btn" style="background:#fde047;" title="Yellow" onclick="HelixReader.applyHighlight('yellow')"></button>
-  <button class="hl-color-btn" style="background:#4ade80;" title="Green" onclick="HelixReader.applyHighlight('green')"></button>
-  <button class="hl-color-btn" style="background:#60a5fa;" title="Blue" onclick="HelixReader.applyHighlight('blue')"></button>
-  <button class="hl-color-btn" style="background:#f472b6;" title="Pink" onclick="HelixReader.applyHighlight('pink')"></button>
+<div class="highlight-toolbar" id="text-highlight-toolbar" style="flex-wrap:wrap; max-width:94vw;" role="toolbar" aria-label="Text Selection Actions">
+  <button class="hl-color-btn" style="background:#fde047;" title="Yellow" aria-label="Highlight yellow" onclick="HelixReader.applyHighlight('yellow')"></button>
+  <button class="hl-color-btn" style="background:#4ade80;" title="Green" aria-label="Highlight green" onclick="HelixReader.applyHighlight('green')"></button>
+  <button class="hl-color-btn" style="background:#60a5fa;" title="Blue" aria-label="Highlight blue" onclick="HelixReader.applyHighlight('blue')"></button>
+  <button class="hl-color-btn" style="background:#f472b6;" title="Pink" aria-label="Highlight pink" onclick="HelixReader.applyHighlight('pink')"></button>
   <button class="btn-secondary btn-sm" style="padding:0.2rem 0.5rem;" onclick="HelixReader.addMarginNote()" title="Add Note">Note</button>
-  <button class="btn-secondary btn-sm" style="padding:0.2rem 0.5rem;" onclick="HelixReader.bookmarkSelection()" title="Bookmark Passage">🔖</button>
-  <button class="btn-secondary btn-sm" style="padding:0.2rem 0.5rem;" onclick="HelixReader.searchSelection()" title="Search in Book">🔎</button>
+  <button class="btn-secondary btn-sm" style="padding:0.2rem 0.5rem;" onclick="HelixReader.bookmarkSelection()" title="Bookmark Passage" aria-label="Bookmark selected passage">🔖</button>
+  <button class="btn-secondary btn-sm" style="padding:0.2rem 0.5rem;" onclick="HelixReader.searchSelection()" title="Search in Book" aria-label="Search selection in book">🔎</button>
   <button class="btn-secondary btn-sm" style="padding:0.2rem 0.5rem;" onclick="HelixReader.copySelection()" title="Copy Text">Copy</button>
-  <button class="btn-secondary btn-sm" style="padding:0.2rem 0.5rem;" onclick="HelixReader.translateSelection()" title="Translate Passage">🌐</button>
+  <button class="btn-secondary btn-sm" style="padding:0.2rem 0.5rem;" onclick="HelixReader.translateSelection()" title="Translate Passage" aria-label="Translate selected passage">🌐</button>
   <button class="btn-primary btn-sm" style="padding:0.2rem 0.55rem;" onclick="HelixReader.defineSelection()">Define</button>
 </div>
 
 <div class="dict-panel" id="translate-popup-panel" style="left:1.5rem; right:auto;">
   <div class="dict-header">
     <div class="dict-word" style="font-size:1.05rem;">Passage Translation</div>
-    <button onclick="document.getElementById('translate-popup-panel').classList.remove('show')">✕</button>
+    <button onclick="document.getElementById('translate-popup-panel').classList.remove('show')" aria-label="Close Translation">✕</button>
   </div>
   <div style="display:flex; gap:0.4rem; margin:0.45rem 0;">
-    <select id="translate-target-lang" class="editorial-select" style="flex:1; padding:0.28rem 0.5rem; font-size:0.78rem;" onchange="HelixReader.translateSelection()">
+    <select id="translate-target-lang" class="editorial-select" aria-label="Translation target language" style="flex:1; padding:0.28rem 0.5rem; font-size:0.78rem;" onchange="HelixReader.translateSelection()">
       <option value="es">Spanish</option>
       <option value="fr">French</option>
       <option value="de">German</option>
@@ -920,7 +1014,7 @@
 <div class="dict-panel" id="dict-popup-panel">
   <div class="dict-header">
     <div class="dict-word" id="dict-popup-word">Word</div>
-    <button onclick="HelixReader.hideDictPopup()">✕</button>
+    <button onclick="HelixReader.hideDictPopup()" aria-label="Close Dictionary">✕</button>
   </div>
   <div class="dict-meta" id="dict-popup-meta">noun</div>
   <div class="dict-meaning" id="dict-popup-meaning">Definition</div>
@@ -934,7 +1028,7 @@
   <div class="modal-card" onclick="event.stopPropagation()">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
       <h3 class="section-heading">Academic Citations</h3>
-      <button onclick="HelixTools.closeCitationModal()">✕</button>
+      <button onclick="HelixTools.closeCitationModal()" aria-label="Close Citations">✕</button>
     </div>
     <div style="display:flex; flex-direction:column; gap:0.85rem;">
       <div class="record-card" style="flex-direction:column; align-items:flex-start; margin:0;">
@@ -956,10 +1050,10 @@
   </div>
 </div>
 
-<aside class="modal-card" id="helix-copilot-drawer" style="display:none; position:fixed; bottom:1.25rem; right:1.25rem; width:370px; max-width:calc(100vw - 2rem); z-index:280; flex-direction:column; gap:0.75rem;">
+<aside class="modal-card" id="helix-copilot-drawer" aria-label="Reading Assistant" style="display:none; position:fixed; bottom:1.25rem; right:1.25rem; width:370px; max-width:calc(100vw - 2rem); z-index:280; flex-direction:column; gap:0.75rem;">
   <div style="display:flex; justify-content:space-between; align-items:center;">
     <strong>⚡ Reading Assistant</strong>
-    <button onclick="HelixCopilot.toggleCopilot()">✕</button>
+    <button onclick="HelixCopilot.toggleCopilot()" aria-label="Close Reading Assistant">✕</button>
   </div>
   <div id="copilot-query-box" style="display:none; font-size:0.8rem; color:var(--text3);"><span id="copilot-query-text"></span></div>
   <div id="copilot-response-text" style="font-size:0.86rem; background:var(--bg2); padding:0.75rem; border-radius:8px; border:1px solid var(--border);">
@@ -967,8 +1061,8 @@
   </div>
   <pre id="copilot-json-box" style="display:none; font-size:0.74rem; background:var(--bg2); padding:0.55rem; border-radius:6px; overflow:auto;"><code id="copilot-json-text"></code></pre>
   <div style="display:flex; gap:0.4rem;">
-    <input type="text" id="copilot-input" placeholder="Ask or command..." style="flex:1; padding:0.52rem 0.7rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2);" onkeydown="if(event.key==='Enter') { HelixCopilot.processInput(this.value); this.value=''; }" />
-    <button class="btn-secondary btn-sm" id="copilot-mic-btn" onclick="HelixCopilot.toggleVoiceInput()">🎙️</button>
+    <input type="text" id="copilot-input" aria-label="Ask reading assistant" placeholder="Ask or command..." style="flex:1; padding:0.52rem 0.7rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2);" onkeydown="if(event.key==='Enter') { HelixCopilot.processInput(this.value); this.value=''; }" />
+    <button class="btn-secondary btn-sm" id="copilot-mic-btn" aria-label="Toggle voice input" onclick="HelixCopilot.toggleVoiceInput()">🎙️</button>
     <button class="btn-primary btn-sm" onclick="const inp=document.getElementById('copilot-input'); HelixCopilot.processInput(inp.value); inp.value='';">Send</button>
   </div>
 </aside>
