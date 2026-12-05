@@ -228,6 +228,8 @@
       let remoteEvents = [];
       let remoteError = '';
       let fbUnsub = null;
+      let fbPresUnsub = null;
+      let remotePresenceCount = 0;
       let lastCopiedEventJson = '';
 
       function computeEventFrequencySeries(events) {
@@ -495,8 +497,8 @@
         const kpiGrid = document.getElementById('mon-kpi-grid');
         if (kpiGrid) {
           kpiGrid.innerHTML = `
-            <div class="mon-kpi-card"><span class="meta-cell-label">Firebase Connection</span><div class="mon-kpi-val">${fbStatus.configured ? escapeHtml(fbStatus.mode.toUpperCase()) : 'Local Fallback'}</div><div class="mon-kpi-sub">${fbStatus.isAdmin ? 'Admin Claim Verified' : (navigator.onLine ? 'Online · Isolated' : 'Offline Fallback')}</div></div>
-            <div class="mon-kpi-card"><span class="meta-cell-label">Sessions &amp; Events</span><div class="mon-kpi-val">${uniqueSessions} / ${events.length}</div><div class="mon-kpi-sub">Uptime ${formatUptime(tel.getUptimeSeconds())}</div></div>
+            <div class="mon-kpi-card"><span class="meta-cell-label">Firebase Connection</span><div class="mon-kpi-val">${fbStatus.configured ? escapeHtml(fbStatus.mode.toUpperCase()) : 'Local Fallback'}</div><div class="mon-kpi-sub">${fbStatus.isAdmin ? 'Admin Claim Verified' : (navigator.onLine ? 'Online · Isolated' : 'Offline Fallback')} · RTDB ${fbStatus.rtdbConnected ? 'Live' : escapeHtml(fbStatus.rtdbStatus || 'idle')}</div></div>
+            <div class="mon-kpi-card"><span class="meta-cell-label">Sessions &amp; Events</span><div class="mon-kpi-val">${streamSource === 'firebase' ? remotePresenceCount : uniqueSessions} / ${events.length}</div><div class="mon-kpi-sub">Uptime ${formatUptime(tel.getUptimeSeconds())}</div></div>
             <div class="mon-kpi-card"><span class="meta-cell-label">API Requests</span><div class="mon-kpi-val">${m.totalRequests || 0}</div><div class="mon-kpi-sub">OK: ${m.successRequests || 0} · Fail: ${m.failedRequests || 0}</div></div>
             <div class="mon-kpi-card"><span class="meta-cell-label">Latency &amp; Errors</span><div class="mon-kpi-val">${avgLat} ms</div><div class="mon-kpi-sub">Error rate: ${errRate}% · ${healthState}</div></div>
             <div class="mon-kpi-card"><span class="meta-cell-label">Cache Efficiency</span><div class="mon-kpi-val">${cacheRate}%</div><div class="mon-kpi-sub">${m.cacheHits || 0} hits / ${m.cacheMisses || 0} misses</div></div>
@@ -712,6 +714,10 @@
           fbUnsub();
           fbUnsub = null;
         }
+        if (fbPresUnsub) {
+          fbPresUnsub();
+          fbPresUnsub = null;
+        }
         remoteError = '';
         const badge = document.getElementById('mon-source-badge');
         if (streamSource === 'local') {
@@ -739,6 +745,15 @@
             render();
           }
         );
+        if (typeof fb.subscribeAdminLivePresence === 'function') {
+          fbPresUnsub = fb.subscribeAdminLivePresence(
+            (sessions) => {
+              remotePresenceCount = Array.isArray(sessions) ? sessions.length : 0;
+              if (streaming && !paused) render();
+            },
+            () => {}
+          );
+        }
         render();
       }
 

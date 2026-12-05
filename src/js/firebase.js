@@ -37,6 +37,7 @@
   let lastConnectionLatencyMs = null;
   let firestoreStatus = 'unconfigured';
   let rtdbStatus = 'unconfigured';
+  let rtdbConnected = false;
   let activeMode = 'local'; // 'local' | 'emulator' | 'cloud' | 'error'
   let activeProjectId = '';
   let pendingLinkData = null; // Held strictly in-memory for duplicate-email OAuth credential linking
@@ -327,6 +328,38 @@
         firestoreStatus = dbInst ? 'ready' : 'unavailable';
         rtdbStatus = rtdbInst ? 'ready' : 'unavailable';
 
+        const updateRtdbPresence = () => {
+          if (!rtdbInst || !rtdbConnected || !currentUser) return;
+          const consent = global.HelixTelemetry && typeof global.HelixTelemetry.hasCloudConsent === 'function'
+            ? global.HelixTelemetry.hasCloudConsent()
+            : false;
+          if (!consent) return;
+          const corrId = (global.HelixTelemetry && global.HelixTelemetry.SESSION_CORR_ID) || 'sess-active';
+          try {
+            const presRef = rtdbInst.ref(`telemetry_live/presence/${corrId}`);
+            presRef.onDisconnect().remove().catch(() => {});
+            presRef.set({
+              uid: currentUser.uid,
+              correlationId: corrId,
+              lastSeen: global.firebase.database.ServerValue.TIMESTAMP
+            }).catch(() => {});
+          } catch (_) {}
+        };
+
+        if (rtdbInst) {
+          try {
+            rtdbInst.ref('.info/connected').on('value', (snap) => {
+              rtdbConnected = Boolean(snap && snap.val() === true);
+              rtdbStatus = rtdbConnected ? 'connected' : 'ready';
+              if (rtdbConnected) {
+                lastConnectedAt = new Date().toISOString();
+                updateRtdbPresence();
+              }
+              notifyAuthListeners();
+            });
+          } catch (_) {}
+        }
+
         authInst.onAuthStateChanged(async (user) => {
           if (userDocUnsubscribe) {
             try { userDocUnsubscribe(); } catch (_) {}
@@ -336,6 +369,7 @@
           if (user) {
             syncDiag.state = navigator.onLine ? 'idle' : 'offline_queued';
             await refreshTokenAndClaims();
+            updateRtdbPresence();
             emitTel('SUCCESS', 'Auth', 'AUTH_STATE', `Firebase session active (${user.isAnonymous ? 'Anonymous Guest' : (user.providerData?.[0]?.providerId || 'email')}, emailVerified=${Boolean(user.emailVerified)})`);
             if (dbInst) {
               userDocUnsubscribe = dbInst.collection('users').doc(user.uid).onSnapshot((snap) => {
@@ -394,6 +428,7 @@
       oauthCallbackUrl: resolvedAuthDomain ? `https://${resolvedAuthDomain}/__/auth/handler` : 'Configure clone authDomain first',
       firestoreStatus,
       rtdbStatus,
+      rtdbConnected,
       signedIn: Boolean(currentUser),
       isAnonymous: Boolean(currentUser && currentUser.isAnonymous),
       emailVerified: Boolean(currentUser && currentUser.emailVerified),
@@ -808,7 +843,9 @@
       readingLocations: mergedLocations,
       bookmarks: mergedBookmarks,
       readingStats: mergedStats,
-      readingGoal: remoteTs > localTs ? (remote.readingGoal || local.readingGoal || 12) : (local.readingGoal || remote.readingGoal || 12),
+      readingGoal: remoteTs > localTs
+        ? (remote.readingGoal || (remote.goals && remote.goals.annualGoal) || local.readingGoal || 12)
+        : (local.readingGoal || remote.readingGoal || (remote.goals && remote.goals.annualGoal) || 12),
       xp: Math.max(Number(local.xp || 0), Number(remote.xp || 0)),
       notesConsent,
       highlights: notesConsent ? dedupeBy(local.highlights, remote.highlights, (h) => `${h.bookId}:${h.chapterIdx}:${h.text}`) : (local.highlights || []),
@@ -875,8 +912,10 @@
     try {
       const uid = currentUser.uid;
       const nowIso = new Date().toISOString();
+      const displayNameClean = String(currentUser.displayName || (global.HelixApp && global.HelixApp.currentUser) || 'Helix Member').trim().slice(0, 80);
       const safeDoc = {
         uid,
+        displayName: displayNameClean,
         schemaVersion: appState.schemaVersion || 2,
         theme: appState.theme || 'ivory',
         readerPrefs: appState.readerPrefs || {},
@@ -894,6 +933,7 @@
           ? Object.fromEntries(Object.entries(appState.bookmarks).filter(([bid]) => !String(bid).startsWith('custom-')))
           : {},
         readingStats: appState.readingStats || {},
+        readingGoal: Number(appState.readingGoal || 12),
         goals: { ...(appState.goals || {}), annualGoal: appState.readingGoal || 12 },
         interests: Array.isArray(appState.interests) ? appState.interests : [],
         xp: Number(appState.xp || 0),
@@ -1045,6 +1085,24 @@
     return () => ref.off('value', handler);
   }
 
+  function subscribeAdminLivePresence(onPresence, onError) {
+    if (!rtdbInst || !currentUser || !isAdminClaim) {
+      if (typeof onError === 'function') onError(new Error('Administrator privilege denied: Firebase Auth Custom Claim (admin=true) is required.'));
+      return () => {};
+    }
+    const ref = rtdbInst.ref('telemetry_live/presence');
+    const handler = (snap) => {
+      const val = snap.val() || {};
+      const sessions = Object.values(val);
+      if (typeof onPresence === 'function') onPresence(sessions);
+    };
+    const errHandler = (err) => {
+      if (typeof onError === 'function') onError(err);
+    };
+    ref.on('value', handler, errHandler);
+    return () => ref.off('value', handler);
+  }
+
   async function clearAdminRemoteTelemetry() {
     if (!rtdbInst || !currentUser || !isAdminClaim) {
       throw new Error('Unauthorized: Server-verified admin custom claim is required to clear centralized telemetry.');
@@ -1151,6 +1209,7 @@
     enqueueTelemetryEvent,
     flushTelemetryBatch,
     subscribeAdminLiveTelemetry,
+    subscribeAdminLivePresence,
     clearAdminRemoteTelemetry,
     testConnectivity
   };

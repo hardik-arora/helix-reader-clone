@@ -2643,6 +2643,10 @@
       if (!remote || typeof remote !== 'object' || !global.HelixFirebase) return;
       const merged = global.HelixFirebase.mergeStatesWithConflictResolution(App.state, remote);
       App.state = merged;
+      if (remote.displayName && typeof remote.displayName === 'string' && remote.displayName.trim().length >= 2 && App.currentUser === 'Guest Reader') {
+        App.currentUser = remote.displayName.trim().slice(0, 80);
+        global.HelixStorage.safeStore.setItem('helix_v2_current_user', App.currentUser);
+      }
       global.HelixStorage.saveLocalState(App.currentUser, App.state);
       App.applyTheme(App.state.theme || 'ivory');
       App.updateSidebarCounts();

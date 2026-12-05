@@ -26,6 +26,7 @@ const firebaseCfg = fs.readFileSync(path.join(REPO_ROOT, 'src/js/firebase-config
 assert.match(firestoreRules, /function isOwner\(uid\)\s*\{\s*return isSignedIn\(\) && request\.auth\.uid == uid;/, 'Missing strict UID owner rule');
 assert.match(firestoreRules, /function isAdmin\(\)\s*\{\s*return isSignedIn\(\) && request\.auth\.token\.admin == true;/, 'Missing Custom Claim admin=true check');
 assert.match(firestoreRules, /match \/users\/\{uid\}[\s\S]*allow read:\s*if isOwner\(uid\);/, 'Users collection must restrict reads to UID owner');
+assert.match(firestoreRules, /isSafeUserDocWrite[\s\S]*'displayName'[\s\S]*'readingGoal'/, 'Users collection must allow profile displayName & readingGoal sync');
 assert.match(firestoreRules, /match \/importedBooks\/\{bookId\}[\s\S]*allow read, write:\s*if false;/, 'Imported private books must never be stored in Firestore');
 assert.match(firestoreRules, /match \/annotations\/\{docId\}[\s\S]*allow create, update:\s*if isOwner\(uid\) && isSafeAnnotationsWrite/, 'Annotations sync must require owner + explicit notesConsent == true');
 assert.match(firestoreRules, /isSafeAnnotationsWrite[\s\S]*'characterNotes'/, 'Annotations write allowlist must permit consented characterNotes');

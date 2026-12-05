@@ -3,10 +3,12 @@
 ## Repository & Deployment Boundaries
 - **Authorised Repository ONLY**: `https://github.com/hardik-arora/helix-reader-clone`
 - **Active Development Branch**: `helix-v2`
+- **Authorised Clone Firebase Project ONLY**: `helix-reader-v2` (`https://helix-reader-v2-default-rtdb.asia-southeast1.firebasedatabase.app`, free Spark plan ONLY)
 - **Strictly Forbidden**:
   - NEVER modify, commit, push, deploy, or alter configuration for `hardik-arora/helix-reader` (the original upstream repository).
   - NEVER write to, mutate, or connect to the original project's production Firebase (`helix-reader-8dba9`), CounterAPI (`helixreader`), or ExtendsClass bin (`ffaaeaa`).
-  - NEVER commit secrets, API keys, passcodes, or credentials.
+  - NEVER enable paid Firebase billing/Blaze resources without explicit user permission.
+  - NEVER commit secrets, Service Account keys, GitHub Client Secrets, passcodes, or credentials.
   - NEVER force-push, delete branches, or bypass repository protections.
   - NEVER merge to `main` or deploy without explicit user authorization.
 

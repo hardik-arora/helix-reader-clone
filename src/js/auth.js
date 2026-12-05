@@ -436,7 +436,7 @@
     const curState = app.state;
     global.HelixStorage.safeStore.setItem(SESSION_KEY, clean);
     app.currentUser = clean;
-    global.HelixStorage.saveLocalState(clean, curState);
+    app.saveCurrentState();
     if (oldName && oldName !== clean) {
       global.HelixStorage.safeStore.removeItem(`helix_v2_state_${oldName.toLowerCase()}`);
     }

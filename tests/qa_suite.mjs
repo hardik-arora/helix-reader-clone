@@ -768,12 +768,14 @@ async function run() {
         liveSignedIn = Boolean(u2 && u2.uid);
         const testState = HelixStorage.createEmptyUserState();
         testState.progress['RES-FIC-0020'] = 64;
+        testState.readingGoal = 24;
         testState.bookmarks['RES-FIC-0020'] = [{ chapterIdx: 1, pageIdx: 0, quote: 'QA bookmark verify' }];
         const syncOut = await HelixFirebase.syncUserStateToCloud(testState);
         liveSynced = Boolean(syncOut && syncOut.ok);
         const pulled = await HelixFirebase.pullUserStateFromCloud();
         livePulledProg = Number(pulled?.progress?.['RES-FIC-0020'] || 0);
-        livePulledBookmark = Boolean(pulled?.bookmarks?.['RES-FIC-0020']?.length);
+        const livePulledGoal = Number(pulled?.readingGoal || pulled?.goals?.annualGoal || 0);
+        livePulledBookmark = Boolean(pulled?.bookmarks?.['RES-FIC-0020']?.length) && livePulledGoal === 24 && Boolean(pulled?.displayName);
         HelixFirebase.subscribeAdminLiveTelemetry(() => {}, (err) => {
           if (err && /Administrator privilege denied/i.test(err.message)) nonAdminTelBlocked = true;
         });

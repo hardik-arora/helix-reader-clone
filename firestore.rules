@@ -18,6 +18,7 @@ service cloud.firestore {
     function isSafeUserDocWrite(data, uid) {
       return data.keys().hasOnly([
         'uid',
+        'displayName',
         'schemaVersion',
         'theme',
         'readerPrefs',
@@ -33,6 +34,7 @@ service cloud.firestore {
         'readingLocations',
         'bookmarks',
         'readingStats',
+        'readingGoal',
         'goals',
         'interests',
         'xp',
