@@ -165,7 +165,7 @@ async function run() {
       const resources = performance.getEntriesByType('resource').map(r => r.name);
       const bookBundlesLoaded = resources.filter(u => u.includes('/data/books/RES-'));
       const thirdPartyScripts = Array.from(document.querySelectorAll('script[src]')).map(s => s.src).filter(s => !s.startsWith(location.origin));
-      const nonFirebaseThirdPartyScripts = thirdPartyScripts.filter(u => !u.startsWith('https://www.gstatic.com/firebasejs/'));
+      const nonFirebaseThirdPartyScripts = thirdPartyScripts.filter(u => !u.startsWith('https://www.gstatic.com/firebasejs/') && !u.startsWith('https://apis.google.com/'));
       const csp = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') || '';
       const telemetryRaw = localStorage.getItem('helix_v2_telemetry');
       return {
@@ -584,6 +584,7 @@ async function run() {
       document.getElementById('dev-passkey-input').value = 'QaDevPass_2026!';
       await HelixDevTools.submitDevAuth();
       const unlocked = HelixDevTools.isDevMode() && getComputedStyle(document.getElementById('sb-developer')).display !== 'none';
+      await HelixDevTools.renderDeveloperPage();
       const html = document.getElementById('developer-content-target')?.textContent || '';
       const has6Panels = ['System Information', 'Feature Flags', 'API Diagnostics', 'Storage Management', 'Reader Diagnostics', 'Debugging Tools'].every(s => html.includes(s));
       const hasAuditFields = html.includes('Auth Domain') && html.includes('OAuth Callback URL') && html.includes('Realtime Database URL');
@@ -601,6 +602,7 @@ async function run() {
 
     // 11. Milestone 14 & Firebase Auth Remediation: Privacy Redaction, Original Auth UX, CSP frame-src, Account Linking API & GitHub/Google OAuth parity
     const privacyAuthAudit = await evalJs(`(async () => {
+      await HelixFirebase.init();
       HelixApp.navigate('auth');
       const hasForgot = Boolean(document.querySelector('#auth-login-form .auth-forgot-link'));
       const oauthBtns = Array.from(document.querySelectorAll('#auth-page .auth-oauth-btn'));
@@ -624,7 +626,7 @@ async function run() {
       const conflictMsg = HelixFirebase.friendlyAuthError({ code: 'auth/account-exists-with-different-credential' });
       const cancelMsg = HelixFirebase.friendlyAuthError({ code: 'auth/popup-closed-by-user' });
       const cspContent = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') || '';
-      const hasFrameSrc = cspContent.includes('frame-src') && cspContent.includes('firebaseapp.com') && cspContent.includes('firebasedatabase.app');
+      const hasFrameSrc = cspContent.includes('frame-src') && cspContent.includes('firebaseapp.com') && cspContent.includes('firebasedatabase.app') && cspContent.includes('apis.google.com');
 
       const providerBadgeText = document.getElementById('profile-provider')?.textContent || '';
       const dropdownCount = document.querySelectorAll('#profile-dropdown .dropdown-action-btn').length;
@@ -687,6 +689,7 @@ async function run() {
     // Test lock-gate security first: force-lock monitor, verify public telemetry is hidden, reject wrong passkey, then unlock cleanly
     const monGateAudit = await monEval(`(async () => {
       HelixMonitor.lockMonitor();
+      const monFbFieldsOk = Boolean(document.getElementById('mon-gate-email') && document.getElementById('mon-gate-pw') && typeof HelixMonitor.verifyMonitorFirebaseAuth === 'function');
       const gateShownWhenLocked = getComputedStyle(document.getElementById('mon-auth-gate')).display !== 'none' && getComputedStyle(document.getElementById('mon-protected-workspace')).display === 'none';
       const inp = document.getElementById('mon-gate-passkey');
       inp.value = 'WrongPass_000';
@@ -695,9 +698,9 @@ async function run() {
       inp.value = 'QaDevPass_2026!';
       await HelixMonitor.verifyMonitorPasskey();
       const unlockedCleanly = getComputedStyle(document.getElementById('mon-auth-gate')).display === 'none' && getComputedStyle(document.getElementById('mon-protected-workspace')).display !== 'none';
-      return { gateShownWhenLocked, wrongRejected, unlockedCleanly };
+      return { monFbFieldsOk, gateShownWhenLocked, wrongRejected, unlockedCleanly };
     })()`);
-    assert(monGateAudit.gateShownWhenLocked && monGateAudit.wrongRejected && monGateAudit.unlockedCleanly, 'Monitor access gate audit failed: ' + JSON.stringify(monGateAudit));
+    assert(monGateAudit.monFbFieldsOk && monGateAudit.gateShownWhenLocked && monGateAudit.wrongRejected && monGateAudit.unlockedCleanly, 'Monitor access gate audit failed: ' + JSON.stringify(monGateAudit));
 
     const uniqueMarker = 'CROSS_TAB_PING_' + Date.now();
     await evalJs(`HelixTelemetry.emit('SUCCESS', 'SyncTest', 'CROSS_TAB', '${uniqueMarker}')`);
@@ -753,6 +756,8 @@ async function run() {
       let liveSignedIn = false;
       let liveSynced = false;
       let livePulledProg = 0;
+      let livePulledBookmark = false;
+      let nonAdminTelBlocked = false;
       let connRes = null;
       let cleanedUp = false;
       try {
@@ -763,10 +768,19 @@ async function run() {
         liveSignedIn = Boolean(u2 && u2.uid);
         const testState = HelixStorage.createEmptyUserState();
         testState.progress['RES-FIC-0020'] = 64;
+        testState.bookmarks['RES-FIC-0020'] = [{ chapterIdx: 1, pageIdx: 0, quote: 'QA bookmark verify' }];
         const syncOut = await HelixFirebase.syncUserStateToCloud(testState);
         liveSynced = Boolean(syncOut && syncOut.ok);
         const pulled = await HelixFirebase.pullUserStateFromCloud();
         livePulledProg = Number(pulled?.progress?.['RES-FIC-0020'] || 0);
+        livePulledBookmark = Boolean(pulled?.bookmarks?.['RES-FIC-0020']?.length);
+        HelixFirebase.subscribeAdminLiveTelemetry(() => {}, (err) => {
+          if (err && /Administrator privilege denied/i.test(err.message)) nonAdminTelBlocked = true;
+        });
+        HelixTelemetry.setCloudConsent(true);
+        HelixTelemetry.emit('INFO', 'Firebase', 'QA_RTDB_PROBE', 'Sanitized cloud telemetry consent probe');
+        await HelixFirebase.flushTelemetryBatch();
+        HelixTelemetry.setCloudConsent(false);
         connRes = await HelixFirebase.testConnectivity();
       } finally {
         if (HelixFirebase.getStatus().signedIn) {
@@ -776,6 +790,7 @@ async function run() {
         HelixApp.loadUserSession('Guest Reader');
       }
 
+      const devFbAuthFieldsOk = Boolean(document.getElementById('dev-fb-email') && document.getElementById('dev-fb-password') && typeof HelixDevTools.submitFirebaseDevAuth === 'function');
       HelixApp.navigate('developer');
       await new Promise(r => setTimeout(r, 150));
       const devHtml = document.getElementById('developer-content-target')?.textContent || '';
@@ -792,6 +807,9 @@ async function run() {
         liveSignedIn,
         liveSynced,
         livePulledProg,
+        livePulledBookmark,
+        nonAdminTelBlocked,
+        devFbAuthFieldsOk,
         firestoreOk: Boolean(connRes && connRes.firestoreOk),
         rtdbOk: Boolean(connRes && connRes.rtdbOk),
         cleanedUp,
@@ -802,7 +820,8 @@ async function run() {
     })()`);
     assert(
       fbSuiteAudit.liveCloudMode && fbSuiteAudit.blockedUpstream && fbSuiteAudit.liveSignedUp && fbSuiteAudit.liveSignedIn &&
-      fbSuiteAudit.liveSynced && fbSuiteAudit.livePulledProg === 64 && fbSuiteAudit.firestoreOk && fbSuiteAudit.rtdbOk &&
+      fbSuiteAudit.liveSynced && fbSuiteAudit.livePulledProg === 64 && fbSuiteAudit.livePulledBookmark && fbSuiteAudit.nonAdminTelBlocked &&
+      fbSuiteAudit.devFbAuthFieldsOk && fbSuiteAudit.firestoreOk && fbSuiteAudit.rtdbOk &&
       fbSuiteAudit.cleanedUp && fbSuiteAudit.hasFbPanel && fbSuiteAudit.hasConsentUi && fbSuiteAudit.hasLifecycleEvents,
       'Firebase integration & live connectivity audit failed: ' + JSON.stringify(fbSuiteAudit)
     );

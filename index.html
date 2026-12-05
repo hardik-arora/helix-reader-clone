@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://www.gstatic.com https://*.firebasedatabase.app; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://github.com http://127.0.0.1:9099; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://openlibrary.org https://covers.openlibrary.org https://gutendex.com https://www.googleapis.com https://en.wikisource.org https://archive.org https://*.archive.org https://commons.wikimedia.org https://en.wikipedia.org https://api.dictionaryapi.dev https://api.datamuse.com https://api.mymemory.translated.net https://directory.doabooks.org https://standardebooks.org https://*.googleapis.com https://*.firebaseapp.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app http://127.0.0.1:9099 http://127.0.0.1:8080 http://127.0.0.1:9000; object-src 'none'; base-uri 'self'; form-action 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://www.gstatic.com https://apis.google.com https://*.firebasedatabase.app; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://github.com http://127.0.0.1:9099; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://openlibrary.org https://covers.openlibrary.org https://gutendex.com https://www.googleapis.com https://en.wikisource.org https://archive.org https://*.archive.org https://commons.wikimedia.org https://en.wikipedia.org https://api.dictionaryapi.dev https://api.datamuse.com https://api.mymemory.translated.net https://directory.doabooks.org https://standardebooks.org https://*.googleapis.com https://apis.google.com https://*.firebaseapp.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app http://127.0.0.1:9099 http://127.0.0.1:8080 http://127.0.0.1:9000; object-src 'none'; base-uri 'self'; form-action 'self';" />
   <title>Helix Reader — A thousand worlds await.</title>
   <meta name="description" content="Helix Reader: An editorial digital library and reading studio. Discover classics, read verified public-domain full texts, import personal ebooks, and curate your shelves." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📖</text></svg>" />
@@ -1091,6 +1091,18 @@
         <button type="submit" class="btn-primary btn-sm" id="dev-auth-submit-btn">Verify &amp; Unlock</button>
       </div>
     </form>
+    <div style="border-top:1px solid var(--border); margin-top:0.85rem; padding-top:0.85rem;">
+      <div style="font-size:0.75rem; font-weight:700; color:var(--text3); margin-bottom:0.45rem;">OR AUTHENTICATE WITH FIREBASE ADMIN ACCOUNT (helix-reader-v2)</div>
+      <form onsubmit="HelixDevTools.submitFirebaseDevAuth(event)" style="display:flex; flex-direction:column; gap:0.45rem;">
+        <input type="email" id="dev-fb-email" placeholder="Developer Firebase email" autocomplete="email" required style="padding:0.45rem 0.65rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2); font-size:0.82rem;" />
+        <input type="password" id="dev-fb-password" placeholder="Firebase account password" autocomplete="current-password" required style="padding:0.45rem 0.65rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2); font-size:0.82rem;" />
+        <div style="display:flex; gap:0.45rem; flex-wrap:wrap; margin-top:0.2rem;">
+          <button type="submit" class="btn-secondary btn-sm">Sign In &amp; Verify Admin</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="HelixDevTools.unlockWithGoogleAdmin()">Google Admin Sign-In</button>
+        </div>
+      </form>
+      <div id="dev-auth-uid-hint" style="font-size:0.74rem; color:var(--text3); margin-top:0.45rem; line-height:1.45;"></div>
+    </div>
   </div>
 </div>
 

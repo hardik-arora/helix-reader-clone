@@ -992,6 +992,7 @@
       description: String(ev.description || '').slice(0, 320),
       provider: ev.provider || '',
       durationMs: ev.durationMs ?? null,
+      appVersion: ev.appVersion || '',
       clientTimestamp: ev.timestamp,
       serverTimestamp: global.firebase.database.ServerValue.TIMESTAMP
     });

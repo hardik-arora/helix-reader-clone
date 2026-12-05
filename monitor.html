@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://*.firebasedatabase.app; frame-src 'self' https://*.firebaseapp.com http://127.0.0.1:9099; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://*.googleapis.com https://*.firebaseapp.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app http://127.0.0.1:9099 http://127.0.0.1:8080 http://127.0.0.1:9000; object-src 'none'; base-uri 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://*.firebasedatabase.app; frame-src 'self' https://*.firebaseapp.com http://127.0.0.1:9099; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://*.googleapis.com https://apis.google.com https://*.firebaseapp.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app http://127.0.0.1:9099 http://127.0.0.1:8080 http://127.0.0.1:9000; object-src 'none'; base-uri 'self';" />
   <title>Helix Reader — Live Observability &amp; Telemetry Monitor</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📊</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -128,16 +128,27 @@
       <div class="welcome-eyebrow">Access Control · Authorized Personnel Only</div>
       <h2 class="section-heading" style="margin-bottom:0.45rem;">Developer &amp; Admin Verification Required</h2>
       <p style="font-size:0.85rem; color:var(--text2); line-height:1.6; margin-bottom:1rem;">
-        Live telemetry streams are disabled for unauthenticated visitors. Unlock <strong>local browser diagnostics</strong> with your PBKDF2 Developer Passkey, or sign in via Clone Firebase with an <code>admin === true</code> Custom Claim for centralized RTDB telemetry.
+        Live telemetry streams are disabled for unauthenticated visitors. Sign in with an authorized Firebase Developer account (<code>admin === true</code> Custom Claim) for centralized <strong>helix-reader-v2</strong> RTDB telemetry, or verify your PBKDF2 Developer Passkey for local browser diagnostics.
       </p>
-      <form onsubmit="HelixMonitor.verifyMonitorPasskey(event)" style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.75rem;">
-        <input type="password" id="mon-gate-passkey" placeholder="Enter Developer Passkey..." autocomplete="current-password" required style="flex:1; min-width:190px; padding:0.5rem 0.75rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2);" />
-        <button type="submit" class="btn-primary btn-sm">Unlock Local Monitor</button>
+      <form onsubmit="HelixMonitor.verifyMonitorFirebaseAuth(event)" style="display:flex; flex-direction:column; gap:0.5rem; margin-bottom:0.85rem; padding-bottom:0.85rem; border-bottom:1px solid var(--border);">
+        <div style="font-size:0.75rem; font-weight:700; color:var(--text3);">AUTHORIZED DEVELOPER FIREBASE LOGIN (helix-reader-v2)</div>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+          <input type="email" id="mon-gate-email" placeholder="Developer Firebase email" autocomplete="email" required style="flex:1; min-width:170px; padding:0.45rem 0.65rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2);" />
+          <input type="password" id="mon-gate-pw" placeholder="Firebase password" autocomplete="current-password" required style="flex:1; min-width:150px; padding:0.45rem 0.65rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2);" />
+        </div>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+          <button type="submit" class="btn-primary btn-sm">Sign In &amp; Check Admin Claim</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="HelixMonitor.unlockWithGoogleAdmin()">Google Admin Sign-In</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="HelixMonitor.checkAdminClaimAccess()">Refresh Current Session Claim</button>
+        </div>
       </form>
-      <div id="mon-gate-error" style="font-size:0.78rem; color:var(--coral); margin-bottom:0.65rem;"></div>
+      <form onsubmit="HelixMonitor.verifyMonitorPasskey(event)" style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.75rem;">
+        <input type="password" id="mon-gate-passkey" placeholder="Or enter Local Developer Passkey..." autocomplete="current-password" required style="flex:1; min-width:190px; padding:0.5rem 0.75rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2);" />
+        <button type="submit" class="btn-secondary btn-sm">Unlock Local Monitor</button>
+      </form>
+      <div id="mon-gate-error" style="font-size:0.78rem; color:var(--coral); margin-bottom:0.65rem; line-height:1.45;"></div>
       <div style="display:flex; gap:0.5rem; flex-wrap:wrap; border-top:1px solid var(--border); padding-top:0.85rem;">
-        <button type="button" class="btn-secondary btn-sm" onclick="HelixMonitor.checkAdminClaimAccess()">Check Firebase Admin Claim</button>
-        <a class="btn-secondary btn-sm" href="index.html#auth">Sign In on Helix Auth</a>
+        <a class="btn-secondary btn-sm" href="index.html#auth">Open Helix Sign-In Page</a>
       </div>
     </section>
 
@@ -394,12 +405,48 @@
           return false;
         }
         const res = await window.HelixFirebase.refreshTokenAndClaims();
+        const st = window.HelixFirebase.getStatus();
         if (res && res.isAdmin) {
+          await switchSource('firebase');
           render();
           return true;
         }
-        if (errEl) errEl.textContent = 'Access denied: No verified Firebase Admin Custom Claim (admin === true) found on active session.';
+        if (errEl) {
+          errEl.textContent = st.signedIn && st.uid
+            ? `Signed in (UID: ${st.uid}), but account lacks Firebase Admin Custom Claim (admin === true). Grant via: node scripts/set_admin_claim.mjs ${st.uid} true`
+            : 'Access denied: No verified Firebase Admin Custom Claim (admin === true) found on active session.';
+        }
         return false;
+      }
+
+      async function verifyMonitorFirebaseAuth(e) {
+        if (e) e.preventDefault();
+        const email = (document.getElementById('mon-gate-email')?.value || '').trim();
+        const pw = document.getElementById('mon-gate-pw')?.value || '';
+        const errEl = document.getElementById('mon-gate-error');
+        if (errEl) errEl.textContent = '';
+        try {
+          await window.HelixFirebase.signInWithEmail(email, pw);
+          return await checkAdminClaimAccess();
+        } catch (err) {
+          if (errEl) errEl.textContent = err.message || 'Firebase authentication failed.';
+          return false;
+        }
+      }
+
+      async function unlockWithGoogleAdmin() {
+        const errEl = document.getElementById('mon-gate-error');
+        if (errEl) errEl.textContent = '';
+        try {
+          const user = await window.HelixFirebase.signInWithGoogle();
+          if (user) {
+            return await checkAdminClaimAccess();
+          }
+          return false;
+        } catch (err) {
+          if (errEl) errEl.textContent = err.message || 'Google Admin sign-in failed.';
+          return false;
+        }
       }
 
       function lockMonitor() {
@@ -621,11 +668,22 @@
       }
 
       function exportJson() {
+        if (streamSource === 'firebase') {
+          downloadFile(JSON.stringify(remoteEvents, null, 2), 'application/json', `helix-rtdb-telemetry-${new Date().toISOString().slice(0, 10)}.json`);
+          return;
+        }
         if (!tel) return;
         downloadFile(tel.exportEventsJson(), 'application/json', `helix-telemetry-${new Date().toISOString().slice(0, 10)}.json`);
       }
 
       function exportCsv() {
+        if (streamSource === 'firebase') {
+          const cols = ['timestamp', 'appVersion', 'severity', 'component', 'category', 'description', 'provider', 'durationMs', 'correlationId'];
+          const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+          const rows = [cols.join(','), ...remoteEvents.map((e) => cols.map((k) => esc(k === 'timestamp' ? (e.clientTimestamp || e.timestamp || '') : e[k])).join(','))];
+          downloadFile(rows.join('\n'), 'text/csv;charset=utf-8', `helix-rtdb-telemetry-${new Date().toISOString().slice(0, 10)}.csv`);
+          return;
+        }
         if (!tel) return;
         downloadFile(tel.exportEventsCsv(), 'text/csv;charset=utf-8', `helix-telemetry-${new Date().toISOString().slice(0, 10)}.csv`);
       }
@@ -688,6 +746,8 @@
         render,
         isMonitorAuthorized,
         verifyMonitorPasskey,
+        verifyMonitorFirebaseAuth,
+        unlockWithGoogleAdmin,
         checkAdminClaimAccess,
         lockMonitor,
         switchSource,
@@ -706,6 +766,13 @@
 
       syncThemeFromApp();
       if (window.HelixFirebase) {
+        window.HelixFirebase.subscribeAuth((st) => {
+          if (st && st.isAdmin && streamSource !== 'firebase') {
+            switchSource('firebase');
+          } else {
+            render();
+          }
+        });
         window.HelixFirebase.init().catch(() => {});
       }
       window.addEventListener('online', () => {

@@ -80,8 +80,68 @@
         : 'No local Developer Passkey is configured yet. Create a private clone Developer Passkey (min 6 characters, stored salted PBKDF2-SHA256) to protect Developer Settings & Local Monitor.';
     }
     if (btn) btn.textContent = configured ? 'Verify & Unlock' : 'Save Passkey & Unlock';
+    const uidHint = document.getElementById('dev-auth-uid-hint');
+    if (uidHint) {
+      uidHint.textContent = (fbStatus && fbStatus.signedIn && !fbStatus.isAnonymous)
+        ? `Signed into Firebase UID: ${fbStatus.uid} (Admin claim: ${fbStatus.isAdmin ? 'YES' : 'NO — grant via set_admin_claim.mjs'})`
+        : 'Sign in with a Firebase Admin account (custom claim admin=true) to access centralized RTDB logs.';
+    }
     modal.classList.add('show');
     setTimeout(() => document.getElementById('dev-passkey-input')?.focus(), 40);
+  }
+
+  async function verifyAdminAndUnlockFromFirebase() {
+    const errEl = document.getElementById('dev-auth-error');
+    const uidHint = document.getElementById('dev-auth-uid-hint');
+    if (!global.HelixFirebase) throw new Error('Firebase module not initialized.');
+    const claims = await global.HelixFirebase.refreshTokenAndClaims();
+    const st = global.HelixFirebase.getStatus();
+    if (claims && claims.isAdmin) {
+      closeDevAuthModal();
+      setDevMode(true, true);
+      if (global.HelixTelemetry) {
+        global.HelixTelemetry.emit('SUCCESS', 'Security', 'DEV_AUTH_OK', 'Verified Firebase Admin Custom Claim & unlocked Developer Mode');
+      }
+      return true;
+    }
+    const uidText = st.uid ? ` Your Firebase UID is ${st.uid}. Grant admin claim via: node scripts/set_admin_claim.mjs ${st.uid} true` : '';
+    if (uidHint && st.uid) {
+      uidHint.textContent = `Signed into Firebase UID: ${st.uid} (No admin claim yet). Run: node scripts/set_admin_claim.mjs ${st.uid} true`;
+    }
+    const msg = `Firebase account authenticated, but Admin Custom Claim (admin === true) is missing.${uidText}`;
+    if (errEl) errEl.textContent = msg;
+    global.HelixApp?.showNotification('Signed in, but account lacks admin === true claim.');
+    return false;
+  }
+
+  async function submitFirebaseDevAuth(e) {
+    if (e) e.preventDefault();
+    const email = (document.getElementById('dev-fb-email')?.value || '').trim();
+    const pw = document.getElementById('dev-fb-password')?.value || '';
+    const errEl = document.getElementById('dev-auth-error');
+    if (errEl) errEl.textContent = '';
+    try {
+      await global.HelixFirebase.signInWithEmail(email, pw);
+      return await verifyAdminAndUnlockFromFirebase();
+    } catch (err) {
+      if (errEl) errEl.textContent = err.message || 'Firebase authentication failed.';
+      return false;
+    }
+  }
+
+  async function unlockWithGoogleAdmin() {
+    const errEl = document.getElementById('dev-auth-error');
+    if (errEl) errEl.textContent = '';
+    try {
+      const user = await global.HelixFirebase.signInWithGoogle();
+      if (user) {
+        return await verifyAdminAndUnlockFromFirebase();
+      }
+      return false;
+    } catch (err) {
+      if (errEl) errEl.textContent = err.message || 'Google Admin sign-in failed.';
+      return false;
+    }
   }
 
   async function submitDevAuth(e) {
@@ -718,6 +778,8 @@
     configureOrVerifyPasskey,
     promptUnlockAndOpen,
     submitDevAuth,
+    submitFirebaseDevAuth,
+    unlockWithGoogleAdmin,
     closeDevAuthModal,
     syncDevNavVisibility,
     handleLogoClick,
