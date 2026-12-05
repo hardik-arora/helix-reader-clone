@@ -29,9 +29,19 @@
   let dbInst = null;
   let rtdbInst = null;
 
+  let devAppInst = null;
+  let devAuthInst = null;
+  let devRtdbInst = null;
+
   let currentUser = null;
   let isAdminClaim = false;
   let adminClaimChecked = false;
+  let devCurrentUser = null;
+  let devIsAuthorizedClaim = false;
+  let devSessionExpiresAt = 0;
+  const DEV_SESSION_TTL_MS = 30 * 60 * 1000;
+  const activeAdminTelemetryUnsubs = new Set();
+
   let lastErrorMsg = '';
   let lastConnectedAt = '';
   let lastConnectionLatencyMs = null;
@@ -239,20 +249,95 @@
     });
   }
 
+  function clearAdminListeners() {
+    activeAdminTelemetryUnsubs.forEach((fn) => {
+      try { if (typeof fn === 'function') fn(); } catch (_) {}
+    });
+    activeAdminTelemetryUnsubs.clear();
+  }
+
+  function hasRoleClaim(claims) {
+    return Boolean(claims && (claims.admin === true || claims.developer === true));
+  }
+
+  function getDeveloperSessionRemainingMs() {
+    if (devCurrentUser && devIsAuthorizedClaim && devSessionExpiresAt > 0) {
+      return Math.max(0, devSessionExpiresAt - Date.now());
+    }
+    if (currentUser && isAdminClaim && devSessionExpiresAt > 0) {
+      return Math.max(0, devSessionExpiresAt - Date.now());
+    }
+    return 0;
+  }
+
+  function isDeveloperAuthorized() {
+    return getDeveloperSessionRemainingMs() > 0;
+  }
+
+  function getPrivilegedRtdbContext() {
+    if (!isDeveloperAuthorized()) return null;
+    if (devCurrentUser && devIsAuthorizedClaim && devRtdbInst) {
+      return { rtdb: devRtdbInst, user: devCurrentUser };
+    }
+    if (currentUser && isAdminClaim && rtdbInst) {
+      return { rtdb: rtdbInst, user: currentUser };
+    }
+    return null;
+  }
+
+  async function exitDeveloperSession() {
+    clearAdminListeners();
+    devCurrentUser = null;
+    devIsAuthorizedClaim = false;
+    devSessionExpiresAt = 0;
+    if (devAuthInst && devAuthInst.currentUser) {
+      await devAuthInst.signOut().catch(() => {});
+    }
+    if (global.HelixTelemetry) {
+      global.HelixTelemetry.setDevModeEnabled(false);
+    }
+    emitTel('INFO', 'Security', 'DEV_MODE_EXITED', 'Exited authorized developer session & revoked privileged telemetry listeners');
+    notifyAuthListeners();
+    return true;
+  }
+
   async function refreshTokenAndClaims() {
-    if (!currentUser) {
+    if (!currentUser && !devCurrentUser) {
       isAdminClaim = false;
       adminClaimChecked = false;
+      devIsAuthorizedClaim = false;
+      devSessionExpiresAt = 0;
       return { isAdmin: false, checked: false };
     }
     try {
-      const res = await currentUser.getIdTokenResult(true);
-      isAdminClaim = Boolean(res && res.claims && res.claims.admin === true);
+      let claims = {};
+      if (devCurrentUser) {
+        const dRes = await devCurrentUser.getIdTokenResult(true);
+        claims = dRes.claims || {};
+        devIsAuthorizedClaim = hasRoleClaim(claims);
+        if (devIsAuthorizedClaim) {
+          const authMs = dRes.authTime ? Date.parse(dRes.authTime) : Date.now();
+          const exp = authMs + DEV_SESSION_TTL_MS;
+          if (Date.now() < exp) {
+            devSessionExpiresAt = exp;
+          } else {
+            await exitDeveloperSession();
+          }
+        }
+      }
+      if (currentUser) {
+        const res = await currentUser.getIdTokenResult(true);
+        isAdminClaim = hasRoleClaim(res && res.claims);
+        if (!devCurrentUser) claims = res.claims || {};
+      } else {
+        isAdminClaim = false;
+      }
       adminClaimChecked = true;
       notifyAuthListeners();
-      return { isAdmin: isAdminClaim, checked: true, claims: res.claims || {} };
+      return { isAdmin: isDeveloperAuthorized(), checked: true, claims };
     } catch (err) {
       isAdminClaim = false;
+      devIsAuthorizedClaim = false;
       adminClaimChecked = true;
       lastErrorMsg = (err && err.message) || 'Token refresh failed';
       return { isAdmin: false, checked: true, error: lastErrorMsg };
@@ -289,16 +374,24 @@
         dbInst = typeof appInst.firestore === 'function' ? appInst.firestore() : null;
         rtdbInst = (cfg.databaseURL || setup.useEmulators) && typeof appInst.database === 'function' ? appInst.database() : null;
 
+        // Separate isolated Firebase Admin Auth session for privileged Developer Mode & monitor.html
+        const existingDevApp = fb.apps && fb.apps.find((a) => a.name === 'helixDevAdmin');
+        devAppInst = existingDevApp || fb.initializeApp(cfg, 'helixDevAdmin');
+        devAuthInst = devAppInst.auth();
+        devRtdbInst = (cfg.databaseURL || setup.useEmulators) && typeof devAppInst.database === 'function' ? devAppInst.database() : null;
+
         if (setup.useEmulators) {
           const hosts = setup.emulatorHosts || {};
-          if (hosts.authUrl && typeof authInst.useEmulator === 'function') {
-            authInst.useEmulator(hosts.authUrl);
-          }
+          if (hosts.authUrl && typeof authInst.useEmulator === 'function') authInst.useEmulator(hosts.authUrl);
+          if (hosts.authUrl && typeof devAuthInst.useEmulator === 'function') devAuthInst.useEmulator(hosts.authUrl);
           if (dbInst && typeof dbInst.useEmulator === 'function') {
             dbInst.useEmulator(hosts.firestoreHost || '127.0.0.1', Number(hosts.firestorePort || 8080));
           }
           if (rtdbInst && typeof rtdbInst.useEmulator === 'function') {
             rtdbInst.useEmulator(hosts.databaseHost || '127.0.0.1', Number(hosts.databasePort || 9000));
+          }
+          if (devRtdbInst && typeof devRtdbInst.useEmulator === 'function') {
+            devRtdbInst.useEmulator(hosts.databaseHost || '127.0.0.1', Number(hosts.databasePort || 9000));
           }
           activeMode = 'emulator';
         } else {
@@ -308,6 +401,36 @@
         if (typeof authInst.setPersistence === 'function' && fb.auth?.Auth?.Persistence?.LOCAL) {
           await authInst.setPersistence(fb.auth.Auth.Persistence.LOCAL).catch(() => {});
         }
+        if (typeof devAuthInst.setPersistence === 'function' && fb.auth?.Auth?.Persistence?.LOCAL) {
+          await devAuthInst.setPersistence(fb.auth.Auth.Persistence.LOCAL).catch(() => {});
+        }
+
+        devAuthInst.onAuthStateChanged(async (dUser) => {
+          devCurrentUser = dUser || null;
+          if (!dUser) {
+            clearAdminListeners();
+            devIsAuthorizedClaim = false;
+            devSessionExpiresAt = 0;
+            notifyAuthListeners();
+            return;
+          }
+          try {
+            const res = await dUser.getIdTokenResult(false);
+            const hasRole = hasRoleClaim(res && res.claims);
+            const authMs = (res && res.authTime) ? Date.parse(res.authTime) : Date.now();
+            const exp = authMs + DEV_SESSION_TTL_MS;
+            if (!hasRole || Date.now() >= exp) {
+              await exitDeveloperSession();
+              return;
+            }
+            devIsAuthorizedClaim = true;
+            devSessionExpiresAt = exp;
+          } catch (_) {
+            await exitDeveloperSession();
+            return;
+          }
+          notifyAuthListeners();
+        });
         if (typeof authInst.getRedirectResult === 'function') {
           try {
             const redir = await authInst.getRedirectResult();
@@ -437,7 +560,11 @@
       photoURL: safePhoto || '',
       displayName: (currentUser && (currentUser.displayName || (currentUser.isAnonymous ? 'Guest Reader' : 'Helix Member'))) || '',
       uid: (currentUser && currentUser.uid) || '',
-      isAdmin: isAdminClaim,
+      devSignedIn: Boolean(devCurrentUser),
+      devUid: (devCurrentUser && devCurrentUser.uid) || '',
+      devSessionExpiresAt,
+      devSessionRemainingMs: getDeveloperSessionRemainingMs(),
+      isAdmin: isDeveloperAuthorized(),
       adminClaimChecked,
       hasPendingLink: Boolean(pendingLinkData && pendingLinkData.credential),
       lastConnectedAt,
@@ -1063,17 +1190,67 @@
     }
   }
 
+  async function authenticateDeveloper(email, password) {
+    await init();
+    if (!devAuthInst) {
+      throw new Error('Firebase Developer Authentication is not configured for helix-reader-v2.');
+    }
+    const cleanEmail = String(email || '').trim();
+    const pw = String(password || '');
+    if (!cleanEmail || !cleanEmail.includes('@') || pw.length < 6) {
+      throw new Error('Enter your authorized developer email and password (minimum 6 characters).');
+    }
+    try {
+      let signedUser = null;
+      if (devAuthInst.currentUser && devAuthInst.currentUser.email && devAuthInst.currentUser.email.toLowerCase() === cleanEmail.toLowerCase()) {
+        const cred = global.firebase.auth.EmailAuthProvider.credential(cleanEmail, pw);
+        const res = await devAuthInst.currentUser.reauthenticateWithCredential(cred);
+        signedUser = res.user;
+      } else {
+        const res = await devAuthInst.signInWithEmailAndPassword(cleanEmail, pw);
+        signedUser = res.user;
+      }
+      const tokenRes = await signedUser.getIdTokenResult(true);
+      const claims = (tokenRes && tokenRes.claims) || {};
+      if (!hasRoleClaim(claims)) {
+        const rejectedUid = signedUser.uid;
+        await devAuthInst.signOut().catch(() => {});
+        devCurrentUser = null;
+        devIsAuthorizedClaim = false;
+        devSessionExpiresAt = 0;
+        emitTel('WARNING', 'Security', 'DEV_AUTH_DENIED', `Rejected non-developer account attempt (UID missing admin/developer claim)`);
+        const err = new Error(`Access denied: Firebase account verified (UID: ${rejectedUid}), but lacks server-assigned admin/developer Custom Claim.`);
+        err.code = 'auth/missing-developer-claim';
+        err.uid = rejectedUid;
+        throw err;
+      }
+      devCurrentUser = signedUser;
+      devIsAuthorizedClaim = true;
+      devSessionExpiresAt = Date.now() + DEV_SESSION_TTL_MS;
+      notifyAuthListeners();
+      emitTel('SUCCESS', 'Security', 'DEV_AUTH_OK', 'Authorized developer session started via Firebase Custom Claims');
+      return { ok: true, uid: signedUser.uid, claims, expiresAt: devSessionExpiresAt };
+    } catch (err) {
+      if (err && err.code === 'auth/missing-developer-claim') throw err;
+      emitTel('WARNING', 'Security', 'DEV_AUTH_DENIED', `Developer authentication failed (${err?.code || 'invalid_credentials'})`);
+      throw new Error(friendlyAuthError(err));
+    }
+  }
+
   function subscribeAdminLiveTelemetry(onEvents, onError) {
-    if (!rtdbInst || !currentUser) {
-      if (typeof onError === 'function') onError(new Error('Firebase Realtime Database is not connected.'));
+    const ctx = getPrivilegedRtdbContext();
+    if (!ctx) {
+      if (typeof onError === 'function') {
+        onError(new Error('Administrator privilege denied: Sign in with an authorized Firebase developer account (admin/developer Custom Claim required).'));
+      }
       return () => {};
     }
-    if (!isAdminClaim) {
-      if (typeof onError === 'function') onError(new Error('Administrator privilege denied: Firebase Auth Custom Claim (admin=true) is required.'));
-      return () => {};
-    }
-    const ref = rtdbInst.ref('telemetry_live/events').limitToLast(250);
+    const ref = ctx.rtdb.ref('telemetry_live/events').limitToLast(250);
     const handler = (snap) => {
+      if (!isDeveloperAuthorized()) {
+        try { ref.off('value', handler); } catch (_) {}
+        return;
+      }
       const val = snap.val() || {};
       const list = Object.entries(val).map(([key, item]) => ({ ...item, _fbKey: key })).reverse();
       if (typeof onEvents === 'function') onEvents(list);
@@ -1082,16 +1259,28 @@
       if (typeof onError === 'function') onError(err);
     };
     ref.on('value', handler, errHandler);
-    return () => ref.off('value', handler);
+    const unsub = () => {
+      try { ref.off('value', handler); } catch (_) {}
+      activeAdminTelemetryUnsubs.delete(unsub);
+    };
+    activeAdminTelemetryUnsubs.add(unsub);
+    return unsub;
   }
 
   function subscribeAdminLivePresence(onPresence, onError) {
-    if (!rtdbInst || !currentUser || !isAdminClaim) {
-      if (typeof onError === 'function') onError(new Error('Administrator privilege denied: Firebase Auth Custom Claim (admin=true) is required.'));
+    const ctx = getPrivilegedRtdbContext();
+    if (!ctx) {
+      if (typeof onError === 'function') {
+        onError(new Error('Administrator privilege denied: Firebase Auth Custom Claim (admin/developer) is required.'));
+      }
       return () => {};
     }
-    const ref = rtdbInst.ref('telemetry_live/presence');
+    const ref = ctx.rtdb.ref('telemetry_live/presence');
     const handler = (snap) => {
+      if (!isDeveloperAuthorized()) {
+        try { ref.off('value', handler); } catch (_) {}
+        return;
+      }
       const val = snap.val() || {};
       const sessions = Object.values(val);
       if (typeof onPresence === 'function') onPresence(sessions);
@@ -1100,14 +1289,20 @@
       if (typeof onError === 'function') onError(err);
     };
     ref.on('value', handler, errHandler);
-    return () => ref.off('value', handler);
+    const unsub = () => {
+      try { ref.off('value', handler); } catch (_) {}
+      activeAdminTelemetryUnsubs.delete(unsub);
+    };
+    activeAdminTelemetryUnsubs.add(unsub);
+    return unsub;
   }
 
   async function clearAdminRemoteTelemetry() {
-    if (!rtdbInst || !currentUser || !isAdminClaim) {
-      throw new Error('Unauthorized: Server-verified admin custom claim is required to clear centralized telemetry.');
+    const ctx = getPrivilegedRtdbContext();
+    if (!ctx) {
+      throw new Error('Unauthorized: Server-verified admin/developer custom claim is required to clear centralized telemetry.');
     }
-    await rtdbInst.ref('telemetry_live/events').remove();
+    await ctx.rtdb.ref('telemetry_live/events').remove();
     emitTel('INFO', 'Firebase', 'REMOTE_LOGS_CLEARED', 'Admin cleared centralized RTDB telemetry stream');
     return true;
   }
@@ -1183,6 +1378,10 @@
     getStatus,
     saveRuntimeConfig,
     refreshTokenAndClaims,
+    isDeveloperAuthorized,
+    getDeveloperSessionRemainingMs,
+    authenticateDeveloper,
+    exitDeveloperSession,
     subscribeAuth,
     subscribeSyncStatus,
     getSyncDiagnostics,

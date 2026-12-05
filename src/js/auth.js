@@ -398,6 +398,7 @@
 
   async function logoutUser() {
     if (global.HelixFirebase) {
+      await global.HelixFirebase.exitDeveloperSession().catch(() => {});
       await global.HelixFirebase.signOut().catch(() => {});
     }
     if (global.HelixTelemetry) {

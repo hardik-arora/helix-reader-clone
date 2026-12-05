@@ -34,6 +34,7 @@ if (!admin.apps.length) {
   });
 }
 
-await admin.auth().setCustomUserClaims(uid, { admin: grantArg });
+const existing = (await admin.auth().getUser(uid)).customClaims || {};
+await admin.auth().setCustomUserClaims(uid, { ...existing, admin: grantArg, developer: grantArg });
 const updated = await admin.auth().getUser(uid);
 console.log(`Updated custom claims for ${updated.uid} (${updated.email || 'no-email'}):`, updated.customClaims);

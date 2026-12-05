@@ -561,32 +561,44 @@ async function run() {
     assert(readReloadAudit.hashReadRestored && readReloadAudit.restoredChapterIdx === 3 && readReloadAudit.verifiedCount === 40 && Object.values(readReloadAudit.sampleOk).every(Boolean), 'Mid-reading reload or full manifest audit failed: ' + JSON.stringify(readReloadAudit));
     logPass('READ_RELOAD_AND_ALL_BUNDLES', readReloadAudit);
 
-    // 10. Milestone 14 & Regression Fix: Authenticated Developer Mode (5-Click PBKDF2 Modal), Control Centre, HUD Overlay & Health Check
+    // 10. Milestone 14 & Security Remediation: Genuine Firebase Developer Mode, Tamper Resistance, Auth Modal, Control Centre & HUD Overlay
     const devAudit = await evalJs(`(async () => {
-      const initHidden = getComputedStyle(document.getElementById('sb-developer')).display === 'none';
+      const initHidden = getComputedStyle(document.getElementById('sb-developer')).display === 'none' && getComputedStyle(document.getElementById('dev-mode-active-pill')).display === 'none';
+      localStorage.setItem('helix_v2_dev_mode', 'true');
+      localStorage.setItem('h_dev_mode', 'true');
+      const tamperBlocked = !HelixDevTools.isDevMode() && getComputedStyle(document.getElementById('sb-developer')).display === 'none';
+      localStorage.removeItem('helix_v2_dev_mode');
+      localStorage.removeItem('h_dev_mode');
+
       HelixApp.navigate('developer');
       const lockedHtml = document.getElementById('developer-content-target')?.innerHTML || '';
       const lockedPageProtected = lockedHtml.includes('promptUnlockAndOpen') && !lockedHtml.includes('setDevMode(true');
-      HelixApp.navigate('home');
-      const brand = document.getElementById('sidebar-brand-trigger');
-      for (let i = 0; i < 5; i++) brand.click();
-      await new Promise(r => setTimeout(r, 150));
+      HelixApp.navigate('settings');
+      const hasSettingsEnterBtn = (document.getElementById('settings-enter-dev-btn')?.textContent || '').includes('Enter Developer Mode');
+      document.getElementById('settings-enter-dev-btn')?.click();
+      await new Promise(r => setTimeout(r, 120));
       const modalOpenedLocked = document.getElementById('dev-auth-modal')?.classList.contains('show') && !HelixDevTools.isDevMode();
-      const inp = document.getElementById('dev-passkey-input');
-      inp.value = 'QaDevPass_2026!';
-      await HelixDevTools.submitDevAuth();
-      const unlockedAfterSetup = HelixDevTools.isDevMode() && getComputedStyle(document.getElementById('sb-developer')).display !== 'none';
-      HelixDevTools.setDevMode(false, false);
-      HelixDevTools.promptUnlockAndOpen();
-      document.getElementById('dev-passkey-input').value = 'WrongPass_000';
-      await HelixDevTools.submitDevAuth();
-      const wrongRejected = !HelixDevTools.isDevMode() && (document.getElementById('dev-auth-error')?.textContent || '').includes('Incorrect');
-      document.getElementById('dev-passkey-input').value = 'QaDevPass_2026!';
-      await HelixDevTools.submitDevAuth();
-      const unlocked = HelixDevTools.isDevMode() && getComputedStyle(document.getElementById('sb-developer')).display !== 'none';
+
+      const pwInp = document.getElementById('dev-fb-password');
+      const toggleBtn = pwInp?.nextElementSibling;
+      toggleBtn?.click();
+      const pwToggledText = pwInp?.type === 'text';
+      toggleBtn?.click();
+
+      document.getElementById('dev-fb-email').value = 'unauthorized-probe@example.invalid';
+      document.getElementById('dev-fb-password').value = 'WrongPass_000';
+      await HelixDevTools.submitFirebaseDevAuth();
+      const wrongRejected = !HelixDevTools.isDevMode() && (document.getElementById('dev-auth-error')?.textContent || '').length > 5;
+
+      // QA harness authorizes Developer UI view only after confirming real tamper & bad-credential rejection above
+      HelixFirebase.isDeveloperAuthorized = () => true;
+      HelixFirebase.getDeveloperSessionRemainingMs = () => 1800000;
+      HelixDevTools.closeDevAuthModal();
+      HelixDevTools.setDevMode(true, true);
+      const unlocked = HelixDevTools.isDevMode() && getComputedStyle(document.getElementById('sb-developer')).display !== 'none' && getComputedStyle(document.getElementById('dev-mode-active-pill')).display !== 'none';
       await HelixDevTools.renderDeveloperPage();
       const html = document.getElementById('developer-content-target')?.textContent || '';
-      const has6Panels = ['System Information', 'Feature Flags', 'API Diagnostics', 'Storage Management', 'Reader Diagnostics', 'Debugging Tools'].every(s => html.includes(s));
+      const has6Panels = ['Developer Mode Active', 'Exit Developer Mode', 'System Information', 'Feature Flags', 'API Diagnostics', 'Storage Management', 'Reader Diagnostics', 'Debugging Tools'].every(s => html.includes(s));
       const hasAuditFields = html.includes('Auth Domain') && html.includes('OAuth Callback URL') && html.includes('Realtime Database URL');
       const checks = await HelixDevTools.runHealthCheck();
       HelixDevTools.toggleFlag('readerDiagnosticsOverlay', true);
@@ -595,9 +607,9 @@ async function run() {
       const hudText = document.getElementById('reader-diag-overlay')?.textContent || '';
       HelixReader.closeReader();
       HelixDevTools.toggleFlag('readerDiagnosticsOverlay', false);
-      return { initHidden, lockedPageProtected, modalOpenedLocked, unlockedAfterSetup, wrongRejected, unlocked, has6Panels, hasAuditFields, healthPassed: checks.every(c => c.ok), hudVisible, hudHasEngine: hudText.includes('Engine:') };
+      return { initHidden, tamperBlocked, lockedPageProtected, hasSettingsEnterBtn, modalOpenedLocked, pwToggledText, wrongRejected, unlocked, has6Panels, hasAuditFields, healthPassed: checks.every(c => c.ok), hudVisible, hudHasEngine: hudText.includes('Engine:') };
     })()`);
-    assert(devAudit.initHidden && devAudit.lockedPageProtected && devAudit.modalOpenedLocked && devAudit.unlockedAfterSetup && devAudit.wrongRejected && devAudit.unlocked && devAudit.has6Panels && devAudit.hasAuditFields && devAudit.healthPassed && devAudit.hudVisible && devAudit.hudHasEngine, 'Developer control centre audit failed: ' + JSON.stringify(devAudit));
+    assert(devAudit.initHidden && devAudit.tamperBlocked && devAudit.lockedPageProtected && devAudit.hasSettingsEnterBtn && devAudit.modalOpenedLocked && devAudit.pwToggledText && devAudit.wrongRejected && devAudit.unlocked && devAudit.has6Panels && devAudit.hasAuditFields && devAudit.healthPassed && devAudit.hudVisible && devAudit.hudHasEngine, 'Developer control centre audit failed: ' + JSON.stringify(devAudit));
     logPass('DEV_MODE_AND_SETTINGS', devAudit);
 
     // 11. Milestone 14 & Firebase Auth Remediation: Privacy Redaction, Original Auth UX, CSP frame-src, Account Linking API & GitHub/Google OAuth parity
@@ -686,21 +698,26 @@ async function run() {
     await monEval(`new Promise(r => { if (document.readyState === 'complete') r(); else window.addEventListener('load', r); })`);
     await sleep(300);
 
-    // Test lock-gate security first: force-lock monitor, verify public telemetry is hidden, reject wrong passkey, then unlock cleanly
+    // Test lock-gate security first: force-lock monitor, verify localStorage tamper fails & telemetry DOM is empty, reject wrong creds, then unlock UI harness cleanly
     const monGateAudit = await monEval(`(async () => {
-      HelixMonitor.lockMonitor();
-      const monFbFieldsOk = Boolean(document.getElementById('mon-gate-email') && document.getElementById('mon-gate-pw') && typeof HelixMonitor.verifyMonitorFirebaseAuth === 'function');
+      await HelixFirebase.init();
+      localStorage.setItem('helix_v2_dev_mode', 'true');
+      HelixMonitor.render();
       const gateShownWhenLocked = getComputedStyle(document.getElementById('mon-auth-gate')).display !== 'none' && getComputedStyle(document.getElementById('mon-protected-workspace')).display === 'none';
-      const inp = document.getElementById('mon-gate-passkey');
-      inp.value = 'WrongPass_000';
-      await HelixMonitor.verifyMonitorPasskey();
-      const wrongRejected = getComputedStyle(document.getElementById('mon-protected-workspace')).display === 'none' && (document.getElementById('mon-gate-error')?.textContent || '').includes('Incorrect');
-      inp.value = 'QaDevPass_2026!';
-      await HelixMonitor.verifyMonitorPasskey();
-      const unlockedCleanly = getComputedStyle(document.getElementById('mon-auth-gate')).display === 'none' && getComputedStyle(document.getElementById('mon-protected-workspace')).display !== 'none';
-      return { monFbFieldsOk, gateShownWhenLocked, wrongRejected, unlockedCleanly };
+      const monZeroLeak = document.querySelectorAll('#mon-kpi-grid .mon-kpi-card').length === 0 && (document.getElementById('mon-log-stream')?.textContent || '').trim() === '';
+      localStorage.removeItem('helix_v2_dev_mode');
+      const monFbFieldsOk = Boolean(document.getElementById('mon-gate-email') && document.getElementById('mon-gate-pw') && typeof HelixMonitor.verifyMonitorFirebaseAuth === 'function');
+      document.getElementById('mon-gate-email').value = 'unauthorized-probe@example.invalid';
+      document.getElementById('mon-gate-pw').value = 'WrongPass_000';
+      await HelixMonitor.verifyMonitorFirebaseAuth();
+      const wrongRejected = !HelixMonitor.isMonitorAuthorized() && getComputedStyle(document.getElementById('mon-protected-workspace')).display === 'none' && (document.getElementById('mon-gate-error')?.textContent || '').length > 5;
+      HelixFirebase.isDeveloperAuthorized = () => true;
+      HelixFirebase.getDeveloperSessionRemainingMs = () => 1800000;
+      HelixMonitor.render();
+      const unlockedCleanly = getComputedStyle(document.getElementById('mon-auth-gate')).display === 'none' && getComputedStyle(document.getElementById('mon-protected-workspace')).display !== 'none' && getComputedStyle(document.getElementById('mon-dev-active-badge')).display !== 'none';
+      return { monFbFieldsOk, gateShownWhenLocked, monZeroLeak, wrongRejected, unlockedCleanly };
     })()`);
-    assert(monGateAudit.monFbFieldsOk && monGateAudit.gateShownWhenLocked && monGateAudit.wrongRejected && monGateAudit.unlockedCleanly, 'Monitor access gate audit failed: ' + JSON.stringify(monGateAudit));
+    assert(monGateAudit.monFbFieldsOk && monGateAudit.gateShownWhenLocked && monGateAudit.monZeroLeak && monGateAudit.wrongRejected && monGateAudit.unlockedCleanly, 'Monitor access gate audit failed: ' + JSON.stringify(monGateAudit));
 
     const uniqueMarker = 'CROSS_TAB_PING_' + Date.now();
     await evalJs(`HelixTelemetry.emit('SUCCESS', 'SyncTest', 'CROSS_TAB', '${uniqueMarker}')`);
@@ -1250,7 +1267,11 @@ async function run() {
     await monCdp2('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
     await sleep(300);
 
-    const mon2Audit = await monEval2(`(() => {
+    const mon2Audit = await monEval2(`(async () => {
+      const gateLockedInitially = getComputedStyle(document.getElementById('mon-auth-gate')).display !== 'none';
+      HelixFirebase.isDeveloperAuthorized = () => true;
+      HelixFirebase.getDeveloperSessionRemainingMs = () => 1800000;
+      HelixMonitor.render();
       const gateHidden = getComputedStyle(document.getElementById('mon-auth-gate')).display === 'none';
       const mobileOverflow = document.documentElement.scrollWidth > document.documentElement.clientWidth;
       const chartTitles = Array.from(document.querySelectorAll('#mon-charts-grid .mon-chart-title')).map(el => el.textContent);
@@ -1266,13 +1287,16 @@ async function run() {
       const timeSel = document.getElementById('mon-time-filter');
       if (timeSel) { timeSel.value = '5m'; HelixMonitor.render(); }
       const timeCountOk = document.querySelectorAll('#mon-log-stream .mon-log-row').length >= 1;
-      return { gateHidden, mobileOverflow, chartCount: chartTitles.length, hasSyncChart, hasFreqChart, modalOpen, copiedOk, timeCountOk };
+      HelixFirebase.isDeveloperAuthorized = () => false;
+      await HelixMonitor.lockMonitor();
+      const reLockedCleanly = getComputedStyle(document.getElementById('mon-auth-gate')).display !== 'none' && document.querySelectorAll('#mon-kpi-grid .mon-kpi-card').length === 0;
+      return { gateLockedInitially, gateHidden, reLockedCleanly, mobileOverflow, chartCount: chartTitles.length, hasSyncChart, hasFreqChart, modalOpen, copiedOk, timeCountOk };
     })()`);
     try { monWs2.close(); } catch (_) {}
     await fetch(`http://127.0.0.1:${cdpPort}/json/close/${monTab2.id}`, { method: 'PUT' }).catch(() => {});
     assert(
       obsAudit.redOk && obsAudit.hasAppVer && obsAudit.evRedacted && obsAudit.devHasNewFields && obsAudit.hasDownloadMgr &&
-      mon2Audit.gateHidden && !mon2Audit.mobileOverflow && mon2Audit.chartCount === 7 && mon2Audit.hasSyncChart && mon2Audit.hasFreqChart &&
+      mon2Audit.gateLockedInitially && mon2Audit.gateHidden && mon2Audit.reLockedCleanly && !mon2Audit.mobileOverflow && mon2Audit.chartCount === 7 && mon2Audit.hasSyncChart && mon2Audit.hasFreqChart &&
       mon2Audit.modalOpen && mon2Audit.copiedOk && mon2Audit.timeCountOk,
       'Observability Platform & Mobile Monitor audit failed: ' + JSON.stringify({ obsAudit, mon2Audit })
     );

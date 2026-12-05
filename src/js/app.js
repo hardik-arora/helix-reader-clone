@@ -2388,11 +2388,17 @@
       </div>
 
       <div class="editorial-card" style="margin-top:1.25rem;">
-        <h3 class="section-heading" style="margin-bottom:0.35rem;">Developer &amp; Observability Tools</h3>
-        <p style="font-size:0.85rem; color:var(--text2); margin-bottom:0.85rem;">Access local Developer Mode diagnostics, feature flags, provider API health checks, and the cross-tab Live Telemetry Monitor. You can also click the Helix Reader sidebar logo 5 times quickly to toggle Developer Mode.</p>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.35rem;">
+          <h3 class="section-heading">Developer Access</h3>
+          ${global.HelixDevTools && global.HelixDevTools.isDevMode() ? '<span class="status-tag" style="border-color:var(--accent); color:var(--accent);">🛠️ Developer Mode Active</span>' : ''}
+        </div>
+        <p style="font-size:0.85rem; color:var(--text2); margin-bottom:0.85rem;">Enter Developer Mode using an authorized Firebase developer account (server-verified <code>admin</code> or <code>developer</code> Custom Claim) to inspect diagnostics, feature flags, and live telemetry.</p>
         <div style="display:flex; gap:0.65rem; flex-wrap:wrap; align-items:center;">
-          <button class="btn-secondary btn-sm" onclick="if(window.HelixDevTools){ if(HelixDevTools.isDevMode()){ HelixDevTools.setDevMode(false, false); HelixApp.renderSettingsPage(); } else { HelixDevTools.promptUnlockAndOpen(); } }">${global.HelixDevTools && global.HelixDevTools.isDevMode() ? 'Lock Developer Mode' : 'Unlock Developer Mode'}</button>
-          ${global.HelixDevTools && global.HelixDevTools.isDevMode() ? `<button class="btn-primary btn-sm" onclick="HelixApp.navigate('developer')">Open Developer Settings</button><a class="btn-secondary btn-sm" href="monitor.html" target="_blank" rel="noopener noreferrer">Open Live Monitor ↗</a>` : ''}
+          ${
+            global.HelixDevTools && global.HelixDevTools.isDevMode()
+              ? `<button class="btn-primary btn-sm" onclick="HelixApp.navigate('developer')">Open Developer Settings</button><a class="btn-secondary btn-sm" href="monitor.html" target="_blank" rel="noopener noreferrer">Open Live Monitor ↗</a><button class="btn-secondary btn-sm" style="color:var(--coral);" onclick="HelixDevTools.exitDeveloperMode()">Exit Developer Mode</button>`
+              : `<button class="btn-secondary btn-sm" id="settings-enter-dev-btn" onclick="HelixDevTools?.promptUnlockAndOpen()">Enter Developer Mode</button>`
+          }
         </div>
       </div>
     `;
@@ -2661,6 +2667,9 @@
       global.HelixFirebase.subscribeAuth(async (fbStatus) => {
         if (global.HelixAuth && typeof global.HelixAuth.renderAuthConnectivityStatus === 'function') {
           global.HelixAuth.renderAuthConnectivityStatus();
+        }
+        if (global.HelixDevTools && typeof global.HelixDevTools.syncDevNavVisibility === 'function') {
+          global.HelixDevTools.syncDevNavVisibility();
         }
         if (fbStatus.signedIn) {
           const provId = fbStatus.providerId || '';

@@ -7,111 +7,42 @@
 (function (global) {
   'use strict';
 
-  const DEV_PASSKEY_STORAGE = 'helix_v2_dev_passkey';
   const APP_VERSION = '2.4.0';
-  const BUILD_VERSION = '2026.12.03-helix-v2';
-  const GIT_COMMIT = 'helix-v2 (clone-isolated)';
+  const BUILD_VERSION = '2026.12.05-helix-v2';
+  const GIT_COMMIT = 'helix-v2 (helix-reader-v2)';
 
   let logoClicks = 0;
   let logoResetTimer = null;
   let uptimeTimer = null;
-
-  function getSavedPasskeyRecord() {
-    try {
-      const raw = global.localStorage.getItem(DEV_PASSKEY_STORAGE);
-      return raw ? JSON.parse(raw) : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  function hasDevPasskey() {
-    const rec = getSavedPasskeyRecord();
-    return Boolean(rec && rec.passwordHash && rec.passwordSalt);
-  }
-
-  async function configureOrVerifyPasskey(passkeyInput) {
-    const val = String(passkeyInput || '').trim();
-    if (val.length < 6) {
-      throw new Error('Developer passkey must be at least 6 characters.');
-    }
-    const existing = getSavedPasskeyRecord();
-    if (!existing) {
-      const derived = await global.HelixSecurity.hashPassword(val);
-      const record = { passwordHash: derived.hash, passwordSalt: derived.salt, alg: derived.alg, createdAt: new Date().toISOString() };
-      global.localStorage.setItem(DEV_PASSKEY_STORAGE, JSON.stringify(record));
-      return { ok: true, setup: true };
-    }
-    const ok = await global.HelixSecurity.verifyPassword(val, existing);
-    if (!ok) {
-      if (global.HelixTelemetry) {
-        global.HelixTelemetry.emit('WARNING', 'Security', 'DEV_AUTH_DENIED', 'Rejected invalid developer passkey attempt');
-      }
-      throw new Error('Access denied: Incorrect developer passkey.');
-    }
-    return { ok: true, setup: false };
-  }
+  let devExpiryWatcher = null;
 
   function closeDevAuthModal() {
     const modal = document.getElementById('dev-auth-modal');
     if (modal) modal.classList.remove('show');
-    const inp = document.getElementById('dev-passkey-input');
-    if (inp) inp.value = '';
+    const pwInp = document.getElementById('dev-fb-password');
+    if (pwInp) pwInp.value = '';
   }
 
   function promptUnlockAndOpen() {
-    const fbStatus = global.HelixFirebase && global.HelixFirebase.getStatus();
-    if (fbStatus && fbStatus.isAdmin) {
-      setDevMode(true, true);
+    if (isDevMode()) {
+      global.HelixApp?.navigate('developer');
       return;
     }
     const modal = document.getElementById('dev-auth-modal');
-    const desc = document.getElementById('dev-auth-desc');
-    const btn = document.getElementById('dev-auth-submit-btn');
     const errEl = document.getElementById('dev-auth-error');
+    const pwInp = document.getElementById('dev-fb-password');
     if (errEl) errEl.textContent = '';
-    if (!modal) {
-      return;
-    }
-    const configured = hasDevPasskey();
-    if (desc) {
-      desc.textContent = configured
-        ? 'Enter your clone PBKDF2-SHA256 Developer Passkey (or sign in with a Firebase Admin Custom Claim account) to unlock Developer Tools.'
-        : 'No local Developer Passkey is configured yet. Create a private clone Developer Passkey (min 6 characters, stored salted PBKDF2-SHA256) to protect Developer Settings & Local Monitor.';
-    }
-    if (btn) btn.textContent = configured ? 'Verify & Unlock' : 'Save Passkey & Unlock';
+    if (pwInp) pwInp.value = '';
+    if (!modal) return;
+    const fbStatus = global.HelixFirebase && global.HelixFirebase.getStatus();
     const uidHint = document.getElementById('dev-auth-uid-hint');
     if (uidHint) {
       uidHint.textContent = (fbStatus && fbStatus.signedIn && !fbStatus.isAnonymous)
-        ? `Signed into Firebase UID: ${fbStatus.uid} (Admin claim: ${fbStatus.isAdmin ? 'YES' : 'NO — grant via set_admin_claim.mjs'})`
-        : 'Sign in with a Firebase Admin account (custom claim admin=true) to access centralized RTDB logs.';
+        ? `Current reader UID: ${fbStatus.uid} · Developer authorization requires server-assigned admin or developer Custom Claims.`
+        : 'Requires a Firebase email/password account provisioned via scripts/set_admin_claim.mjs (admin: true).';
     }
     modal.classList.add('show');
-    setTimeout(() => document.getElementById('dev-passkey-input')?.focus(), 40);
-  }
-
-  async function verifyAdminAndUnlockFromFirebase() {
-    const errEl = document.getElementById('dev-auth-error');
-    const uidHint = document.getElementById('dev-auth-uid-hint');
-    if (!global.HelixFirebase) throw new Error('Firebase module not initialized.');
-    const claims = await global.HelixFirebase.refreshTokenAndClaims();
-    const st = global.HelixFirebase.getStatus();
-    if (claims && claims.isAdmin) {
-      closeDevAuthModal();
-      setDevMode(true, true);
-      if (global.HelixTelemetry) {
-        global.HelixTelemetry.emit('SUCCESS', 'Security', 'DEV_AUTH_OK', 'Verified Firebase Admin Custom Claim & unlocked Developer Mode');
-      }
-      return true;
-    }
-    const uidText = st.uid ? ` Your Firebase UID is ${st.uid}. Grant admin claim via: node scripts/set_admin_claim.mjs ${st.uid} true` : '';
-    if (uidHint && st.uid) {
-      uidHint.textContent = `Signed into Firebase UID: ${st.uid} (No admin claim yet). Run: node scripts/set_admin_claim.mjs ${st.uid} true`;
-    }
-    const msg = `Firebase account authenticated, but Admin Custom Claim (admin === true) is missing.${uidText}`;
-    if (errEl) errEl.textContent = msg;
-    global.HelixApp?.showNotification('Signed in, but account lacks admin === true claim.');
-    return false;
+    setTimeout(() => document.getElementById('dev-fb-email')?.focus(), 40);
   }
 
   async function submitFirebaseDevAuth(e) {
@@ -119,78 +50,92 @@
     const email = (document.getElementById('dev-fb-email')?.value || '').trim();
     const pw = document.getElementById('dev-fb-password')?.value || '';
     const errEl = document.getElementById('dev-auth-error');
+    const uidHint = document.getElementById('dev-auth-uid-hint');
     if (errEl) errEl.textContent = '';
     try {
-      await global.HelixFirebase.signInWithEmail(email, pw);
-      return await verifyAdminAndUnlockFromFirebase();
-    } catch (err) {
-      if (errEl) errEl.textContent = err.message || 'Firebase authentication failed.';
-      return false;
-    }
-  }
-
-  async function unlockWithGoogleAdmin() {
-    const errEl = document.getElementById('dev-auth-error');
-    if (errEl) errEl.textContent = '';
-    try {
-      const user = await global.HelixFirebase.signInWithGoogle();
-      if (user) {
-        return await verifyAdminAndUnlockFromFirebase();
-      }
-      return false;
-    } catch (err) {
-      if (errEl) errEl.textContent = err.message || 'Google Admin sign-in failed.';
-      return false;
-    }
-  }
-
-  async function submitDevAuth(e) {
-    if (e) e.preventDefault();
-    const inp = document.getElementById('dev-passkey-input');
-    const errEl = document.getElementById('dev-auth-error');
-    if (errEl) errEl.textContent = '';
-    try {
-      const res = await configureOrVerifyPasskey(inp ? inp.value : '');
+      await global.HelixFirebase.authenticateDeveloper(email, pw);
       closeDevAuthModal();
       setDevMode(true, true);
-      if (global.HelixTelemetry) {
-        global.HelixTelemetry.emit('SUCCESS', 'Security', 'DEV_AUTH_OK', res.setup ? 'Configured clone developer passkey & unlocked Dev Mode' : 'Verified developer passkey & unlocked Dev Mode');
-      }
+      startExpiryWatcher();
       return true;
     } catch (err) {
-      if (errEl) errEl.textContent = err.message || 'Verification failed.';
-      global.HelixApp?.showNotification(err.message || 'Verification failed.');
+      if (errEl) errEl.textContent = err.message || 'Developer authorization failed.';
+      if (uidHint && err && err.uid) {
+        uidHint.textContent = `Provision role locally: export GOOGLE_APPLICATION_CREDENTIALS=... && node scripts/set_admin_claim.mjs ${err.uid} true`;
+      }
+      global.HelixApp?.showNotification(err.message || 'Developer authorization failed.');
       return false;
     }
   }
 
-  function isDevMode() {
-    return global.HelixTelemetry ? global.HelixTelemetry.isDevModeEnabled() : false;
+  function startExpiryWatcher() {
+    clearInterval(devExpiryWatcher);
+    devExpiryWatcher = setInterval(() => {
+      if (!global.HelixFirebase) return;
+      const rem = global.HelixFirebase.getDeveloperSessionRemainingMs();
+      if (rem <= 0) {
+        clearInterval(devExpiryWatcher);
+        exitDeveloperMode(true);
+      } else {
+        const expEl = document.getElementById('dev-session-remaining');
+        if (expEl) expEl.textContent = `${Math.max(1, Math.ceil(rem / 60000))}m remaining`;
+      }
+    }, 5000);
   }
 
-  function syncDevNavVisibility() {
-    const active = isDevMode();
-    ['sb-developer', 'dropdown-dev-settings', 'dropdown-dev-monitor', 'mb-more-developer'].forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) el.style.display = active ? '' : 'none';
-    });
-  }
-
-  function setDevMode(enabled, navigateToDev = false) {
-    if (global.HelixTelemetry) {
-      global.HelixTelemetry.setDevModeEnabled(Boolean(enabled));
+  async function exitDeveloperMode(expired = false) {
+    clearInterval(devExpiryWatcher);
+    devExpiryWatcher = null;
+    if (global.HelixFirebase && typeof global.HelixFirebase.exitDeveloperSession === 'function') {
+      await global.HelixFirebase.exitDeveloperSession();
     }
     syncDevNavVisibility();
     if (global.HelixApp) {
       global.HelixApp.showNotification(
-        enabled
-          ? 'Developer Mode activated — Developer Settings & Live Monitor unlocked.'
-          : 'Developer Mode deactivated.'
+        expired
+          ? 'Developer session expired — reauthentication required.'
+          : 'Exited Developer Mode & revoked privileged telemetry session.'
       );
-      if (enabled && navigateToDev) {
-        global.HelixApp.navigate('developer');
-      } else if (!enabled && global.HelixApp.currentPage === 'developer') {
+      if (global.HelixApp.currentPage === 'developer') {
         global.HelixApp.navigate('settings');
+      } else if (global.HelixApp.currentPage === 'settings') {
+        global.HelixApp.renderSettingsPage();
+      }
+    }
+  }
+
+  function isDevMode() {
+    return Boolean(global.HelixFirebase && typeof global.HelixFirebase.isDeveloperAuthorized === 'function' && global.HelixFirebase.isDeveloperAuthorized());
+  }
+
+  function syncDevNavVisibility() {
+    const active = isDevMode();
+    ['sb-developer', 'dropdown-dev-settings', 'dropdown-dev-monitor', 'mb-more-developer', 'dev-mode-active-pill'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.style.display = active ? (id === 'dev-mode-active-pill' ? 'inline-flex' : '') : 'none';
+      }
+    });
+  }
+
+  function setDevMode(enabled, navigateToDev = false) {
+    if (!enabled) {
+      exitDeveloperMode(false);
+      return;
+    }
+    if (!isDevMode()) {
+      promptUnlockAndOpen();
+      return;
+    }
+    if (global.HelixTelemetry) {
+      global.HelixTelemetry.setDevModeEnabled(true);
+    }
+    syncDevNavVisibility();
+    startExpiryWatcher();
+    if (global.HelixApp) {
+      global.HelixApp.showNotification('Developer Mode Active — privileged diagnostics unlocked.');
+      if (navigateToDev) {
+        global.HelixApp.navigate('developer');
       } else if (global.HelixApp.currentPage === 'settings') {
         global.HelixApp.renderSettingsPage();
       }
@@ -381,13 +326,13 @@
     target.innerHTML = `
       <div class="welcome-banner" style="margin-bottom:1.25rem;">
         <div>
-          <div class="welcome-eyebrow">Developer Control Centre · Clone Isolation Active</div>
+          <div class="welcome-eyebrow">🛠️ Developer Mode Active · <span id="dev-session-remaining">${fbStatus.devSessionRemainingMs ? Math.max(1, Math.ceil(fbStatus.devSessionRemainingMs / 60000)) + 'm remaining' : 'Verified Session'}</span></div>
           <h1 class="section-heading-lg">Developer Settings</h1>
-          <p class="welcome-sub">Local browser diagnostics, non-security feature flags, federated provider probes, and sanitized observability tools.</p>
+          <p class="welcome-sub">Authenticated clone diagnostics, server-verified Firebase health, feature flags, API probes, and sanitized observability tools.</p>
         </div>
         <div style="display:flex; gap:0.55rem; flex-wrap:wrap;">
           <a class="btn-primary btn-sm" href="monitor.html" target="_blank" rel="noopener noreferrer">Open Live Monitor ↗</a>
-          <button class="btn-secondary btn-sm" onclick="HelixDevTools.setDevMode(false, false)">Disable Dev Mode</button>
+          <button class="btn-secondary btn-sm" onclick="HelixDevTools.exitDeveloperMode()">Exit Developer Mode</button>
         </div>
       </div>
 
@@ -774,12 +719,9 @@
   global.HelixDevTools = {
     isDevMode,
     setDevMode,
-    hasDevPasskey,
-    configureOrVerifyPasskey,
+    exitDeveloperMode,
     promptUnlockAndOpen,
-    submitDevAuth,
     submitFirebaseDevAuth,
-    unlockWithGoogleAdmin,
     closeDevAuthModal,
     syncDevNavVisibility,
     handleLogoClick,

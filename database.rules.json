@@ -4,17 +4,17 @@
     ".write": false,
     "telemetry_live": {
       "events": {
-        ".read": "auth != null && auth.token.admin === true",
+        ".read": "auth != null && (auth.token.admin === true || auth.token.developer === true)",
         "$eventId": {
-          ".write": "(auth != null && auth.token.admin === true) || (auth != null && !data.exists() && newData.exists() && newData.child('uid').val() === auth.uid)",
-          ".validate": "!newData.exists() || (newData.hasChildren(['uid', 'correlationId', 'severity', 'component', 'category', 'description', 'serverTimestamp']) && newData.child('description').isString() && newData.child('description').val().length <= 350 && !newData.hasChild('email') && !newData.hasChild('password') && !newData.hasChild('token') && !newData.hasChild('rawQuery') && !newData.hasChild('note') && !newData.hasChild('highlight') && !newData.hasChild('content'))"
+          ".write": "(auth != null && (auth.token.admin === true || auth.token.developer === true)) || (auth != null && !data.exists() && newData.exists() && newData.child('uid').val() === auth.uid)",
+          ".validate": "!newData.exists() || (newData.hasChildren(['uid', 'correlationId', 'severity', 'component', 'category', 'description', 'serverTimestamp']) && newData.child('description').isString() && newData.child('description').val().length <= 350 && !newData.hasChild('email') && !newData.hasChild('password') && !newData.hasChild('pin') && !newData.hasChild('passcode') && !newData.hasChild('secret') && !newData.hasChild('token') && !newData.hasChild('rawQuery') && !newData.hasChild('keystrokes') && !newData.hasChild('note') && !newData.hasChild('highlight') && !newData.hasChild('content'))"
         }
       },
       "presence": {
-        ".read": "auth != null && auth.token.admin === true",
+        ".read": "auth != null && (auth.token.admin === true || auth.token.developer === true)",
         "$sessionId": {
           ".write": "auth != null && (!newData.exists() || newData.child('uid').val() === auth.uid)",
-          ".validate": "!newData.exists() || (newData.hasChildren(['uid', 'correlationId', 'lastSeen']) && !newData.hasChild('email'))"
+          ".validate": "!newData.exists() || (newData.hasChildren(['uid', 'correlationId', 'lastSeen']) && !newData.hasChild('email') && !newData.hasChild('token'))"
         }
       }
     }
