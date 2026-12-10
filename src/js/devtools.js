@@ -110,7 +110,7 @@
 
   function syncDevNavVisibility() {
     const active = isDevMode();
-    ['sb-developer', 'dropdown-dev-settings', 'dropdown-dev-monitor', 'mb-more-developer', 'dev-mode-active-pill'].forEach((id) => {
+    ['sb-developer', 'mb-more-developer', 'dev-mode-active-pill'].forEach((id) => {
       const el = document.getElementById(id);
       if (el) {
         el.style.display = active ? (id === 'dev-mode-active-pill' ? 'inline-flex' : '') : 'none';
@@ -324,11 +324,11 @@
     ];
 
     target.innerHTML = `
-      <div class="welcome-banner" style="margin-bottom:1.25rem;">
+      <div class="welcome-banner dev-tech-header" style="margin-bottom:1.25rem;">
         <div>
-          <div class="welcome-eyebrow">🛠️ Developer Mode Active · <span id="dev-session-remaining">${fbStatus.devSessionRemainingMs ? Math.max(1, Math.ceil(fbStatus.devSessionRemainingMs / 60000)) + 'm remaining' : 'Verified Session'}</span></div>
-          <h1 class="section-heading-lg">Developer Settings</h1>
-          <p class="welcome-sub">Authenticated clone diagnostics, server-verified Firebase health, feature flags, API probes, and sanitized observability tools.</p>
+          <div class="welcome-eyebrow" style="font-family:var(--mono-font);">SYS // Developer Mode Active · <span id="dev-session-remaining">${fbStatus.devSessionRemainingMs ? Math.max(1, Math.ceil(fbStatus.devSessionRemainingMs / 60000)) + 'm remaining' : 'Verified Session'}</span></div>
+          <h1 class="section-heading-lg">Developer Control Centre</h1>
+          <p class="welcome-sub">Server-verified clone diagnostics, Firebase Realtime telemetry pipeline, feature flags, API probes, and storage inspection.</p>
         </div>
         <div style="display:flex; gap:0.55rem; flex-wrap:wrap;">
           <a class="btn-primary btn-sm" href="monitor.html" target="_blank" rel="noopener noreferrer">Open Live Monitor ↗</a>

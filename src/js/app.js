@@ -53,6 +53,8 @@
     slideIdx: 0,
     slideTimer: null,
     featuredBooks: [],
+    activeMood: 'reflective',
+    editorialSelectionIdx: new Date().getDate() % 3,
     quoteIdx: 0,
     searchTimer: null,
     searchAbort: null,
@@ -161,6 +163,7 @@
     const fbStatus = global.HelixFirebase && typeof global.HelixFirebase.getStatus === 'function'
       ? global.HelixFirebase.getStatus()
       : null;
+    const isSignedIn = Boolean(fbStatus && fbStatus.signedIn && !fbStatus.isAnonymous) || (user && user !== 'Guest Reader');
     const safePhoto = fbStatus && fbStatus.signedIn && fbStatus.photoURL
       ? sanitizeUrl(fbStatus.photoURL)
       : '';
@@ -177,6 +180,27 @@
     if (dropXp) dropXp.textContent = `${App.state.xp || 0} XP`;
     if (dropProvider && global.HelixAuth && typeof global.HelixAuth.getActiveProviderLabel === 'function') {
       dropProvider.textContent = global.HelixAuth.getActiveProviderLabel();
+    }
+
+    const actionsEl = document.getElementById('profile-dropdown-actions');
+    if (actionsEl) {
+      if (isSignedIn) {
+        actionsEl.innerHTML = `
+          <button class="dropdown-action-btn" onclick="HelixApp.openMyProfile()">My Profile</button>
+          <button class="dropdown-action-btn" onclick="HelixApp.navigate('library'); HelixApp.closeProfileDropdown();">My Library</button>
+          <button class="dropdown-action-btn" onclick="HelixApp.navigate('activity'); HelixApp.closeProfileDropdown();">Reading Activity</button>
+          <button class="dropdown-action-btn" onclick="HelixApp.navigate('settings'); HelixApp.closeProfileDropdown();">Settings</button>
+          <button class="dropdown-action-btn danger" onclick="HelixAuth.logoutUser(); HelixApp.closeProfileDropdown();">Sign Out</button>
+        `;
+      } else {
+        actionsEl.innerHTML = `
+          <button class="dropdown-action-btn" id="dropdown-auth-btn" onclick="HelixApp.navigate('auth'); HelixAuth.switchAuthTab('login'); HelixApp.closeProfileDropdown();">Sign In</button>
+          <button class="dropdown-action-btn" onclick="HelixApp.navigate('auth'); HelixAuth.switchAuthTab('register'); HelixApp.closeProfileDropdown();">Create Account</button>
+          <button class="dropdown-action-btn" onclick="HelixApp.navigate('library'); HelixApp.closeProfileDropdown();">My Library</button>
+          <button class="dropdown-action-btn" onclick="HelixApp.navigate('activity'); HelixApp.closeProfileDropdown();">Reading Activity</button>
+          <button class="dropdown-action-btn" onclick="HelixApp.navigate('settings'); HelixApp.closeProfileDropdown();">Settings</button>
+        `;
+      }
     }
   };
 
@@ -196,6 +220,24 @@
     if (e) e.stopPropagation();
     const dd = document.getElementById('profile-dropdown');
     if (dd) dd.classList.toggle('show');
+  };
+
+  App.closeProfileDropdown = function () {
+    const dd = document.getElementById('profile-dropdown');
+    if (dd) dd.classList.remove('show');
+  };
+
+  App.openMyProfile = function () {
+    App.closeProfileDropdown();
+    App.navigate('settings');
+    setTimeout(() => {
+      const card = document.getElementById('settings-account-card');
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        card.style.borderColor = 'var(--accent2)';
+        setTimeout(() => { card.style.borderColor = ''; }, 1600);
+      }
+    }, 90);
   };
 
   const HASH_ROUTES = new Set([
@@ -298,6 +340,11 @@
             aria-label="${isFav ? 'Remove from Favorites' : 'Add to Favorites'}"
             onclick="event.stopPropagation(); HelixApp.toggleFavorite(this.dataset.bookId, true)">
             ${isFav ? '♥' : '♡'}
+          </button>
+          <button type="button" class="book-quick-btn" data-book-id="${safeId}"
+            aria-label="Quick preview ${safeTitle}"
+            onclick="event.stopPropagation(); HelixApp.openQuickPreview(this.dataset.bookId);">
+            Quick Preview
           </button>
           <img
             src="${coverSrc}"
@@ -462,36 +509,205 @@
   };
 
   // ── HOME PAGE (All Editorial Sections + Global Search Launch) ──
+  const DAILY_INSPIRATIONS = [
+    { quote: 'One must still have chaos in oneself to be able to give birth to a dancing star.', author: 'Friedrich Nietzsche', source: 'Thus Spoke Zarathustra' },
+    { quote: 'I am not afraid of storms, for I am learning how to sail my ship.', author: 'Louisa May Alcott', source: 'Little Women' },
+    { quote: 'I cannot live without books.', author: 'Thomas Jefferson', source: 'Letter to John Adams, 1815' },
+    { quote: 'Waste no more time arguing about what a good man should be. Be one.', author: 'Marcus Aurelius', source: 'Meditations' },
+    { quote: 'Beware; for I am fearless, and therefore powerful.', author: 'Mary Shelley', source: 'Frankenstein' },
+    { quote: 'I declare after all there is no enjoyment like reading!', author: 'Jane Austen', source: 'Pride and Prejudice' }
+  ];
+
+  const HOME_MOOD_DEFS = [
+    { id: 'reflective', label: 'Philosophical & Reflective', desc: 'Quiet meditations on ethics, solitude, and clarity', genres: ['Philosophy', 'Biography', 'Education'] },
+    { id: 'gothic', label: 'Gothic & Atmospheric', desc: 'Candlelit mystery, psychological tension, and suspense', genres: ['Horror', 'Mystery'] },
+    { id: 'voyage', label: 'Voyages & Epic Worlds', desc: 'High seas, classical odysseys, and frontier expeditions', genres: ['Adventure', 'World Literature', 'History'] },
+    { id: 'romance', label: 'Wit & Romance', desc: 'Timeless social observation, irony, and human devotion', genres: ['Fiction', 'Romance', "Children's Literature"] },
+    { id: 'scientific', label: 'Scientific Wonder', desc: 'Foundational discoveries across astronomy, biology, and physics', genres: ['Science', 'Technology', 'Economics'] },
+    { id: 'poetic', label: 'Poetic & Dramatic', desc: 'Verse, stage drama, and luminous lyric prose', genres: ['Poetry', 'Psychology'] }
+  ];
+
+  const EDITORIAL_FOLIOS = [
+    {
+      tag: 'Curated Folio I',
+      title: 'The Quiet Architecture of Stoic & Inner Life',
+      note: ' Timeless pocket volumes on self-command, natural solitude, and civic thought — each complete and ready for studio reading.',
+      matcher: (b) => ['Philosophy', 'Psychology', 'Education'].includes(b.genre || b.topic),
+      browseGenre: 'Philosophy'
+    },
+    {
+      tag: 'Curated Folio II',
+      title: 'World Literature Across Continents & Centuries',
+      note: 'Verified public-domain translations spanning East Asia, Continental Europe, and the Americas — preserved with translator credits.',
+      matcher: (b) => b.topic === 'World Literature' || (b.continent && b.continent !== 'Europe' && b.continent !== 'North America') || ['Poetry', 'Drama'].includes(b.genre || b.topic),
+      browseGenre: 'World Literature'
+    },
+    {
+      tag: 'Curated Folio III',
+      title: 'The Nineteenth-Century Literary Cabinet',
+      note: 'Gothic masterworks, industrial-era social portraits, and founding adventures from the golden age of print.',
+      matcher: (b) => b.year >= 1800 && b.year <= 1899 && b.public_domain,
+      browseGenre: 'Fiction'
+    }
+  ];
+
+  App.setHomeMood = function (moodId) {
+    App.activeMood = moodId || 'reflective';
+    const shelf = document.getElementById('home-mood-shelf');
+    const descEl = document.getElementById('home-mood-desc');
+    document.querySelectorAll('.home-mood-chip').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.mood === App.activeMood);
+    });
+    const moodDef = HOME_MOOD_DEFS.find((m) => m.id === App.activeMood) || HOME_MOOD_DEFS[0];
+    if (descEl) descEl.textContent = moodDef.desc;
+    if (shelf) {
+      const allBooks = [...App.masterBooks, ...App.customBooks];
+      const matches = allBooks.filter((b) => moodDef.genres.includes(b.genre || b.topic)).slice(0, 10);
+      shelf.innerHTML = matches.map(App.renderBookCard).join('');
+      App.observeLazyCardCovers();
+    }
+  };
+
+  App.cycleEditorialSelection = function (dir = 1) {
+    App.editorialSelectionIdx = ((App.editorialSelectionIdx + dir) % EDITORIAL_FOLIOS.length + EDITORIAL_FOLIOS.length) % EDITORIAL_FOLIOS.length;
+    const host = document.getElementById('home-rotating-folio');
+    if (!host) return;
+    const allBooks = [...App.masterBooks, ...App.customBooks];
+    const folio = EDITORIAL_FOLIOS[App.editorialSelectionIdx];
+    const picks = allBooks.filter(folio.matcher).slice(0, 6);
+    host.innerHTML = `
+      <div>
+        <div class="welcome-eyebrow">${escapeHtml(folio.tag)}</div>
+        <h3 class="section-heading" style="margin-top:0.2rem;">${escapeHtml(folio.title)}</h3>
+        <p style="font-size:0.86rem; color:var(--text2); line-height:1.65; margin:0.65rem 0 1.15rem;">${escapeHtml(folio.note)}</p>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+          <button class="btn-primary btn-sm" onclick="HelixApp.browseByGenre('${escapeHtml(folio.browseGenre)}')">Explore Collection →</button>
+          <button class="shelf-nav-btn" aria-label="Previous editorial selection" onclick="HelixApp.cycleEditorialSelection(-1)">‹</button>
+          <button class="shelf-nav-btn" aria-label="Next editorial selection" onclick="HelixApp.cycleEditorialSelection(1)">›</button>
+        </div>
+      </div>
+      <div class="shelf-row" style="margin:0;">${picks.map(App.renderBookCard).join('')}</div>
+    `;
+    App.observeLazyCardCovers();
+  };
+
+  App.openQuickPreview = async function (bookId) {
+    const modal = document.getElementById('quick-preview-modal');
+    const body = document.getElementById('quick-preview-body');
+    const book = App.findBookById(bookId);
+    if (!modal || !body || !book) return;
+
+    const cover = global.HelixAPI.resolveCoverUrl(book, 'L');
+    const fallbackBg = global.HelixSecurity.getFallbackCoverSvg(book.title, book.author, book.genre || book.topic);
+    const avail = global.HelixCatalog.getAvailabilityLabel ? global.HelixCatalog.getAvailabilityLabel(book) : 'Preview Available';
+    const isFull = Boolean(book.isCustom || book.availabilityStatus === 'full_text' || (book.public_domain && (book.verifiedComplete || book.bundledChapters || book.gutenberg_id || book.wikisource_title || book.archive_id)));
+
+    body.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+        <span class="welcome-eyebrow" style="margin:0;">Quick Edition Preview</span>
+        <button type="button" onclick="HelixApp.closeQuickPreview()" aria-label="Close quick preview">✕</button>
+      </div>
+      <div class="quick-preview-grid">
+        <div class="quick-preview-cover" style="background-image:url('${fallbackBg}'); background-size:cover; background-position:center; overflow:hidden;">
+          <img src="${cover}" alt="${escapeHtml(book.title)}" style="width:100%; height:100%; object-fit:cover; display:block;" onload="this.style.opacity=1" onerror="HelixAPI.onCoverError(this)" data-book-id="${escapeHtml(book.id)}" data-title="${escapeHtml(book.title)}" data-author="${escapeHtml(book.author)}" data-topic="${escapeHtml(book.topic)}" data-size="L" />
+        </div>
+        <div style="min-width:0; text-align:left;">
+          <span class="status-tag ${isFull ? '' : 'preview'}" style="margin-bottom:0.45rem; display:inline-block;">${escapeHtml(avail)} · ${escapeHtml(book.genre || book.topic)}</span>
+          <h3 id="qp-modal-title" style="font-family:var(--heading-font); font-size:1.65rem; font-weight:700; line-height:1.15;">${escapeHtml(book.title)}</h3>
+          <div style="font-size:0.86rem; color:var(--text2); margin-top:0.2rem;">by ${escapeHtml(book.author)}${book.year ? ' · ' + (book.year < 0 ? Math.abs(book.year) + ' BC' : book.year) : ''}${book.language ? ' · ' + escapeHtml(book.language) : ''}</div>
+          <p style="font-size:0.84rem; color:var(--text2); margin-top:0.65rem; line-height:1.6;">${escapeHtml(book.summary || book.description || '')}</p>
+          <div class="quick-preview-excerpt" id="qp-excerpt-box">Loading verified opening passage...</div>
+          <div style="display:flex; gap:0.6rem; flex-wrap:wrap; margin-top:1rem;">
+            ${isFull
+              ? `<button class="btn-primary btn-sm" onclick="HelixApp.closeQuickPreview(); HelixReader.openBook('${escapeJsAttr(book.id)}');">Read Full Book</button>`
+              : `<button class="btn-primary btn-sm" onclick="HelixApp.closeQuickPreview(); HelixReader.openBook('${escapeJsAttr(book.id)}');">Open Overview</button>`}
+            <button class="btn-secondary btn-sm" onclick="HelixApp.closeQuickPreview(); HelixApp.openBookDetails('${escapeJsAttr(book.id)}');">Full Edition Details</button>
+          </div>
+        </div>
+      </div>
+    `;
+    modal.classList.add('show');
+
+    const exBox = document.getElementById('qp-excerpt-box');
+    try {
+      const payload = await global.HelixAPI.fetchLegalFullText(book);
+      if (!exBox) return;
+      if (payload && Array.isArray(payload.chapters) && payload.chapters.length > 0) {
+        const idx = payload.chapters.findIndex((c) =>
+          !/^(front|opening|preface|contents|title|dedication|illustration)/i.test((c.title || '').trim())
+        );
+        const targetIdx = idx >= 0 ? idx : 0;
+        const ch = await global.HelixAPI.ensureChapterLoaded(payload.chapters[targetIdx]);
+        const paras = (ch && Array.isArray(ch.paragraphs) ? ch.paragraphs : [])
+          .filter((p) => p && !p.startsWith('[Illustration') && !/chiswick|charing cross|george allen|preface by/i.test(p) && p.length > 45)
+          .slice(0, 2);
+        if (paras.length > 0) {
+          exBox.innerHTML = `<div style="font-size:0.7rem; font-weight:700; text-transform:uppercase; letter-spacing:0.7px; color:var(--accent2); margin-bottom:0.35rem;">${escapeHtml(ch.title || 'Chapter I')}</div>` +
+            paras.map((p) => `<p style="margin-bottom:0.55rem;">${escapeHtml(p.replace(/_/g, '').slice(0, 420))}${p.length > 420 ? '…' : ''}</p>`).join('');
+          return;
+        }
+      }
+      exBox.textContent = book.excerpt || book.summary || 'Open Edition Details to inspect formats and partner reading options.';
+    } catch (_) {
+      if (exBox) exBox.textContent = book.excerpt || book.summary || 'Preview unavailable offline.';
+    }
+  };
+
+  App.closeQuickPreview = function () {
+    const modal = document.getElementById('quick-preview-modal');
+    if (modal) modal.classList.remove('show');
+  };
+
   App.renderHomePage = function () {
     const allBooks = [...App.masterBooks, ...App.customBooks];
     const user = App.currentUser || 'Guest Reader';
     const completedCount = (App.state.completed || []).length;
     const goal = App.state.readingGoal || 12;
     const goalPct = Math.min(100, Math.round((completedCount / goal) * 100));
+    const dayInsp = DAILY_INSPIRATIONS[new Date().getDate() % DAILY_INSPIRATIONS.length];
 
-    // 1. Welcome Banner + Global Search Launch
+    // 1. Editorial Masthead + Global Search + Daily Reading Inspiration
     const welcomeEl = document.getElementById('home-welcome-target');
     if (welcomeEl) {
       welcomeEl.innerHTML = `
-        <div class="welcome-banner">
+        <div class="editorial-masthead">
           <div>
-            <div class="welcome-eyebrow">Helix Reader · A thousand worlds await.</div>
-            <h1 class="section-heading-lg">Welcome back, ${escapeHtml(user)}</h1>
-            <p class="welcome-sub">Curated world literature, verified public-domain full texts, federated open registries, and your personal reading studio.</p>
+            <div class="welcome-eyebrow">Helix Reader · A thousand worlds await · For ${escapeHtml(user)}</div>
+            <h1 class="masthead-title">Every book is <em>another life.</em></h1>
+            <p class="welcome-sub">Curated unabridged classics, worldwide open-access catalogues, personal EPUB &amp; PDF editions, and a quiet distraction-free studio built for deep reading.</p>
             <form class="welcome-search-form" onsubmit="event.preventDefault(); const q=document.getElementById('home-global-search-input')?.value.trim(); if(q) HelixApp.searchQuery(q); else HelixApp.openGlobalSearch();">
-              <input type="text" id="home-global-search-input" class="welcome-search-input" placeholder="Search global catalogs (title, author, publisher, or ISBN)..." autocomplete="off" />
-              <button type="submit" class="btn-primary btn-sm">Search Global</button>
+              <input type="text" id="home-global-search-input" class="welcome-search-input" placeholder="Search global libraries by title, author, genre, or ISBN..." autocomplete="off"
+                oninput="HelixApp.renderSearchSuggestions(this.value, 'home-hero-suggestions')"
+                onfocus="HelixApp.renderSearchSuggestions(this.value, 'home-hero-suggestions')" />
+              <button type="submit" class="btn-primary">Search Global</button>
+              <div class="search-suggestions-box" id="home-hero-suggestions"></div>
             </form>
+            <div class="masthead-quick-actions">
+              <button class="filter-chip" onclick="HelixApp.activeSearchAvailability='full_text'; HelixApp.navigate('browse');">Verified Full Texts</button>
+              <button class="filter-chip" onclick="HelixApp.navigate('browse')">Browse All</button>
+              <button class="filter-chip" onclick="HelixApp.navigate('importer')">Import EPUB / PDF</button>
+            </div>
           </div>
-          <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
-            <button class="btn-primary" onclick="HelixApp.navigate('browse')">Browse Catalog</button>
-            <button class="btn-secondary" onclick="HelixApp.navigate('importer')">Import Book</button>
-          </div>
+          <aside class="masthead-inspiration" aria-label="Daily Reading Inspiration">
+            <div>
+              <div class="welcome-eyebrow">Daily Reading Inspiration</div>
+              <blockquote class="masthead-quote">“${escapeHtml(dayInsp.quote)}”</blockquote>
+            </div>
+            <div style="font-size:0.78rem; color:var(--text3);">
+              <strong style="color:var(--text2);">${escapeHtml(dayInsp.author)}</strong> · <em>${escapeHtml(dayInsp.source)}</em>
+            </div>
+          </aside>
         </div>
       `;
     }
 
-    // 2. Continue Reading + 3. Reading Challenge (top grid)
+    // 2. Cinematic Featured-Book Hero Carousel
+    const featuredPriority = ['RES-FIC-0020', 'RES-HOR-0043', 'RES-PHI-0013', 'RES-ADV-0046', 'RES-PHI-0012', 'RES-MYS-0041'];
+    const featured = featuredPriority.map((id) => App.findBookById(id)).filter(Boolean);
+    const fallbackFeatured = allBooks.filter((b) => b.public_domain).slice(0, 6);
+    App.initFeaturedSlider(featured.length >= 4 ? featured : fallbackFeatured);
+
+    // 3. Continue Reading + Reading Challenge (Reading Desk row)
     const topGridEl = document.getElementById('home-top-grid');
     if (topGridEl) {
       const activeId = (App.state.reading && App.state.reading[0]) || null;
@@ -505,13 +721,13 @@
                 <img src="${global.HelixAPI.resolveCoverUrl(activeBook)}" alt="${escapeHtml(activeBook.title)}" class="continue-cover" />
                 <div style="flex:1; min-width:0;">
                   <div class="welcome-eyebrow" style="margin-bottom:0.15rem;">Continue Reading</div>
-                  <h3 style="font-family:var(--heading-font); font-size:1.35rem; font-weight:700; line-height:1.2;">${escapeHtml(activeBook.title)}</h3>
+                  <h3 style="font-family:var(--heading-font); font-size:1.45rem; font-weight:700; line-height:1.2;">${escapeHtml(activeBook.title)}</h3>
                   <div style="font-size:0.84rem; color:var(--text2);">by ${escapeHtml(activeBook.author)} · Chapter ${chIdx + 1}</div>
                   <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
-                  <div style="font-size:0.75rem; color:var(--text3); margin-bottom:0.8rem;">${pct}% completed</div>
+                  <div style="font-size:0.75rem; color:var(--text3); margin-bottom:0.85rem;">${pct}% completed</div>
                   <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-                    <button class="btn-primary btn-sm" onclick="HelixReader.openBook('${escapeHtml(activeBook.id)}')">Resume Reading</button>
-                    <button class="btn-secondary btn-sm" onclick="HelixApp.openBookDetails('${escapeHtml(activeBook.id)}')">Book Details</button>
+                    <button class="btn-primary btn-sm" onclick="HelixReader.openBook('${escapeJsAttr(activeBook.id)}')">Resume Reading</button>
+                    <button class="btn-secondary btn-sm" onclick="HelixApp.openBookDetails('${escapeJsAttr(activeBook.id)}')">Book Details</button>
                   </div>
                 </div>
               </div>`;
@@ -519,9 +735,9 @@
         : `
           <div class="editorial-card" style="display:flex; flex-direction:column; justify-content:center;">
             <div class="welcome-eyebrow">Continue Reading</div>
-            <h3 style="font-family:var(--heading-font); font-size:1.4rem; margin-bottom:0.35rem;">Start your next volume</h3>
-            <p style="font-size:0.86rem; color:var(--text2); margin-bottom:1rem;">Open any public-domain classic or import your own EPUB, TXT, or Markdown file to track your progress here.</p>
-            <div><button class="btn-primary btn-sm" onclick="HelixApp.navigate('browse')">Explore Full-Text Books</button></div>
+            <h3 style="font-family:var(--heading-font); font-size:1.45rem; margin-bottom:0.35rem;">Open your next volume</h3>
+            <p style="font-size:0.86rem; color:var(--text2); margin-bottom:1rem;">Begin reading any verified full-text classic or import an EPUB, PDF, or plain-text book to resume smoothly across sessions.</p>
+            <div><button class="btn-primary btn-sm" onclick="HelixApp.navigate('browse')">Explore Full-Text Editions</button></div>
           </div>`;
 
       const challengeHtml = `
@@ -534,14 +750,14 @@
                 <button class="shelf-nav-btn" aria-label="Increase goal" onclick="HelixApp.updateReadingGoal(1)">+</button>
               </div>
             </div>
-            <h3 style="font-family:var(--heading-font); font-size:1.45rem; font-weight:700; margin-top:0.35rem;">${completedCount} of ${goal} books completed</h3>
-            <p style="font-size:0.82rem; color:var(--text2); margin-top:0.2rem;">Personal local reading goal (tracked from books you mark complete).</p>
+            <h3 style="font-family:var(--heading-font); font-size:1.5rem; font-weight:700; margin-top:0.35rem;">${completedCount} of ${goal} books completed</h3>
+            <p style="font-size:0.82rem; color:var(--text2); margin-top:0.2rem;">Personal local reading goal tracked from completed volumes.</p>
           </div>
           <div style="margin-top:1rem;">
             <div class="progress-track"><div class="progress-fill" style="width:${goalPct}%"></div></div>
             <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:var(--text3);">
-              <span>${goalPct}% of goal</span>
-              <span>${(App.state.highlights || []).length} highlights · ${(App.state.vocab || []).length} words</span>
+              <span>${goalPct}% of annual target</span>
+              <span>${(App.state.highlights || []).length} highlights · ${(App.state.vocab || []).length} vocabulary saved</span>
             </div>
           </div>
         </div>`;
@@ -549,11 +765,32 @@
       topGridEl.innerHTML = continueHtml + challengeHtml;
     }
 
-    // 4. Featured Carousel
-    const featured = allBooks.filter((b) => b.public_domain).slice(0, 6);
-    App.initFeaturedSlider(featured.length ? featured : allBooks.slice(0, 6));
+    // 4. Discover by Mood + Rotating Editorial Selection
+    const moodHost = document.getElementById('home-editorial-mood-target');
+    if (moodHost) {
+      moodHost.innerHTML = `
+        <section class="shelf-section">
+          <div class="section-header" style="flex-wrap:wrap;">
+            <div>
+              <h2 class="section-heading">Discover by Mood</h2>
+              <p id="home-mood-desc" style="font-size:0.82rem; color:var(--text3);">${escapeHtml((HOME_MOOD_DEFS.find((m) => m.id === App.activeMood) || HOME_MOOD_DEFS[0]).desc)}</p>
+            </div>
+            <div class="filters-row" style="margin-top:0;">
+              ${HOME_MOOD_DEFS.map((m) => `<button class="filter-chip home-mood-chip ${App.activeMood === m.id ? 'active' : ''}" data-mood="${escapeHtml(m.id)}" onclick="HelixApp.setHomeMood(this.dataset.mood)">${escapeHtml(m.label)}</button>`).join('')}
+            </div>
+          </div>
+          <div class="shelf-row" id="home-mood-shelf"></div>
+        </section>
 
-    // 5. Popular Classics Shelf (sorted honestly by verified bundled completeness & chapter richness)
+        <section class="shelf-section">
+          <div class="editorial-folio-grid" id="home-rotating-folio"></div>
+        </section>
+      `;
+      App.setHomeMood(App.activeMood);
+      App.cycleEditorialSelection(0);
+    }
+
+    // 5. Verified Complete Classics Shelf (strictly ranked by real verified completeness & bundled chapter richness)
     const classicsEl = document.getElementById('home-shelf-classics');
     if (classicsEl) {
       const classics = allBooks
@@ -562,14 +799,52 @@
       classicsEl.innerHTML = classics.slice(0, 12).map(App.renderBookCard).join('');
     }
 
-    // 6. Recently Added Books (Custom imports first, then latest catalog additions)
+    // 6. Explore World Literature & Curated Bookshelves
+    const shelvesEl = document.getElementById('home-showcase-shelves');
+    if (shelvesEl) {
+      const shelfDefs = [
+        {
+          id: 'world',
+          title: 'Explore World Literature',
+          genreFilter: 'World Literature',
+          matcher: (b) => b.topic === 'World Literature' || (b.continent && b.continent !== 'North America')
+        },
+        {
+          id: 'philosophy',
+          title: 'Great Minds & Philosophy',
+          genreFilter: 'Philosophy',
+          matcher: (b) => ['Philosophy', 'History', 'Biography', 'Politics'].includes(b.genre || b.topic)
+        },
+        {
+          id: 'science',
+          title: 'Science & Discovery',
+          genreFilter: 'Science',
+          matcher: (b) => ['Science', 'Technology', 'Mathematics', 'Physics', 'Astronomy', 'Natural History'].includes(b.genre || b.topic)
+        }
+      ];
+      shelvesEl.innerHTML = shelfDefs.map((shelf) => {
+        const books = allBooks.filter(shelf.matcher).slice(0, 10);
+        if (!books.length) return '';
+        return `
+          <section class="shelf-section">
+            <div class="section-header">
+              <h2 class="section-heading">${escapeHtml(shelf.title)}</h2>
+              <button class="section-link" onclick="HelixApp.browseByGenre('${escapeHtml(shelf.genreFilter)}')">See all →</button>
+            </div>
+            <div class="showcase-row">${books.map(App.renderBookCard).join('')}</div>
+          </section>
+        `;
+      }).join('');
+    }
+
+    // 7. Discover New Books (Custom imports first, then latest catalog additions)
     const recentAddedEl = document.getElementById('home-shelf-recent-added');
     if (recentAddedEl) {
       const recentAdded = [...App.customBooks, ...[...App.masterBooks].sort((a, b) => (b.addedOrder || 0) - (a.addedOrder || 0))];
       recentAddedEl.innerHTML = recentAdded.slice(0, 12).map(App.renderBookCard).join('');
     }
 
-    // 7. Recommended Based on Interests & History
+    // 8. Recommended Based on Interests & Local History
     const recEl = document.getElementById('home-shelf-recommended');
     const recInterestsEl = document.getElementById('home-interests-pills');
     if (recInterestsEl) {
@@ -583,44 +858,8 @@
     if (recEl) {
       recEl.innerHTML = App.getRecommendedBooks().map(App.renderBookCard).join('');
     }
-    const shelvesEl = document.getElementById('home-showcase-shelves');
-    if (shelvesEl) {
-      const shelfDefs = [
-        {
-          id: 'science',
-          title: 'Science & Discovery',
-          genreFilter: 'Science',
-          matcher: (b) => ['Science', 'Technology', 'Mathematics', 'Physics', 'Astronomy', 'Natural History'].includes(b.genre || b.topic)
-        },
-        {
-          id: 'philosophy',
-          title: 'Great Minds & Philosophy',
-          genreFilter: 'Philosophy',
-          matcher: (b) => ['Philosophy', 'History', 'Biography', 'Politics'].includes(b.genre || b.topic)
-        },
-        {
-          id: 'literature',
-          title: 'World Fiction & Literature',
-          genreFilter: 'Fiction',
-          matcher: (b) => ['Fiction', 'Classic', 'Romance', 'Poetry', 'Drama'].includes(b.genre || b.topic)
-        }
-      ];
-      shelvesEl.innerHTML = shelfDefs.map((shelf) => {
-        const books = allBooks.filter(shelf.matcher).slice(0, 8);
-        if (!books.length) return '';
-        return `
-          <section class="home-section">
-            <div class="section-header">
-              <h2 class="section-title">${escapeHtml(shelf.title)}</h2>
-              <button class="btn-secondary btn-sm" onclick="HelixApp.browseByGenre('${escapeHtml(shelf.genreFilter)}')">See all →</button>
-            </div>
-            <div class="showcase-row">${books.map(App.renderBookCard).join('')}</div>
-          </section>
-        `;
-      }).join('');
-    }
 
-    // 8. Genre Discovery (All 16 Supported Categories)
+    // 9. Genre Discovery (All Supported Categories)
     const genreCounts = {};
     global.HelixCatalog.SUPPORTED_GENRES.forEach((g) => (genreCounts[g] = 0));
     allBooks.forEach((b) => {
@@ -636,13 +875,13 @@
           ([g, cnt]) => `
           <button class="genre-card" data-genre="${escapeHtml(g)}" onclick="HelixApp.browseByGenre(this.dataset.genre)">
             <div class="genre-card-name">${escapeHtml(g)}</div>
-            <div class="genre-card-count">${cnt} edition${cnt > 1 ? 's' : ''} in catalog</div>
+            <div class="genre-card-count">${cnt} verified edition${cnt > 1 ? 's' : ''}</div>
           </button>`
         )
         .join('');
     }
 
-    // 9. Author Discovery
+    // 10. Explore Authors
     const authorEl = document.getElementById('home-author-shelf');
     if (authorEl) {
       authorEl.innerHTML = global.HelixCatalog.FAMOUS_AUTHORS.map(
@@ -659,7 +898,7 @@
       ).join('');
     }
 
-    // 10. Recently Opened Books
+    // 11. Recently Opened Books
     const recentOpenedSection = document.getElementById('home-recent-opened-section');
     const recentOpenedRow = document.getElementById('home-shelf-recent-opened');
     if (recentOpenedSection && recentOpenedRow) {
@@ -688,19 +927,21 @@
         const cover = global.HelixAPI.resolveCoverUrl(book, 'L');
         const fallbackBg = global.HelixSecurity.getFallbackCoverSvg(book.title, book.author, book.topic);
         const yearStr = book.year < 0 ? `${Math.abs(book.year)} BC` : book.year;
+        const chCount = book.bundledChapters ? ` · ${book.bundledChapters} Chapters` : '';
         return `
         <div class="featured-slide ${idx === 0 ? 'active' : ''}">
           <div class="featured-cover" style="background-image:url('${fallbackBg}');">
             <img src="${cover}" alt="Cover of ${escapeHtml(book.title)}" data-book-id="${escapeHtml(book.id)}" data-size="L" data-isbn="${escapeHtml(book.isbn || '')}" data-title="${escapeHtml(book.title)}" data-author="${escapeHtml(book.author)}" data-topic="${escapeHtml(book.topic)}" onload="HelixAPI.onCoverLoad(this)" onerror="HelixAPI.onCoverError(this)" />
           </div>
           <div style="flex:1; min-width:0;">
-            <span class="featured-eyebrow">${book.public_domain ? 'Public Domain Full Text' : 'Featured Edition'} · ${escapeHtml(book.topic)}</span>
+            <span class="featured-eyebrow">${book.public_domain ? 'Verified Complete Edition' : 'Featured Edition'} · ${escapeHtml(book.topic)}${escapeHtml(chCount)}</span>
             <h2 class="featured-title">${escapeHtml(book.title)}</h2>
-            <div class="featured-author">by ${escapeHtml(book.author)} · ${escapeHtml(yearStr)}</div>
+            <div class="featured-author">by ${escapeHtml(book.author)} · ${escapeHtml(yearStr)}${book.language ? ' · ' + escapeHtml(book.language) : ''}</div>
             <p class="featured-desc">${escapeHtml(book.summary)}</p>
             <div style="display:flex; gap:0.65rem; flex-wrap:wrap;">
               <button class="btn-primary" data-book-id="${escapeHtml(book.id)}" onclick="HelixReader.openBook(this.dataset.bookId)">Read Now</button>
               <button class="btn-secondary" data-book-id="${escapeHtml(book.id)}" onclick="HelixApp.openBookDetails(this.dataset.bookId)">Book Details</button>
+              <button class="btn-secondary" data-book-id="${escapeHtml(book.id)}" onclick="HelixApp.openQuickPreview(this.dataset.bookId)">Quick Preview</button>
             </div>
           </div>
         </div>`;
@@ -800,8 +1041,8 @@
   App._suggestTimer = null;
   App._suggestAbort = null;
 
-  App.renderSearchSuggestions = function (val) {
-    const box = document.getElementById('header-suggestions');
+  App.renderSearchSuggestions = function (val, boxId = 'header-suggestions') {
+    const box = document.getElementById(boxId);
     if (!box) return;
     const rawTrim = String(val || '').trim();
     const q = rawTrim.toLowerCase();
@@ -856,7 +1097,7 @@
             const lbl = global.HelixCatalog.getAvailabilityLabel ? global.HelixCatalog.getAvailabilityLabel(b) : (b.public_domain ? 'Public Domain' : 'Preview Available');
             const isFull = b.isCustom || b.availabilityStatus === 'full_text' || b.availabilityStatus === 'open_access';
             return `
-          <button class="suggestion-row" data-book-id="${escapeHtml(b.id)}" onclick="document.getElementById('header-suggestions').classList.remove('show'); HelixApp.openBookDetails(this.dataset.bookId);">
+          <button class="suggestion-row" data-book-id="${escapeHtml(b.id)}" onclick="this.closest('.search-suggestions-box').classList.remove('show'); HelixApp.openBookDetails(this.dataset.bookId);">
             <div>
               <strong>${escapeHtml(b.title)}</strong>
               <div style="font-size:0.75rem; color:var(--text3);">${escapeHtml(b.author)} · ${escapeHtml(b.topic)}${b.publisher ? ' · ' + escapeHtml(b.publisher) : ''}${b.isbn ? ' · ISBN ' + escapeHtml(b.isbn) : ''}</div>
@@ -876,7 +1117,10 @@
     clearTimeout(App._suggestTimer);
     if (global.HelixAPI && typeof global.HelixAPI.fetchSearchSuggestions === 'function' && rawTrim.length >= 3) {
       App._suggestTimer = setTimeout(async () => {
-        const curVal = (document.getElementById('header-search-input')?.value || '').trim();
+        const activeInput = boxId === 'home-hero-suggestions'
+          ? document.getElementById('home-global-search-input')
+          : document.getElementById('header-search-input');
+        const curVal = (activeInput?.value || '').trim();
         if (curVal.toLowerCase() !== q) return;
         if (App._suggestAbort) App._suggestAbort.abort();
         App._suggestAbort = new AbortController();
@@ -2507,7 +2751,7 @@
         <div id="settings-offline-storage-target" style="font-size:0.85rem; color:var(--text3);">Calculating browser storage...</div>
       </div>
 
-      <div class="editorial-card">
+      <div class="editorial-card" id="settings-account-card">
         <h3 class="section-heading" style="margin-bottom:0.35rem;">Account, Cloud Sync &amp; Data Portability</h3>
         <p style="font-size:0.85rem; color:var(--text2); margin-bottom:0.75rem;">Active profile: <strong>${escapeHtml(App.currentUser)}</strong> · Mode: <strong>${global.HelixFirebase && global.HelixFirebase.getStatus().configured ? escapeHtml(global.HelixFirebase.getStatus().mode.toUpperCase()) : 'Local-Only Fallback'}</strong>${global.HelixFirebase && global.HelixFirebase.getStatus().signedIn ? ` · ${global.HelixFirebase.getStatus().emailVerified ? 'Verified Account' : 'Unverified Email'}` : ''} · Sync: <strong id="settings-sync-state">${escapeHtml((global.HelixFirebase && global.HelixFirebase.getSyncDiagnostics().state) || 'local')}</strong></p>
         <form onsubmit="event.preventDefault(); HelixAuth.updateDisplayName(document.getElementById('settings-display-name-input')?.value);" style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center; margin-bottom:0.9rem;">
@@ -2734,6 +2978,8 @@
       if (dd) dd.classList.remove('show');
       const sug = document.getElementById('header-suggestions');
       if (sug && !e.target.closest('.header-search-wrap')) sug.classList.remove('show');
+      const heroSug = document.getElementById('home-hero-suggestions');
+      if (heroSug && !e.target.closest('.welcome-search-form')) heroSug.classList.remove('show');
     });
 
     window.addEventListener('keydown', (e) => {
@@ -2742,6 +2988,9 @@
       if (dd) dd.classList.remove('show');
       const sug = document.getElementById('header-suggestions');
       if (sug) sug.classList.remove('show');
+      const heroSug = document.getElementById('home-hero-suggestions');
+      if (heroSug) heroSug.classList.remove('show');
+      App.closeQuickPreview();
       App.closeMobileMoreSheet();
       const citModal = document.getElementById('citation-modal');
       if (citModal) citModal.classList.remove('show');
