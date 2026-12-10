@@ -4,9 +4,9 @@
 
 Helix Reader V2 is an editorial, modular, static-hostable digital reading platform inspired by Kindle, Apple Books, and Kobo. It combines verified full-text public-domain literature, multi-provider federated global book search, a distraction-free Studio Reader, a private local-first ebook importer, clone-isolated Firebase Authentication & Cloud Synchronization, and a privacy-safe cross-tab & Firebase RTDB observability suite.
 
-- **Planned GitHub Pages Clone URL (Pending Authorized PR Merge to `main`)**: `https://hardik-arora.github.io/helix-reader-clone/`
+- **Deployed Clone URL**: **[https://hardik-arora.github.io/helix-reader-clone/](https://hardik-arora.github.io/helix-reader-clone/)**
 - **Authorized Repository Only**: `https://github.com/hardik-arora/helix-reader-clone`
-- **Development Branch**: `helix-v2` (releases merge cleanly to `main` only with explicit authorization)
+- **Development Branch**: `helix-v2` (releases merge cleanly to `main`)
 - **Authorized Clone Firebase Project**: `helix-reader-v2` (Free Spark Plan · Asia Southeast RTDB)
 
 ---
