@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://www.gstatic.com https://apis.google.com https://*.firebasedatabase.app; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://github.com http://127.0.0.1:9099; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://openlibrary.org https://covers.openlibrary.org https://gutendex.com https://www.googleapis.com https://en.wikisource.org https://archive.org https://*.archive.org https://commons.wikimedia.org https://en.wikipedia.org https://api.dictionaryapi.dev https://api.datamuse.com https://api.mymemory.translated.net https://directory.doabooks.org https://standardebooks.org https://*.googleapis.com https://apis.google.com https://*.firebaseapp.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app http://127.0.0.1:9099 http://127.0.0.1:8080 http://127.0.0.1:9000; object-src 'none'; base-uri 'self'; form-action 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://www.gstatic.com https://apis.google.com https://*.firebasedatabase.app; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://github.com http://127.0.0.1:9099; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://openlibrary.org https://covers.openlibrary.org https://gutendex.com https://www.googleapis.com https://itunes.apple.com https://*.wikisource.org https://archive.org https://*.archive.org https://api.openalex.org https://api.crossref.org https://commons.wikimedia.org https://en.wikipedia.org https://api.dictionaryapi.dev https://api.datamuse.com https://api.mymemory.translated.net https://directory.doabooks.org https://standardebooks.org https://*.googleapis.com https://apis.google.com https://*.firebaseapp.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app http://127.0.0.1:9099 http://127.0.0.1:8080 http://127.0.0.1:9000; object-src 'none'; base-uri 'self'; form-action 'self';" />
   <title>Helix Reader — A thousand worlds await.</title>
   <meta name="description" content="Helix Reader: An editorial digital library and reading studio. Discover classics, read verified public-domain full texts, import personal ebooks, and curate your shelves." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📖</text></svg>" />
@@ -313,7 +313,15 @@
           <h1 class="section-heading-lg" id="browse-heading">Browse Books</h1>
 
           <div class="search-controls-bar">
-            <input type="text" id="browse-search-input" class="header-search-input" style="border-radius:var(--radius-sm); padding-left:0.9rem;" placeholder="Search by title, author, publisher, genre, or ISBN..." oninput="HelixApp.handleHeaderSearch(this.value)" />
+            <select id="browse-search-field" class="editorial-select" aria-label="Search field scope" onchange="HelixApp.activeSearchField=this.value; HelixApp.browsePageNum=1; HelixApp.lastGlobalQuery=''; HelixApp.renderBrowsePage();">
+              <option value="all">Field: All Fields</option>
+              <option value="title">Field: Title</option>
+              <option value="author">Field: Author</option>
+              <option value="subject">Field: Subject / Topic</option>
+              <option value="isbn">Field: ISBN-10 / 13</option>
+              <option value="publisher">Field: Publisher</option>
+            </select>
+            <input type="text" id="browse-search-input" class="header-search-input" style="border-radius:var(--radius-sm); padding-left:0.9rem;" placeholder="Search by title, author, subject, publisher, or ISBN..." oninput="HelixApp.handleHeaderSearch(this.value)" />
             <select id="browse-lang-select" class="editorial-select" aria-label="Filter by language" onchange="HelixApp.activeSearchLanguage=this.value; HelixApp.browsePageNum=1; HelixApp.lastGlobalQuery=''; HelixApp.renderBrowsePage();"></select>
             <select id="browse-avail-select" class="editorial-select" aria-label="Filter by availability" onchange="HelixApp.activeSearchAvailability=this.value; HelixApp.browsePageNum=1; HelixApp.renderBrowsePage();">
               <option value="All">All Editions</option>
@@ -330,13 +338,17 @@
               <option value="All">Provider: All Sources</option>
               <option value="Local">Curated Local Catalog</option>
               <option value="Open Library">Open Library</option>
+              <option value="Internet Archive">Internet Archive</option>
               <option value="Project Gutenberg">Project Gutenberg / Gutendex</option>
               <option value="Google Books">Google Books</option>
+              <option value="Apple Books">Apple Books</option>
               <option value="Wikisource">Wikisource</option>
+              <option value="OpenAlex">OpenAlex Open Access</option>
+              <option value="Crossref">Crossref Registry</option>
               <option value="Standard Ebooks">Standard Ebooks</option>
               <option value="DOAB">DOAB Open Access</option>
             </select>
-            <select id="browse-year-select" class="editorial-select" aria-label="Filter by publication era" onchange="HelixApp.activeSearchYearRange=this.value; HelixApp.browsePageNum=1; HelixApp.renderBrowsePage();">
+            <select id="browse-year-select" class="editorial-select" aria-label="Filter by publication era" onchange="HelixApp.activeSearchYearRange=this.value; HelixApp.browsePageNum=1; HelixApp.lastGlobalQuery=''; HelixApp.renderBrowsePage();">
               <option value="All">Any Era</option>
               <option value="classic">Ancient &amp; Classical (&lt; 1800)</option>
               <option value="19c">19th Century (1800–1899)</option>
@@ -360,6 +372,7 @@
 
         <div class="books-grid" id="browse-results-grid"></div>
         <div id="browse-pagination-bar" style="display:flex; justify-content:center; align-items:center; gap:0.85rem; margin-top:2rem;"></div>
+        <div id="browse-infinite-sentinel" aria-hidden="true" style="height:2px; width:100%;"></div>
       </div>
     </section>
 

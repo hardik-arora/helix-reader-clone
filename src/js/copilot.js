@@ -123,14 +123,23 @@
       return;
     }
     if (q.includes('developer') || q.includes('dev mode') || q.includes('diagnostic')) {
-      if (global.HelixDevTools) global.HelixDevTools.setDevMode(true, true);
-      setCopilotOutput(query, 'Developer Mode unlocked and opened.', { action: 'OPEN_DEVELOPER_SETTINGS' });
+      if (global.HelixDevTools && global.HelixDevTools.isDevMode()) {
+        global.HelixDevTools.setDevMode(true, true);
+        setCopilotOutput(query, 'Opened Developer Settings.', { action: 'OPEN_DEVELOPER_SETTINGS' });
+      } else {
+        if (global.HelixDevTools) global.HelixDevTools.promptUnlockAndOpen();
+        setCopilotOutput(query, 'Developer authentication required. Enter authorized Firebase Admin credentials in the dialog.', { action: 'PROMPT_DEVELOPER_AUTH' });
+      }
       return;
     }
     if (q.includes('telemetry') || q.includes('monitor')) {
-      if (global.HelixDevTools) global.HelixDevTools.setDevMode(true, false);
-      setCopilotOutput(query, 'Opening Live Telemetry Monitor (local browser channel).', { action: 'OPEN_MONITOR', target: 'monitor.html' });
-      window.open('monitor.html', '_blank', 'noopener,noreferrer');
+      if (global.HelixDevTools && global.HelixDevTools.isDevMode()) {
+        setCopilotOutput(query, 'Opening Live Telemetry Monitor (authorized developer session).', { action: 'OPEN_MONITOR', target: 'monitor.html' });
+        window.open('monitor.html', '_blank', 'noopener,noreferrer');
+      } else {
+        if (global.HelixDevTools) global.HelixDevTools.promptUnlockAndOpen();
+        setCopilotOutput(query, 'Live Telemetry Monitor requires authorized Developer Mode credentials.', { action: 'PROMPT_DEVELOPER_AUTH' });
+      }
       return;
     }
     if (q.includes('bionic')) {

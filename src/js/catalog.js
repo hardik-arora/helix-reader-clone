@@ -121,11 +121,40 @@
     ru: 'Russian', rus: 'Russian', russian: 'Russian',
     ar: 'Arabic', ara: 'Arabic', arabic: 'Arabic',
     la: 'Latin', lat: 'Latin', latin: 'Latin',
-    el: 'Greek', gre: 'Greek', grc: 'Greek', greek: 'Greek',
+    el: 'Greek', gre: 'Greek', grc: 'Greek', ell: 'Greek', greek: 'Greek',
     zh: 'Chinese', chi: 'Chinese', zho: 'Chinese', chinese: 'Chinese',
     ja: 'Japanese', jpn: 'Japanese', japanese: 'Japanese',
-    hi: 'Hindi', hin: 'Hindi', hindi: 'Hindi'
+    hi: 'Hindi', hin: 'Hindi', hindi: 'Hindi',
+    ko: 'Korean', kor: 'Korean', korean: 'Korean',
+    nl: 'Dutch', dut: 'Dutch', nld: 'Dutch', dutch: 'Dutch',
+    pl: 'Polish', pol: 'Polish', polish: 'Polish',
+    sv: 'Swedish', swe: 'Swedish', swedish: 'Swedish'
   };
+
+  const LANG_TO_ISO = {
+    english: { ol: 'eng', bcp: 'en' },
+    french: { ol: 'fre', bcp: 'fr' },
+    spanish: { ol: 'spa', bcp: 'es' },
+    german: { ol: 'ger', bcp: 'de' },
+    italian: { ol: 'ita', bcp: 'it' },
+    portuguese: { ol: 'por', bcp: 'pt' },
+    russian: { ol: 'rus', bcp: 'ru' },
+    arabic: { ol: 'ara', bcp: 'ar' },
+    latin: { ol: 'lat', bcp: 'la' },
+    greek: { ol: 'gre', bcp: 'el' },
+    chinese: { ol: 'chi', bcp: 'zh' },
+    japanese: { ol: 'jpn', bcp: 'ja' },
+    hindi: { ol: 'hin', bcp: 'hi' },
+    korean: { ol: 'kor', bcp: 'ko' },
+    dutch: { ol: 'dut', bcp: 'nl' },
+    polish: { ol: 'pol', bcp: 'pl' },
+    swedish: { ol: 'swe', bcp: 'sv' }
+  };
+
+  function getLanguageIso(raw) {
+    const norm = normalizeLanguageCode(raw).toLowerCase();
+    return LANG_TO_ISO[norm] || null;
+  }
 
   function normalizeLanguageCode(raw) {
     const clean = String(raw || '').trim().toLowerCase();
@@ -147,11 +176,16 @@
         (book.public_domain && (book.archiveId || book.archive_id))
       );
       if (!hasValidContentSource) {
-        if (book.archiveId || book.archive_id || book.olid || book.ol_work_url) return 'externally_borrowable';
+        if (book.openAccessUrl) return 'open_access';
+        if (book.archiveId || book.archive_id) return 'externally_borrowable';
         if (book.purchaseUrl) return 'purchase_available';
-        if (book.googleInfoUrl || book.description || book.excerpt) return 'preview_only';
+        if (book.googleInfoUrl || book.previewLink || book.excerpt) return 'preview_only';
         return 'unavailable';
       }
+    }
+    if (proposedStatus === 'open_access') {
+      const hasOa = Boolean(book.openAccessUrl || book.ol_work_url || book.doiUrl || book.public_domain);
+      if (!hasOa) return 'unavailable';
     }
     return proposedStatus;
   }
@@ -165,13 +199,16 @@
     if (isPd && (raw.wikisource_title || raw.gutenberg_id || raw.archive_id)) {
       return 'full_text';
     }
-    if (raw.archive_id || raw.olid || raw.ol_work_url) {
+    if (raw.openAccessUrl) {
+      return 'open_access';
+    }
+    if (raw.archive_id) {
       return 'externally_borrowable';
     }
     if (raw.purchaseUrl) {
       return 'purchase_available';
     }
-    if (raw.excerpt || raw.summary || raw.description) {
+    if (raw.googleInfoUrl || raw.previewLink || raw.excerpt) {
       return 'preview_only';
     }
     return 'unavailable';
@@ -184,14 +221,19 @@
   function getAvailabilityLabel(book) {
     if (!book) return 'Metadata Only';
     if (book.isCustom || book.availabilityStatus === 'imported') return 'Personal Import';
-    if (book.availabilityStatus === 'open_access' || (book.contentSource || '').includes('DOAB')) return 'Open Access';
     if (book.availabilityStatus === 'full_text') {
-      return book.public_domain && !book.verifiedComplete ? 'Public Domain' : 'Full Book Available';
+      return (book.public_domain && !book.verifiedComplete && !book.bundledChapters) ? 'Public Domain' : 'Full Book Available';
     }
-    if (book.public_domain && (book.gutenbergId || book.wikisourceTitle)) return 'Public Domain';
+    if (book.availabilityStatus === 'open_access' || ((book.contentSource || '').includes('DOAB') && book.availabilityStatus !== 'unavailable')) {
+      return 'Open Access';
+    }
+    if (book.public_domain && (book.gutenbergId || book.wikisourceTitle || book.archiveId)) return 'Public Domain';
     if (book.availabilityStatus === 'externally_borrowable' || book.archiveId) return 'Borrow Available';
-    if (book.availabilityStatus === 'purchase_available' || book.purchaseUrl) return 'Purchase Available';
-    if (book.availabilityStatus === 'preview_only' || book.googleInfoUrl || book.description) return 'Preview Available';
+    if (book.availabilityStatus === 'purchase_available') return 'Purchase Available';
+    if (book.availabilityStatus === 'preview_only' || book.availabilityStatus === 'preview') return 'Preview Available';
+    if (book.availabilityStatus === 'unavailable') return 'Metadata Only';
+    if (book.purchaseUrl) return 'Purchase Available';
+    if (book.googleInfoUrl || book.previewLink || book.excerpt) return 'Preview Available';
     return 'Metadata Only';
   }
 
@@ -292,14 +334,20 @@
         contentSource,
         public_domain: isPublicDomain,
         verifiedComplete: Boolean(raw.verifiedComplete),
+        bundledChapters: raw.bundledChapters || 0,
         gutenbergId: raw.gutenbergId || raw.gutenberg_id || null,
         wikisourceTitle: raw.wikisourceTitle || raw.wikisource_title || '',
         archiveId: raw.archiveId || raw.archive_id || '',
+        openAccessUrl: raw.openAccessUrl || '',
+        doiUrl: raw.doiUrl || '',
         purchaseUrl: raw.purchaseUrl || '',
         googleInfoUrl: raw.googleInfoUrl || '',
-        description
+        previewLink: raw.previewLink || '',
+        excerpt: raw.excerpt || ''
       }),
       public_domain: isPublicDomain,
+      verifiedComplete: Boolean(raw.verifiedComplete),
+      bundledChapters: Number(raw.bundledChapters || 0),
       contentSource,
       source: contentSource,
       copyrightStatus,
@@ -309,6 +357,9 @@
       readingProgress: 0,
       excerpt: String(raw.excerpt || '').trim(),
       purchaseUrl: String(raw.purchaseUrl || '').trim(),
+      priceLabel: String(raw.priceLabel || '').trim(),
+      openAccessUrl: String(raw.openAccessUrl || '').trim(),
+      doiUrl: String(raw.doiUrl || '').trim(),
       googleInfoUrl: String(raw.googleInfoUrl || '').trim(),
       ol_work_url: String(raw.ol_work_url || '').trim(),
       previewLink: String(raw.previewLink || '').trim(),
@@ -434,6 +485,7 @@
           book.availabilityStatus = 'externally_borrowable';
         }
       }
+      book.availabilityLabel = getAvailabilityLabel(book);
     }
     return catalogList;
   }
@@ -445,6 +497,7 @@
     normalizeBook,
     getAvailabilityLabel,
     normalizeLanguageCode,
+    getLanguageIso,
     validateAvailabilitySource,
     mapToCanonicalGenre,
     inferContinent

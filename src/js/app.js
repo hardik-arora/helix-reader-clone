@@ -36,6 +36,7 @@
 
     // Search & Filter state
     activeSearchQuery: '',
+    activeSearchField: 'all',
     activeSearchGenre: 'All',
     activeSearchLanguage: 'All',
     activeSearchAvailability: 'All',
@@ -45,6 +46,7 @@
     browsePageNum: 1,
     browsePageSize: 24,
     globalSearchPage: 1,
+    hasMoreGlobalPages: true,
     activeLibTab: 'reading',
 
     // Carousel & timers
@@ -270,6 +272,7 @@
   // ── Reusable Book Card ──
   App.renderBookCard = function (book) {
     const coverSrc = global.HelixAPI.resolveCoverUrl(book, 'M');
+    const needsCoverUpgrade = coverSrc.startsWith('data:image/svg') && !book.isCustom;
     const fallbackBg = global.HelixSecurity.getFallbackCoverSvg(book.title, book.author, book.genre || book.topic);
     const safeId = escapeHtml(book.id);
     const safeTitle = escapeHtml(book.title);
@@ -281,9 +284,9 @@
 
     const availLabel = global.HelixCatalog.getAvailabilityLabel
       ? global.HelixCatalog.getAvailabilityLabel(book)
-      : 'Preview';
+      : 'Preview Available';
     const isFullBadge = book.isCustom || book.availabilityStatus === 'full_text' || book.availabilityStatus === 'open_access' || book.fullTextAvailable;
-    const statusLabel = availLabel === 'Full Book Available' ? 'Full Book' : (availLabel === 'Personal Import' ? 'Imported' : (availLabel === 'Borrow Available' ? 'Borrow' : availLabel));
+    const statusLabel = availLabel;
     const statusCls = isFullBadge ? 'status-tag' : 'status-tag preview';
 
     return `
@@ -311,6 +314,7 @@
             data-topic="${safeGenre}"
             data-pd="${book.public_domain ? 'true' : 'false'}"
             data-size="M"
+            data-needs-cover="${needsCoverUpgrade ? 'true' : 'false'}"
             onload="HelixAPI.onCoverLoad(this)"
             onerror="HelixAPI.onCoverError(this)"
           />
@@ -320,13 +324,45 @@
           <div class="book-card-author" title="${safeAuthor}">${safeAuthor}</div>
           ${pct > 0 ? `<div class="progress-row"><div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div><span class="progress-pct-lbl">${pct}%</span></div>` : ''}
           <div class="book-card-footer">
-            <span class="${statusCls}">${statusLabel}</span>
+            <span class="${statusCls}">${escapeHtml(statusLabel)}</span>
             <span class="genre-tag">${safeGenre}</span>
           </div>
           ${book._recReason ? `<div class="reason-pill" title="${escapeHtml(book._recReason)}">${escapeHtml(book._recReason)}</div>` : ''}
         </div>
       </article>
     `;
+  };
+
+  App.observeLazyCardCovers = function () {
+    if (!global.HelixCoverResolver || typeof IntersectionObserver === 'undefined') return;
+    const targets = document.querySelectorAll('img.book-cover-img[data-needs-cover="true"]');
+    if (!targets.length) return;
+    if (!App._cardCoverObserver) {
+      App._cardCoverObserver = new IntersectionObserver((entries, obs) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          const img = entry.target;
+          obs.unobserve(img);
+          if (img.dataset.needsCover !== 'true') return;
+          img.dataset.needsCover = 'resolving';
+          const bookStub = App.findBookById(img.dataset.bookId) || {
+            id: img.dataset.bookId,
+            isbn: img.dataset.isbn || '',
+            title: img.dataset.title || '',
+            author: img.dataset.author || '',
+            genre: img.dataset.topic || 'General',
+            public_domain: img.dataset.pd === 'true'
+          };
+          global.HelixCoverResolver.resolveBookCoverAsync(bookStub, img.dataset.size || 'M').then((desc) => {
+            if (desc && desc.url && !desc.url.startsWith('data:image/svg')) {
+              img.src = desc.url;
+              img.classList.add('loaded');
+            }
+          }).catch(() => {});
+        });
+      }, { rootMargin: '180px' });
+    }
+    targets.forEach((img) => App._cardCoverObserver.observe(img));
   };
 
   App.renderSkeletonGrid = function (count = 8) {
@@ -635,6 +671,7 @@
         recentOpenedSection.style.display = 'none';
       }
     }
+    App.observeLazyCardCovers();
   };
 
   App.initFeaturedSlider = function (books) {
@@ -740,6 +777,7 @@
     set('disc-shelf-philosophy', allBooks.filter((b) => b.topic === 'Philosophy'));
     set('disc-shelf-science', allBooks.filter((b) => b.topic === 'Science' || b.topic === 'Technology'));
     set('disc-shelf-history', allBooks.filter((b) => b.topic === 'History' || b.topic === 'Biography'));
+    App.observeLazyCardCovers();
   };
 
   // ── BROWSE & INSTANT SEARCH EXPERIENCE ──
@@ -759,55 +797,97 @@
     }, 300);
   };
 
+  App._suggestTimer = null;
+  App._suggestAbort = null;
+
   App.renderSearchSuggestions = function (val) {
     const box = document.getElementById('header-suggestions');
     if (!box) return;
-    const q = String(val || '').trim().toLowerCase();
+    const rawTrim = String(val || '').trim();
+    const q = rawTrim.toLowerCase();
     if (q.length < 2) {
       box.classList.remove('show');
       return;
     }
-    const pool = [...App.masterBooks, ...App.customBooks, ...App.dynamicSearchCache];
-    let matches = pool
-      .filter(
-        (b) =>
+
+    const buildSuggestionsHtml = (extraRemote = []) => {
+      const pool = [...App.masterBooks, ...App.customBooks, ...App.dynamicSearchCache, ...extraRemote];
+      const seen = new Set();
+      let matches = [];
+      for (const b of pool) {
+        if (seen.has(b.id)) continue;
+        const hit =
           b.title.toLowerCase().includes(q) ||
           b.author.toLowerCase().includes(q) ||
           (b.publisher && b.publisher.toLowerCase().includes(q)) ||
           (b.isbn && b.isbn.toLowerCase().includes(q)) ||
           (b.topic && b.topic.toLowerCase().includes(q)) ||
-          (b.keywords && b.keywords.some((k) => k.toLowerCase().includes(q)))
-      )
-      .slice(0, 6);
+          (b.keywords && b.keywords.some((k) => k.toLowerCase().includes(q)));
+        if (hit) {
+          seen.add(b.id);
+          matches.push(b);
+          if (matches.length >= 6) break;
+        }
+      }
 
-    if (matches.length === 0 && global.HelixAPI && typeof global.HelixAPI.computeFuzzyScore === 'function') {
-      matches = pool
-        .map((b) => ({ b, s: global.HelixAPI.computeFuzzyScore(b, q) }))
-        .filter((x) => x.s >= 18)
-        .sort((a, b) => b.s - a.s)
-        .slice(0, 5)
-        .map((x) => x.b);
-    }
+      if (matches.length === 0 && global.HelixAPI && typeof global.HelixAPI.computeFuzzyScore === 'function') {
+        matches = pool
+          .map((b) => ({ b, s: global.HelixAPI.computeFuzzyScore(b, q) }))
+          .filter((x) => x.s >= 18)
+          .sort((a, b) => b.s - a.s)
+          .slice(0, 5)
+          .map((x) => x.b);
+      }
 
-    if (matches.length === 0) {
-      box.innerHTML = `<button class="suggestion-row" data-query="${escapeHtml(val.trim())}" onclick="HelixApp.searchQuery(this.dataset.query)"><span>Search global libraries for "<strong>${escapeHtml(val.trim())}</strong>"</span><span>→</span></button>`;
-    } else {
-      box.innerHTML = matches
-        .map((b) => {
-          const lbl = global.HelixCatalog.getAvailabilityLabel ? global.HelixCatalog.getAvailabilityLabel(b) : (b.public_domain ? 'Public Domain' : 'Preview Available');
-          const isFull = b.isCustom || b.availabilityStatus === 'full_text' || b.availabilityStatus === 'open_access';
-          return `
-        <button class="suggestion-row" data-book-id="${escapeHtml(b.id)}" onclick="document.getElementById('header-suggestions').classList.remove('show'); HelixApp.openBookDetails(this.dataset.bookId);">
-          <div>
-            <strong>${escapeHtml(b.title)}</strong>
-            <div style="font-size:0.75rem; color:var(--text3);">${escapeHtml(b.author)} · ${escapeHtml(b.topic)}${b.publisher ? ' · ' + escapeHtml(b.publisher) : ''}${b.isbn ? ' · ISBN ' + escapeHtml(b.isbn) : ''}</div>
-          </div>
-          <span class="status-tag ${isFull ? '' : 'preview'}">${escapeHtml(lbl)}</span>
-        </button>`;
-        })
-        .join('') + `<button class="suggestion-row" data-query="${escapeHtml(val.trim())}" onclick="HelixApp.searchQuery(this.dataset.query)" style="border-top:1px solid var(--border); background:var(--bg2);"><span>Search worldwide registries for "<strong>${escapeHtml(val.trim())}</strong>"</span><span>🌐 →</span></button>`;
-    }
+      const spellFix = (matches.length <= 1 && global.HelixAPI && typeof global.HelixAPI.suggestSpellCorrection === 'function')
+        ? global.HelixAPI.suggestSpellCorrection(rawTrim, pool)
+        : '';
+      const didYouMeanHtml = spellFix
+        ? `<button class="suggestion-row" data-query="${escapeHtml(spellFix)}" onclick="HelixApp.searchQuery(this.dataset.query)" style="background:var(--bg2);"><span>Did you mean: <strong>${escapeHtml(spellFix)}</strong>?</span><span>✨</span></button>`
+        : '';
+
+      if (matches.length === 0) {
+        return didYouMeanHtml + `<button class="suggestion-row" data-query="${escapeHtml(rawTrim)}" onclick="HelixApp.searchQuery(this.dataset.query)"><span>Search global libraries for "<strong>${escapeHtml(rawTrim)}</strong>"</span><span>→</span></button>`;
+      }
+      return (
+        didYouMeanHtml +
+        matches
+          .map((b) => {
+            const lbl = global.HelixCatalog.getAvailabilityLabel ? global.HelixCatalog.getAvailabilityLabel(b) : (b.public_domain ? 'Public Domain' : 'Preview Available');
+            const isFull = b.isCustom || b.availabilityStatus === 'full_text' || b.availabilityStatus === 'open_access';
+            return `
+          <button class="suggestion-row" data-book-id="${escapeHtml(b.id)}" onclick="document.getElementById('header-suggestions').classList.remove('show'); HelixApp.openBookDetails(this.dataset.bookId);">
+            <div>
+              <strong>${escapeHtml(b.title)}</strong>
+              <div style="font-size:0.75rem; color:var(--text3);">${escapeHtml(b.author)} · ${escapeHtml(b.topic)}${b.publisher ? ' · ' + escapeHtml(b.publisher) : ''}${b.isbn ? ' · ISBN ' + escapeHtml(b.isbn) : ''}</div>
+            </div>
+            <span class="status-tag ${isFull ? '' : 'preview'}">${escapeHtml(lbl)}</span>
+          </button>`;
+          })
+          .join('') +
+        `<button class="suggestion-row" data-query="${escapeHtml(rawTrim)}" onclick="HelixApp.searchQuery(this.dataset.query)" style="border-top:1px solid var(--border); background:var(--bg2);"><span>Search worldwide registries for "<strong>${escapeHtml(rawTrim)}</strong>"</span><span>🌐 →</span></button>`
+      );
+    };
+
+    box.innerHTML = buildSuggestionsHtml([]);
     box.classList.add('show');
+
+    // Lightweight remote typeahead enrichment when local hits are sparse
+    clearTimeout(App._suggestTimer);
+    if (global.HelixAPI && typeof global.HelixAPI.fetchSearchSuggestions === 'function' && rawTrim.length >= 3) {
+      App._suggestTimer = setTimeout(async () => {
+        const curVal = (document.getElementById('header-search-input')?.value || '').trim();
+        if (curVal.toLowerCase() !== q) return;
+        if (App._suggestAbort) App._suggestAbort.abort();
+        App._suggestAbort = new AbortController();
+        const remoteHits = await global.HelixAPI.fetchSearchSuggestions(rawTrim, App._suggestAbort.signal);
+        if (remoteHits.length > 0 && box.classList.contains('show')) {
+          const existingIds = new Set(App.dynamicSearchCache.map((x) => x.id));
+          App.dynamicSearchCache = [...App.dynamicSearchCache, ...remoteHits.filter((x) => !existingIds.has(x.id))];
+          box.innerHTML = buildSuggestionsHtml(remoteHits);
+        }
+      }, 240);
+    }
   };
 
   App.recordRecentSearch = function (q) {
@@ -829,6 +909,7 @@
     App.activeSearchLanguage = 'All';
     App.activeSearchAvailability = 'All';
     App.browsePageNum = 1;
+    App.hasMoreGlobalPages = true;
     const hInp = document.getElementById('header-search-input');
     const bInp = document.getElementById('browse-search-input');
     if (hInp) hInp.value = q;
@@ -867,14 +948,14 @@
         .join('');
     }
 
+    const fieldSelect = document.getElementById('browse-search-field');
+    if (fieldSelect) fieldSelect.value = App.activeSearchField || 'all';
     const providerSelect = document.getElementById('browse-provider-select');
-    if (providerSelect) {
-      providerSelect.value = App.activeSearchProvider || 'All';
-    }
+    if (providerSelect) providerSelect.value = App.activeSearchProvider || 'All';
     const yearSelect = document.getElementById('browse-year-select');
-    if (yearSelect) {
-      yearSelect.value = App.activeSearchYearRange || 'All';
-    }
+    if (yearSelect) yearSelect.value = App.activeSearchYearRange || 'All';
+    const availSelect = document.getElementById('browse-avail-select');
+    if (availSelect) availSelect.value = App.activeSearchAvailability || 'All';
 
     const recentEl = document.getElementById('browse-recent-searches');
     if (recentEl) {
@@ -889,7 +970,7 @@
     let pool = [...allLocal];
     if (App.activeSearchQuery && App.dynamicSearchCache.length > 0) {
       const extra = App.dynamicSearchCache.filter(
-        (gb) => !pool.some((lb) => lb.title.toLowerCase().trim() === gb.title.toLowerCase().trim())
+        (gb) => !pool.some((lb) => lb.title.toLowerCase().trim() === gb.title.toLowerCase().trim() && lb.author.toLowerCase().trim() === gb.author.toLowerCase().trim())
       );
       pool = [...pool, ...extra];
     }
@@ -908,7 +989,7 @@
     const matchesProvider = (b) => {
       const p = App.activeSearchProvider || 'All';
       if (p === 'All') return true;
-      if (p === 'Local') return !String(b.id || '').match(/^(ol-|pg-|gb-|ws-|doab-)/);
+      if (p === 'Local') return !String(b.id || '').match(/^(ol-|ia-|pg-|gb-|ab-|ws-|oa-|cr-|se-|doab-)/);
       const src = `${b.contentSource || ''} ${b.source || ''}`.toLowerCase();
       return src.includes(p.toLowerCase());
     };
@@ -927,6 +1008,10 @@
       return true;
     };
 
+    const parsedQuery = global.HelixAPI && typeof global.HelixAPI.parseSearchQuery === 'function'
+      ? global.HelixAPI.parseSearchQuery(App.activeSearchQuery, App.activeSearchField || 'all')
+      : { cleanTerm: App.activeSearchQuery, field: App.activeSearchField || 'all' };
+
     let filtered = pool.filter((b) => {
       if (App.activeSearchGenre !== 'All' && (b.genre || b.topic) !== App.activeSearchGenre) return false;
       if (App.activeSearchLanguage !== 'All' && normLang(b.language).toLowerCase() !== normLang(App.activeSearchLanguage).toLowerCase()) return false;
@@ -934,10 +1019,15 @@
       if (!matchesProvider(b)) return false;
       if (!matchesYearRange(b.year)) return false;
 
-      if (App.activeSearchQuery) {
-        const terms = App.activeSearchQuery.toLowerCase().split(/\s+/).filter(Boolean);
-        const exactMatch = terms.every(
-          (t) =>
+      if (parsedQuery.cleanTerm) {
+        const terms = parsedQuery.cleanTerm.toLowerCase().split(/\s+/).filter(Boolean);
+        const targetFieldText = (t) => {
+          if (parsedQuery.field === 'title') return b.title.toLowerCase().includes(t);
+          if (parsedQuery.field === 'author') return b.author.toLowerCase().includes(t);
+          if (parsedQuery.field === 'isbn') return Boolean(b.isbn && b.isbn.toLowerCase().replace(/[-\s]/g, '').includes(t.replace(/[-\s]/g, '')));
+          if (parsedQuery.field === 'publisher') return (b.publisher || '').toLowerCase().includes(t);
+          if (parsedQuery.field === 'subject') return (b.genre || b.topic || '').toLowerCase().includes(t) || (b.keywords || []).some((k) => k.toLowerCase().includes(t));
+          return (
             b.title.toLowerCase().includes(t) ||
             b.author.toLowerCase().includes(t) ||
             (b.publisher || '').toLowerCase().includes(t) ||
@@ -945,10 +1035,12 @@
             (b.isbn && b.isbn.toLowerCase().includes(t)) ||
             (b.summary || '').toLowerCase().includes(t) ||
             (b.keywords || []).some((k) => k.toLowerCase().includes(t))
-        );
-        if (exactMatch) return true;
+          );
+        };
+        if (terms.every(targetFieldText)) return true;
+        // Remote search results returned specifically for this query stay eligible via fuzzy scoring
         if (global.HelixAPI && typeof global.HelixAPI.computeFuzzyScore === 'function') {
-          return global.HelixAPI.computeFuzzyScore(b, App.activeSearchQuery) >= 18;
+          return global.HelixAPI.computeFuzzyScore(b, parsedQuery.cleanTerm) >= 18;
         }
         return false;
       }
@@ -959,11 +1051,11 @@
     else if (App.activeSearchSort === 'author') filtered.sort((a, b) => a.author.localeCompare(b.author));
     else if (App.activeSearchSort === 'oldest') filtered.sort((a, b) => (a.year || 1900) - (b.year || 1900));
     else if (App.activeSearchSort === 'newest') filtered.sort((a, b) => (b.year || 0) - (a.year || 0));
-    else if (App.activeSearchQuery) {
+    else if (parsedQuery.cleanTerm) {
       const scoreFn = global.HelixAPI && global.HelixAPI.computeFuzzyScore;
       filtered.sort((a, b) => {
-        const sA = scoreFn ? scoreFn(a, App.activeSearchQuery) : 0;
-        const sB = scoreFn ? scoreFn(b, App.activeSearchQuery) : 0;
+        const sA = scoreFn ? scoreFn(a, parsedQuery.cleanTerm) : 0;
+        const sB = scoreFn ? scoreFn(b, parsedQuery.cleanTerm) : 0;
         return sB - sA;
       });
     }
@@ -986,15 +1078,22 @@
         grid.innerHTML = App.renderSkeletonGrid(8);
       } else if (pageSlice.length > 0) {
         grid.innerHTML = pageSlice.map(App.renderBookCard).join('');
+        App.observeLazyCardCovers();
       } else {
-        grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:3.5rem 1rem; color:var(--text3);">No matching books found. Try another title, author, genre, or ISBN.</div>`;
+        const spellHint = (parsedQuery.cleanTerm && global.HelixAPI && typeof global.HelixAPI.suggestSpellCorrection === 'function')
+          ? global.HelixAPI.suggestSpellCorrection(parsedQuery.cleanTerm, allVisiblePool)
+          : '';
+        const suggestionAction = spellHint
+          ? `<div style="margin-top:0.75rem;"><button class="btn-secondary btn-sm" data-query="${escapeHtml(spellHint)}" onclick="HelixApp.searchQuery(this.dataset.query)">Did you mean "${escapeHtml(spellHint)}"?</button></div>`
+          : '';
+        grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:3.5rem 1rem; color:var(--text3);">No matching books found. Try another title, author, genre, or ISBN.${suggestionAction}</div>`;
       }
     }
 
     const pagerEl = document.getElementById('browse-pagination-bar');
     if (pagerEl) {
       const loadMoreHtml = App.activeSearchQuery
-        ? `<button class="btn-secondary btn-sm" id="browse-load-more-btn" onclick="HelixApp.loadMoreGlobalResults()">Load More Global Editions</button>`
+        ? `<button class="btn-secondary btn-sm" id="browse-load-more-btn" onclick="HelixApp.loadMoreGlobalResults()">${App.isGlobalSearching ? 'Loading Global Editions...' : 'Load More Global Editions'}</button>`
         : '';
       if (totalPages > 1 || App.activeSearchQuery) {
         pagerEl.innerHTML = `
@@ -1008,25 +1107,42 @@
       }
     }
 
-    if (App.activeSearchQuery && App.activeSearchQuery !== App.lastGlobalQuery) {
+    const activeQuerySig = `${App.activeSearchQuery}::${App.activeSearchField || 'all'}::${App.activeSearchProvider || 'All'}::${App.activeSearchLanguage || 'All'}::${App.activeSearchYearRange || 'All'}`;
+    if (App.activeSearchQuery && activeQuerySig !== App.lastGlobalQuery) {
       App.globalSearchPage = 1;
-      App.runLiveGlobalSearch(App.activeSearchQuery, 1);
+      App.hasMoreGlobalPages = true;
+      App.runLiveGlobalSearch(App.activeSearchQuery, 1, false, activeQuerySig);
     }
+    App.initBrowseInfiniteScroll();
+  };
+
+  App.initBrowseInfiniteScroll = function () {
+    const sentinel = document.getElementById('browse-infinite-sentinel');
+    if (!sentinel || typeof IntersectionObserver === 'undefined' || App._browseInfiniteObserver) return;
+    App._browseInfiniteObserver = new IntersectionObserver((entries) => {
+      const ent = entries[0];
+      if (!ent || !ent.isIntersecting) return;
+      if (App.currentPage !== 'browse' || !App.activeSearchQuery || App.isGlobalSearching || !App.hasMoreGlobalPages) return;
+      if ((App.globalSearchPage || 1) >= 4) return;
+      App.loadMoreGlobalResults();
+    }, { rootMargin: '120px' });
+    App._browseInfiniteObserver.observe(sentinel);
   };
 
   App.loadMoreGlobalResults = async function () {
     if (!App.activeSearchQuery || App.isGlobalSearching) return;
     App.globalSearchPage = (App.globalSearchPage || 1) + 1;
+    App.browsePageSize = Math.max(App.browsePageSize, App.globalSearchPage * 24);
     await App.runLiveGlobalSearch(App.activeSearchQuery, App.globalSearchPage, true);
   };
 
-  App.runLiveGlobalSearch = async function (query, page = 1, append = false) {
-    App.lastGlobalQuery = query;
+  App.runLiveGlobalSearch = async function (query, page = 1, append = false, querySig = '') {
+    App.lastGlobalQuery = querySig || `${query}::${App.activeSearchField || 'all'}::${App.activeSearchProvider || 'All'}::${App.activeSearchLanguage || 'All'}::${App.activeSearchYearRange || 'All'}`;
     App.isGlobalSearching = true;
     const ind = document.getElementById('browse-global-status');
     if (ind) {
       ind.style.display = 'block';
-      ind.textContent = `Querying federated registries (Wikisource, Open Library, Gutendex, Google Books${global.HelixTelemetry?.isFlag('experimentalFederatedSources') ? ', DOAB' : ''})...`;
+      ind.textContent = `Querying federated registries (Open Library, Internet Archive, Wikisource, Gutendex, Google Books, Apple Books, OpenAlex, Crossref)...`;
     }
     if (App.searchAbort) App.searchAbort.abort();
     App.searchAbort = new AbortController();
@@ -1045,24 +1161,36 @@
           }
           App.renderBrowsePage();
         },
-        { page, provider: App.activeSearchProvider || 'all', language: App.activeSearchLanguage || 'All' }
+        {
+          page,
+          field: App.activeSearchField || 'all',
+          provider: App.activeSearchProvider || 'all',
+          language: App.activeSearchLanguage || 'All',
+          yearRange: App.activeSearchYearRange || 'All',
+          genre: App.activeSearchGenre || 'All'
+        }
       );
       if (query !== App.activeSearchQuery) return;
       if (append) {
         const existingIds = new Set(App.dynamicSearchCache.map((x) => x.id));
-        App.dynamicSearchCache = [...App.dynamicSearchCache, ...results.filter((x) => !existingIds.has(x.id))];
+        const newItems = results.filter((x) => !existingIds.has(x.id));
+        if (newItems.length === 0) App.hasMoreGlobalPages = false;
+        App.dynamicSearchCache = [...App.dynamicSearchCache, ...newItems];
       } else {
         App.dynamicSearchCache = results;
       }
       App.isGlobalSearching = false;
       if (ind) {
         const stats = global.HelixAPI.getLastProviderStats ? global.HelixAPI.getLastProviderStats() : {};
-        const providerSummaries = Object.entries(stats)
+        const okSummaries = Object.entries(stats)
           .filter(([, s]) => s && s.ok && s.totalFound > 0)
           .map(([p, s]) => `${p}: ${Number(s.totalFound).toLocaleString()} indexed`);
-        if (providerSummaries.length > 0) {
+        const degraded = Object.entries(stats)
+          .filter(([, s]) => s && !s.ok && s.error)
+          .map(([p, s]) => `${p} (${s.error})`);
+        if (okSummaries.length > 0 || degraded.length > 0) {
           ind.style.display = 'block';
-          ind.textContent = `Live provider counts · ${providerSummaries.join(' · ')}`;
+          ind.textContent = `${okSummaries.length ? 'Live external index counts · ' + okSummaries.join(' · ') : 'Federated search completed'}${degraded.length ? ' | Unavailable/limited: ' + degraded.join(', ') : ''}`;
         } else {
           ind.style.display = 'none';
         }
@@ -1151,6 +1279,9 @@
         coverUrl: b.coverUrl || '',
         googleInfoUrl: b.googleInfoUrl || '',
         purchaseUrl: b.purchaseUrl || '',
+        priceLabel: b.priceLabel || '',
+        openAccessUrl: b.openAccessUrl || '',
+        doiUrl: b.doiUrl || '',
         ol_work_url: b.ol_work_url || ''
       }));
     const rawEditions = Array.isArray(book.editions) && book.editions.length > 0 ? [...book.editions, ...siblingEditions] : siblingEditions;
@@ -1221,8 +1352,37 @@
           </div>
 
           <div class="detail-actions">
-            <button class="btn-primary" data-book-id="${escapeHtml(book.id)}" onclick="HelixReader.openBook(this.dataset.bookId)">${book.public_domain || book.isCustom || book.availabilityStatus === 'full_text' ? 'Read Full Book' : 'Read Preview'}</button>
-            ${!book.public_domain && !book.isCustom && book.availabilityStatus !== 'full_text' && legalLinks[0] ? `<a class="btn-secondary" href="${escapeHtml(legalLinks[0].url)}" target="_blank" rel="noopener noreferrer">↗ ${escapeHtml(legalLinks[0].label)}</a>` : ''}
+            ${(() => {
+              const safeBookId = escapeHtml(book.id);
+              const isInAppFull = Boolean(book.isCustom || book.availabilityStatus === 'full_text' || (book.public_domain && (book.verifiedComplete || book.bundledChapters || book.gutenberg_id || book.wikisource_title || book.archive_id)));
+              if (isInAppFull) {
+                return `<button class="btn-primary" data-book-id="${safeBookId}" onclick="HelixReader.openBook(this.dataset.bookId)">Read Full Book</button>`;
+              }
+              if (availText === 'Open Access') {
+                const oaHref = sanitizeUrl(book.openAccessUrl || book.ol_work_url || book.doiUrl || (legalLinks[0] && legalLinks[0].url) || '');
+                return (oaHref
+                  ? `<a class="btn-primary" href="${escapeHtml(oaHref)}" target="_blank" rel="noopener noreferrer">↗ Read Open Access</a>`
+                  : `<button class="btn-primary" data-book-id="${safeBookId}" onclick="HelixReader.openBook(this.dataset.bookId)">Read Open Access</button>`) +
+                  (oaHref ? `<button class="btn-secondary" data-book-id="${safeBookId}" onclick="HelixReader.openBook(this.dataset.bookId)">Edition Overview</button>` : '');
+              }
+              if (availText === 'Borrow Available') {
+                const borrowHref = sanitizeUrl((book.archive_id ? `https://archive.org/details/${encodeURIComponent(book.archive_id)}` : '') || book.ol_work_url || (legalLinks[0] && legalLinks[0].url) || '');
+                return (borrowHref ? `<a class="btn-primary" href="${escapeHtml(borrowHref)}" target="_blank" rel="noopener noreferrer">↗ Borrow Edition</a>` : '') +
+                  `<button class="btn-secondary" data-book-id="${safeBookId}" onclick="HelixReader.openBook(this.dataset.bookId)">Read Overview</button>`;
+              }
+              if (availText === 'Purchase Available') {
+                const buyHref = sanitizeUrl(book.purchaseUrl || (legalLinks[0] && legalLinks[0].url) || '');
+                const buyLbl = book.priceLabel ? `Purchase Edition (${book.priceLabel})` : 'Purchase Edition';
+                return (buyHref ? `<a class="btn-primary" href="${escapeHtml(buyHref)}" target="_blank" rel="noopener noreferrer">↗ ${escapeHtml(buyLbl)}</a>` : '') +
+                  `<button class="btn-secondary" data-book-id="${safeBookId}" onclick="HelixReader.openBook(this.dataset.bookId)">Edition Synopsis</button>`;
+              }
+              if (availText === 'Metadata Only') {
+                const metaHref = sanitizeUrl(book.doiUrl || book.ol_work_url || (legalLinks[0] && legalLinks[0].url) || `https://openlibrary.org/search?q=${encodeURIComponent(book.title + ' ' + book.author)}`);
+                return `<a class="btn-primary" href="${escapeHtml(metaHref)}" target="_blank" rel="noopener noreferrer">↗ Inspect Catalog Record</a>`;
+              }
+              return `<button class="btn-primary" data-book-id="${safeBookId}" onclick="HelixReader.openBook(this.dataset.bookId)">Read Preview</button>` +
+                (legalLinks[0] ? `<a class="btn-secondary" href="${escapeHtml(sanitizeUrl(legalLinks[0].url))}" target="_blank" rel="noopener noreferrer">↗ ${escapeHtml(legalLinks[0].label)}</a>` : '');
+            })()}
             <button class="btn-secondary" data-book-id="${escapeHtml(book.id)}" onclick="HelixApp.toggleLibraryMembership(this.dataset.bookId)">${inLibrary ? '✓ In My Library' : '+ Add to Library'}</button>
             <button class="btn-secondary" data-book-id="${escapeHtml(book.id)}" onclick="HelixApp.toggleWantToRead(this.dataset.bookId)">${inWant ? '✓ Want to Read' : '+ Want to Read'}</button>
             ${
@@ -1397,6 +1557,7 @@
     book.language = ed.language || book.language;
     book.contentSource = ed.contentSource || book.contentSource;
     book.availabilityStatus = ed.availabilityStatus || book.availabilityStatus;
+    book.availabilityLabel = ed.availabilityLabel || (global.HelixCatalog.getAvailabilityLabel ? global.HelixCatalog.getAvailabilityLabel(book) : book.availabilityLabel);
     book.fullTextAvailable = book.availabilityStatus === 'full_text';
     book.gutenbergId = ed.gutenbergId || book.gutenbergId;
     book.gutenberg_id = ed.gutenbergId || book.gutenberg_id;
@@ -1407,6 +1568,9 @@
     if (ed.coverUrl) book.coverUrl = ed.coverUrl;
     if (ed.googleInfoUrl) book.googleInfoUrl = ed.googleInfoUrl;
     if (ed.purchaseUrl) book.purchaseUrl = ed.purchaseUrl;
+    if (ed.priceLabel) book.priceLabel = ed.priceLabel;
+    if (ed.openAccessUrl) book.openAccessUrl = ed.openAccessUrl;
+    if (ed.doiUrl) book.doiUrl = ed.doiUrl;
     if (ed.ol_work_url) book.ol_work_url = ed.ol_work_url;
     App.openBookDetails(book.id);
   };

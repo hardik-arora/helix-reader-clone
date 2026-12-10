@@ -5,7 +5,7 @@
    ========================================================================== */
 'use strict';
 
-const CACHE_NAME = 'helix-reader-clone-shell-v4';
+const CACHE_NAME = 'helix-reader-clone-shell-v5';
 
 const CORE_ASSETS = [
   './',

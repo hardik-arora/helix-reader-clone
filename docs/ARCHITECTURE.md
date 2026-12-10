@@ -25,7 +25,7 @@ helix-reader-clone/
 │       ├── storage.js          # localStorage + IndexedDB (v3: bookTexts, customBooks, coverCache, bookFiles) & offline quota stats
 │       ├── catalog.js          # Canonical 16-category data model, 8-state availability labels, deduplication
 │       ├── cover_resolver.js   # 5-tier cover matcher, attribution tracker, low-bandwidth & OL rate-limit guard
-│       ├── api.js              # Federated Open Library/Gutendex/Google Books/Wikisource/DOAB search, fuzzy ranking & probes
+│       ├── api.js              # Federated 10-provider adapters (OL, IA, Gutendex+mirror, Google, Apple, Wikisource, OpenAlex, Crossref, DOAB, SE), suggestions & probes
 │       ├── importer.js         # EPUB (zip bomb guarded, embedded images/CSS), PDF (PDF.js), HTML, MD, TXT importer
 │       ├── reader.js           # Paginated & continuous reader, HUD diagnostics, TOC, highlights, notes, bookmarks, TTS
 │       ├── ai_tools.js         # Flesch-Kincaid NLP readability, summarizer, dictionary, quizzes, citations

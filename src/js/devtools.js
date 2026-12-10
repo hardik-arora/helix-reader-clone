@@ -441,7 +441,10 @@
             <h3 class="section-heading">3. API Diagnostics</h3>
             <span style="font-size:0.78rem; color:var(--text3);">Global requests: ${totalReq} · Global Cache Hit Rate: ${globalCacheRate}%</span>
           </div>
-          <button class="btn-primary btn-sm" onclick="HelixDevTools.testAllApis()">Test Supported APIs</button>
+          <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+            <button class="btn-primary btn-sm" onclick="HelixDevTools.testAllApis()">Test Supported APIs</button>
+            <button class="btn-secondary btn-sm" onclick="HelixAPI?.resetProviderHealth(); HelixDevTools.renderDeveloperPage(); HelixApp?.showNotification('Provider circuit breakers reset.');">Reset Cooldowns</button>
+          </div>
         </div>
         <div style="overflow-x:auto;">
           <table class="dev-table">
