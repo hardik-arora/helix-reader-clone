@@ -11,11 +11,11 @@
    ========================================================================== */
 import { createRequire } from 'node:module';
 
-const uid = process.argv[2];
+const targetArg = process.argv[2];
 const grantArg = process.argv[3] !== 'false';
 
-if (!uid) {
-  console.error('Usage: GOOGLE_APPLICATION_CREDENTIALS=/path/key.json node scripts/set_admin_claim.mjs <UID> [true|false]');
+if (!targetArg) {
+  console.error('Usage: GOOGLE_APPLICATION_CREDENTIALS=/path/key.json node scripts/set_admin_claim.mjs <UID_OR_EMAIL> [true|false]');
   process.exit(1);
 }
 
@@ -47,7 +47,8 @@ if (!getApps().length) {
 }
 
 const auth = getAuth();
-const existing = (await auth.getUser(uid)).customClaims || {};
-await auth.setCustomUserClaims(uid, { ...existing, admin: grantArg, developer: grantArg });
-const updated = await auth.getUser(uid);
+const targetUser = targetArg.includes('@') ? await auth.getUserByEmail(targetArg) : await auth.getUser(targetArg);
+const existing = targetUser.customClaims || {};
+await auth.setCustomUserClaims(targetUser.uid, { ...existing, admin: grantArg, developer: grantArg });
+const updated = await auth.getUser(targetUser.uid);
 console.log(`Updated custom claims for ${updated.uid} (${updated.email || 'no-email'}):`, updated.customClaims);
