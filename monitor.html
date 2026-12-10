@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com http://127.0.0.1:9099 http://127.0.0.1:8080 http://127.0.0.1:9000; object-src 'none'; base-uri 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://*.firebasedatabase.app; frame-src 'self' https://*.firebaseapp.com http://127.0.0.1:9099; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://*.googleapis.com https://apis.google.com https://*.firebaseapp.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app http://127.0.0.1:9099 http://127.0.0.1:8080 http://127.0.0.1:9000; object-src 'none'; base-uri 'self';" />
   <title>Helix Reader — Live Observability &amp; Telemetry Monitor</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📊</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -104,9 +104,12 @@
       <div>
         <div class="welcome-eyebrow">Helix Reader v2 · Observability Subsystem</div>
         <h1 class="section-heading-lg" style="margin-bottom:0.35rem;">Live Telemetry Monitor</h1>
-        <div class="mon-local-pill">
-          <span class="mon-live-dot" id="mon-live-dot"></span>
-          <span id="mon-source-badge">Local Browser Observability · Real Session &amp; Cross-Tab Events</span>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+          <div class="mon-local-pill">
+            <span class="mon-live-dot" id="mon-live-dot"></span>
+            <span id="mon-source-badge">Local Browser Observability · Real Session &amp; Cross-Tab Events</span>
+          </div>
+          <span class="status-tag" id="mon-dev-active-badge" style="display:none; border-color:var(--accent); color:var(--accent);">🛠️ Developer Mode Active</span>
         </div>
       </div>
       <div style="display:flex; gap:0.55rem; flex-wrap:wrap; align-items:center;">
@@ -118,11 +121,42 @@
         <button class="btn-secondary btn-sm" id="mon-pause-btn" onclick="HelixMonitor.togglePause()">Pause Feed</button>
         <button class="btn-secondary btn-sm" id="mon-autoscroll-btn" onclick="HelixMonitor.toggleAutoScroll()">Auto-Scroll: ON</button>
         <button class="btn-secondary btn-sm" onclick="HelixMonitor.toggleTheme()">Theme</button>
+        <button class="btn-secondary btn-sm" id="mon-lock-btn" style="color:var(--coral); display:none;" onclick="HelixMonitor.lockMonitor()" title="Exit Developer Mode & Revoke Telemetry Session">Exit Developer Mode</button>
         <a class="btn-primary btn-sm" href="index.html#developer">Developer Settings</a>
         <a class="btn-secondary btn-sm" href="index.html">Back to Library</a>
       </div>
     </header>
 
+    <section class="editorial-card" id="mon-auth-gate" style="max-width:520px; margin:2.5rem auto; padding:1.75rem; display:none;" aria-label="Observability Access Control">
+      <div class="welcome-eyebrow">helix-reader-v2 · Access Control</div>
+      <h2 class="section-heading" style="margin-bottom:0.45rem;">🔐 Developer Authorization Required</h2>
+      <p style="font-size:0.85rem; color:var(--text2); line-height:1.6; margin-bottom:1rem;">
+        Centralized telemetry streams and monitoring diagnostics are strictly restricted to server-authorized developer accounts (Firebase <code>admin</code> or <code>developer</code> Custom Claim).
+      </p>
+      <form onsubmit="HelixMonitor.verifyMonitorFirebaseAuth(event)" style="display:flex; flex-direction:column; gap:0.65rem; margin-bottom:0.85rem;">
+        <div>
+          <label for="mon-gate-email" style="display:block; font-size:0.78rem; font-weight:700; margin-bottom:0.25rem;">Developer Account Email</label>
+          <input type="email" id="mon-gate-email" placeholder="developer@example.com" autocomplete="email" required style="width:100%; padding:0.55rem 0.75rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2);" />
+        </div>
+        <div>
+          <label for="mon-gate-pw" style="display:block; font-size:0.78rem; font-weight:700; margin-bottom:0.25rem;">Developer Password</label>
+          <div style="position:relative; display:flex; align-items:center;">
+            <input type="password" id="mon-gate-pw" placeholder="Enter developer Firebase password" autocomplete="current-password" required style="width:100%; padding:0.55rem 2.4rem 0.55rem 0.75rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2);" />
+            <button type="button" id="mon-toggle-pw-btn" onclick="HelixMonitor.togglePasswordVisibility()" aria-label="Toggle developer password visibility" style="position:absolute; right:0.7rem;">👁️</button>
+          </div>
+        </div>
+        <div id="mon-gate-error" role="alert" style="font-size:0.78rem; color:var(--coral); min-height:1rem; line-height:1.45;"></div>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap; justify-content:flex-end;">
+          <a class="btn-secondary btn-sm" href="index.html">Cancel</a>
+          <button type="submit" class="btn-primary btn-sm">Enter Developer Mode</button>
+        </div>
+      </form>
+      <div style="font-size:0.74rem; color:var(--text3); border-top:1px solid var(--border); padding-top:0.75rem; line-height:1.5;">
+        Sessions expire automatically after 30 minutes. Provision developer claims locally via <code>scripts/set_admin_claim.mjs</code>.
+      </div>
+    </section>
+
+    <div id="mon-protected-workspace">
     <section aria-label="Live System Overview">
       <div class="mon-kpi-grid" id="mon-kpi-grid"></div>
     </section>
@@ -172,6 +206,7 @@
 
       <div class="mon-log-stream" id="mon-log-stream" role="log" aria-live="polite"></div>
     </section>
+    </div>
   </div>
 
   <div class="mon-modal-backdrop" id="mon-event-detail-modal" onclick="HelixMonitor.closeEventDetail()">
@@ -197,6 +232,8 @@
       let remoteEvents = [];
       let remoteError = '';
       let fbUnsub = null;
+      let fbPresUnsub = null;
+      let remotePresenceCount = 0;
       let lastCopiedEventJson = '';
 
       function computeEventFrequencySeries(events) {
@@ -328,8 +365,85 @@
         }
       }
 
+      function togglePasswordVisibility() {
+        const inp = document.getElementById('mon-gate-pw');
+        const btn = document.getElementById('mon-toggle-pw-btn');
+        if (!inp) return;
+        const show = inp.type === 'password';
+        inp.type = show ? 'text' : 'password';
+        if (btn) btn.textContent = show ? '🙈' : '👁️';
+      }
+
+      function isMonitorAuthorized() {
+        return Boolean(
+          window.HelixFirebase &&
+          typeof window.HelixFirebase.isDeveloperAuthorized === 'function' &&
+          window.HelixFirebase.isDeveloperAuthorized()
+        );
+      }
+
+      async function verifyMonitorFirebaseAuth(e) {
+        if (e) e.preventDefault();
+        const email = (document.getElementById('mon-gate-email')?.value || '').trim();
+        const pwInp = document.getElementById('mon-gate-pw');
+        const pw = pwInp ? pwInp.value : '';
+        const errEl = document.getElementById('mon-gate-error');
+        if (errEl) errEl.textContent = '';
+        try {
+          await window.HelixFirebase.authenticateDeveloper(email, pw);
+          if (pwInp) pwInp.value = '';
+          await switchSource('firebase');
+          render();
+          return true;
+        } catch (err) {
+          if (errEl) errEl.textContent = err.message || 'Developer authorization failed.';
+          return false;
+        }
+      }
+
+      async function lockMonitor() {
+        if (fbUnsub) { try { fbUnsub(); } catch (_) {} fbUnsub = null; }
+        if (fbPresUnsub) { try { fbPresUnsub(); } catch (_) {} fbPresUnsub = null; }
+        remoteEvents = [];
+        remotePresenceCount = 0;
+        streamSource = 'local';
+        if (window.HelixFirebase && typeof window.HelixFirebase.exitDeveloperSession === 'function') {
+          await window.HelixFirebase.exitDeveloperSession().catch(() => {});
+        }
+        render();
+      }
+
       function render() {
         if (!tel) return;
+        const gateEl = document.getElementById('mon-auth-gate');
+        const workEl = document.getElementById('mon-protected-workspace');
+        const activeBadge = document.getElementById('mon-dev-active-badge');
+        const lockBtn = document.getElementById('mon-lock-btn');
+        const authorized = isMonitorAuthorized();
+        if (gateEl) gateEl.style.display = authorized ? 'none' : 'block';
+        if (workEl) workEl.style.display = authorized ? 'block' : 'none';
+        if (activeBadge) activeBadge.style.display = authorized ? 'inline-flex' : 'none';
+        if (lockBtn) lockBtn.style.display = authorized ? 'inline-flex' : 'none';
+        if (!authorized) {
+          if (fbUnsub) { try { fbUnsub(); } catch (_) {} fbUnsub = null; }
+          if (fbPresUnsub) { try { fbPresUnsub(); } catch (_) {} fbPresUnsub = null; }
+          remoteEvents = [];
+          if (workEl) {
+            const kpiEl = document.getElementById('mon-kpi-grid');
+            const chartEl = document.getElementById('mon-charts-grid');
+            const streamEl = document.getElementById('mon-log-stream');
+            if (kpiEl) kpiEl.innerHTML = '';
+            if (chartEl) chartEl.innerHTML = '';
+            if (streamEl) streamEl.innerHTML = '';
+          }
+          return;
+        }
+        if (activeBadge && window.HelixFirebase) {
+          const remMs = window.HelixFirebase.getDeveloperSessionRemainingMs();
+          activeBadge.textContent = remMs > 0
+            ? `🛠️ Developer Mode Active (${Math.max(1, Math.ceil(remMs / 60000))}m)`
+            : '🛠️ Developer Mode Active';
+        }
         const m = tel.getMetrics();
         const events = streamSource === 'firebase' ? remoteEvents : tel.getEvents();
         syncDropdownOptions(events);
@@ -353,8 +467,8 @@
         const kpiGrid = document.getElementById('mon-kpi-grid');
         if (kpiGrid) {
           kpiGrid.innerHTML = `
-            <div class="mon-kpi-card"><span class="meta-cell-label">Firebase Connection</span><div class="mon-kpi-val">${fbStatus.configured ? escapeHtml(fbStatus.mode.toUpperCase()) : 'Local Fallback'}</div><div class="mon-kpi-sub">${fbStatus.isAdmin ? 'Admin Claim Verified' : (navigator.onLine ? 'Online · Isolated' : 'Offline Fallback')}</div></div>
-            <div class="mon-kpi-card"><span class="meta-cell-label">Sessions &amp; Events</span><div class="mon-kpi-val">${uniqueSessions} / ${events.length}</div><div class="mon-kpi-sub">Uptime ${formatUptime(tel.getUptimeSeconds())}</div></div>
+            <div class="mon-kpi-card"><span class="meta-cell-label">Firebase Connection</span><div class="mon-kpi-val">${fbStatus.configured ? escapeHtml(fbStatus.mode.toUpperCase()) : 'Local Fallback'}</div><div class="mon-kpi-sub">${fbStatus.isAdmin ? 'Admin Claim Verified' : (navigator.onLine ? 'Online · Isolated' : 'Offline Fallback')} · RTDB ${fbStatus.rtdbConnected ? 'Live' : escapeHtml(fbStatus.rtdbStatus || 'idle')}</div></div>
+            <div class="mon-kpi-card"><span class="meta-cell-label">Sessions &amp; Events</span><div class="mon-kpi-val">${streamSource === 'firebase' ? remotePresenceCount : uniqueSessions} / ${events.length}</div><div class="mon-kpi-sub">Uptime ${formatUptime(tel.getUptimeSeconds())}</div></div>
             <div class="mon-kpi-card"><span class="meta-cell-label">API Requests</span><div class="mon-kpi-val">${m.totalRequests || 0}</div><div class="mon-kpi-sub">OK: ${m.successRequests || 0} · Fail: ${m.failedRequests || 0}</div></div>
             <div class="mon-kpi-card"><span class="meta-cell-label">Latency &amp; Errors</span><div class="mon-kpi-val">${avgLat} ms</div><div class="mon-kpi-sub">Error rate: ${errRate}% · ${healthState}</div></div>
             <div class="mon-kpi-card"><span class="meta-cell-label">Cache Efficiency</span><div class="mon-kpi-val">${cacheRate}%</div><div class="mon-kpi-sub">${m.cacheHits || 0} hits / ${m.cacheMisses || 0} misses</div></div>
@@ -419,7 +533,7 @@
           if (compFilter !== 'ALL' && e.component !== compFilter) return false;
           if (catFilter !== 'ALL' && e.category !== catFilter) return false;
           if (timeFilter !== 'ALL' && timeCutoffs[timeFilter]) {
-            const evMs = Date.parse(e.timestamp || '') || 0;
+            const evMs = Number(e.serverTimestamp) || Date.parse(e.timestamp || e.clientTimestamp || '') || 0;
             if (nowMs - evMs > timeCutoffs[timeFilter]) return false;
           }
           if (q) {
@@ -441,7 +555,7 @@
           } else {
             streamEl.innerHTML = filtered
               .map((ev, idx) => {
-                const timeStr = new Date(ev.timestamp).toLocaleTimeString();
+                const timeStr = new Date(ev.serverTimestamp || ev.clientTimestamp || ev.timestamp || Date.now()).toLocaleTimeString();
                 const dur = ev.durationMs !== null && ev.durationMs !== undefined ? ` · ${ev.durationMs}ms` : '';
                 return `
                   <div class="mon-log-row" data-evt-id="${escapeHtml(ev.id)}">
@@ -525,12 +639,42 @@
         URL.revokeObjectURL(url);
       }
 
+      function sanitizeRemoteExport(list) {
+        return (list || []).map((e) => {
+          const clean = {
+            id: e.id || e._fbKey || '',
+            timestamp: e.clientTimestamp || (e.serverTimestamp ? new Date(e.serverTimestamp).toISOString() : (e.timestamp || '')),
+            appVersion: e.appVersion || (tel && tel.APP_VERSION) || '2.4.0',
+            severity: e.severity || 'INFO',
+            component: e.component || '',
+            category: e.category || '',
+            description: tel && tel.redactString ? tel.redactString(e.description || '') : (e.description || ''),
+            provider: e.provider || '',
+            durationMs: e.durationMs ?? null,
+            correlationId: e.correlationId || '',
+            meta: tel && tel.sanitizeMeta && e.meta ? tel.sanitizeMeta(e.meta) : {}
+          };
+          return clean;
+        });
+      }
+
       function exportJson() {
+        if (streamSource === 'firebase') {
+          downloadFile(JSON.stringify(sanitizeRemoteExport(remoteEvents), null, 2), 'application/json', `helix-rtdb-telemetry-${new Date().toISOString().slice(0, 10)}.json`);
+          return;
+        }
         if (!tel) return;
         downloadFile(tel.exportEventsJson(), 'application/json', `helix-telemetry-${new Date().toISOString().slice(0, 10)}.json`);
       }
 
       function exportCsv() {
+        if (streamSource === 'firebase') {
+          const cols = ['timestamp', 'appVersion', 'severity', 'component', 'category', 'description', 'provider', 'durationMs', 'correlationId'];
+          const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+          const rows = [cols.join(','), ...sanitizeRemoteExport(remoteEvents).map((e) => cols.map((k) => esc(e[k])).join(','))];
+          downloadFile(rows.join('\n'), 'text/csv;charset=utf-8', `helix-rtdb-telemetry-${new Date().toISOString().slice(0, 10)}.csv`);
+          return;
+        }
         if (!tel) return;
         downloadFile(tel.exportEventsCsv(), 'text/csv;charset=utf-8', `helix-telemetry-${new Date().toISOString().slice(0, 10)}.csv`);
       }
@@ -559,6 +703,10 @@
           fbUnsub();
           fbUnsub = null;
         }
+        if (fbPresUnsub) {
+          fbPresUnsub();
+          fbPresUnsub = null;
+        }
         remoteError = '';
         const badge = document.getElementById('mon-source-badge');
         if (streamSource === 'local') {
@@ -586,11 +734,24 @@
             render();
           }
         );
+        if (typeof fb.subscribeAdminLivePresence === 'function') {
+          fbPresUnsub = fb.subscribeAdminLivePresence(
+            (sessions) => {
+              remotePresenceCount = Array.isArray(sessions) ? sessions.length : 0;
+              if (streaming && !paused) render();
+            },
+            () => {}
+          );
+        }
         render();
       }
 
       window.HelixMonitor = {
         render,
+        isMonitorAuthorized,
+        verifyMonitorFirebaseAuth,
+        togglePasswordVisibility,
+        lockMonitor,
         switchSource,
         toggleStream,
         togglePause,
@@ -607,6 +768,18 @@
 
       syncThemeFromApp();
       if (window.HelixFirebase) {
+        window.HelixFirebase.subscribeAuth((st) => {
+          if (st && st.isAdmin && streamSource !== 'firebase') {
+            switchSource('firebase');
+          } else if (!st || !st.isAdmin) {
+            if (fbUnsub) { try { fbUnsub(); } catch (_) {} fbUnsub = null; }
+            if (fbPresUnsub) { try { fbPresUnsub(); } catch (_) {} fbPresUnsub = null; }
+            remoteEvents = [];
+            render();
+          } else {
+            render();
+          }
+        });
         window.HelixFirebase.init().catch(() => {});
       }
       window.addEventListener('online', () => {

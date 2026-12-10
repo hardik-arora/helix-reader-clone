@@ -510,6 +510,23 @@
       const cap = (illMatch[1] || 'Editorial Illustration Plate').trim();
       return `<figure class="reader-illustration" id="r-para-${localIdx}" data-block-idx="${b.idx}"><div class="ill-badge">🖼 Illustration</div><figcaption>${escapeHtml(cap)}</figcaption></figure>`;
     }
+    const prefs = getPrefs();
+    if (b.html && !prefs.bionic && /<(img|figure|sup|table|aside)|data-internal-anchor/i.test(b.html)) {
+      const cleanHtml = sanitizeBookHtml(b.html, { allowBlobImages: true }).replace(
+        /\[Footnote\s+(\d+|[a-z]):\s*([^\]]+)\]/gi,
+        (_, num, txt) => `<button type="button" class="fn-inline-btn" data-fn-num="${escapeHtml(num)}" data-fn-text="${escapeHtml(txt.replace(/\s+/g, ' ').trim())}" title="View footnote ${escapeHtml(num)}">[${escapeHtml(num)}]</button>`
+      );
+      return `<div class="reader-rich-block" id="r-para-${localIdx}" data-block-idx="${b.idx}">${cleanHtml}</div>`;
+    }
+    const fnMatch = String(b.text || '').match(/\[Footnote\s+(\d+|[a-z]):\s*([\s\S]+?)\]/i);
+    if (fnMatch) {
+      const idx = fnMatch.index;
+      const before = b.text.slice(0, idx);
+      const after = b.text.slice(idx + fnMatch[0].length);
+      const fnNote = fnMatch[2].replace(/\s+/g, ' ').trim();
+      const fnTag = `<button type="button" class="fn-inline-btn" data-fn-num="${escapeHtml(fnMatch[1])}" data-fn-text="${escapeHtml(fnNote)}" title="View footnote ${escapeHtml(fnMatch[1])}">[${escapeHtml(fnMatch[1])}]</button>`;
+      return `<p id="r-para-${localIdx}" data-block-idx="${b.idx}">${renderParagraphHtml(before, localIdx, bookHighlights)}${fnTag}${after ? renderParagraphHtml(after, localIdx + 10000, bookHighlights) : ''}</p>`;
+    }
     return `<p id="r-para-${localIdx}" data-block-idx="${b.idx}">${renderParagraphHtml(b.text, localIdx, bookHighlights)}</p>`;
   }
 
@@ -838,7 +855,8 @@
 
     const totalChapters = activePayload.chapters.length;
     const paras = ch.paragraphs || [];
-    const blocks = paras.map((p, idx) => ({ idx, text: p }));
+    const rich = Array.isArray(ch.richBlocks) ? ch.richBlocks : [];
+    const blocks = paras.map((p, idx) => ({ idx, text: p, html: (rich[idx] && rich[idx].html) || '' }));
     const wordCount = paras.join(' ').split(/\s+/).filter(Boolean).length;
     const chEstMin = Math.max(1, Math.round(wordCount / 220));
 
@@ -897,6 +915,7 @@
         contentEl.classList.add('page-turn-anim');
       }
     } else if (hasRichHtml) {
+      chapterPages = [];
       const sanitized = sanitizeBookHtml(ch.html, { allowBlobImages: true });
       contentEl.innerHTML = `<div class="reader-rich-html">${sanitized}</div>`;
       // Tag block elements cleanly for scroll anchor tracking
@@ -904,6 +923,10 @@
         el.dataset.blockIdx = String(idx);
       });
       renderChapterOnlyPager(totalChapters);
+      if (preserveAnchor && activeAnchorBlockIdx > 0) {
+        const anchorEl = contentEl.querySelector(`[data-block-idx="${activeAnchorBlockIdx}"]`);
+        if (anchorEl) setTimeout(() => anchorEl.scrollIntoView({ block: 'start' }), 40);
+      }
     } else {
       chapterPages = [];
       contentEl.innerHTML = blocks
@@ -926,10 +949,11 @@
       ? Math.min(100, Math.round(((activePageIdx + (isDoubleSpreadActive(prefs) ? 2 : 1)) / chapterPages.length) * 100))
       : (activeChapterIdx === totalChapters - 1 ? 100 : Math.min(100, Math.round(((activeAnchorBlockIdx + 1) / Math.max(1, blocks.length)) * 100)));
 
+    const printPagesMeta = activeBook && activeBook.pages && !activeBook.isCustom ? ` · ${activeBook.pages} print pp.` : '';
     document.getElementById('reader-display-title').textContent = ch.title || activeBook.title;
     document.getElementById('reader-chapter-subtitle').innerHTML = `
       <span>${escapeHtml(activeBook.author)}${activePayload.translator ? ` · trans. ${escapeHtml(activePayload.translator)}` : ''}</span>
-      <span>Ch. ${activeChapterIdx + 1} of ${totalChapters} (${chProgressPct}%)</span>
+      <span>Ch. ${activeChapterIdx + 1} of ${totalChapters} (${chProgressPct}%)${escapeHtml(printPagesMeta)}</span>
       <span>~${chEstMin} min chapter · ${formatDurationLabel(remStats.estRemMin)}</span>
       <span>${escapeHtml(activePayload.sourceLabel)}</span>
     `;
@@ -1520,7 +1544,7 @@
         .map(
           (b) => `
         <div class="record-card" style="padding:0.65rem 0.85rem; margin-bottom:0.5rem;">
-          <button style="text-align:left; font-size:0.84rem; font-weight:700;" onclick="HelixReader.goToChapter(${b.chapterIdx}); HelixReader.closeAllDrawers();">🔖 ${escapeHtml(b.chapterTitle)}</button>
+          <button style="text-align:left; font-size:0.84rem; font-weight:700;" onclick="HelixReader.jumpToMatch(${Number(b.chapterIdx) || 0}, ${Number(b.blockIdx) || 0}, ${Number(b.pageIdx) || 0}); HelixReader.closeAllDrawers();">🔖 ${escapeHtml(b.chapterTitle)}</button>
         </div>`
         )
         .join('');
@@ -1534,7 +1558,7 @@
             (h) => `
         <div class="record-card" style="padding:0.7rem 0.85rem; margin-bottom:0.5rem; flex-direction:column; align-items:flex-start;">
           <div style="font-size:0.72rem; color:var(--text3); font-weight:700;">Ch. ${(h.chapterIdx || 0) + 1} · ${escapeHtml(h.color)}</div>
-          <p style="font-size:0.84rem; font-style:italic; margin-top:0.2rem; cursor:pointer;" onclick="HelixReader.goToChapter(${h.chapterIdx || 0}); HelixReader.closeAllDrawers();">"${escapeHtml(h.text)}"</p>
+          <p style="font-size:0.84rem; font-style:italic; margin-top:0.2rem; cursor:pointer;" onclick="HelixReader.jumpToMatch(${Number(h.chapterIdx) || 0}, ${Number(h.blockIdx) || 0}); HelixReader.closeAllDrawers();">"${escapeHtml(h.text)}"</p>
         </div>`
           )
           .join('');
@@ -1626,31 +1650,78 @@
     renderInBookSearchHits(resultsEl, runInBookSearchSync(q));
   }
 
-  async function jumpToMatch(chapterIdx, blockIdx) {
+  async function jumpToMatch(chapterIdx, blockIdx, pageIdxOpt) {
     if (!activePayload) return;
-    activeChapterIdx = chapterIdx;
-    activeAnchorBlockIdx = blockIdx || 0;
-    await renderActiveChapter(true);
+    if (activePdfDoc) {
+      await renderPdfPage(Math.max(1, (Number(chapterIdx) || 0) + 1));
+      return;
+    }
+    const targetChapter = Math.max(0, Math.min((activePayload.chapters?.length || 1) - 1, Number(chapterIdx) || 0));
+    const targetBlock = Math.max(0, Number(blockIdx) || 0);
+    activeChapterIdx = targetChapter;
+    activeAnchorBlockIdx = targetBlock;
+    const prefs = getPrefs();
+    if (targetBlock === 0 && Number.isFinite(pageIdxOpt) && pageIdxOpt > 0 && (prefs.mode === 'paginated' || prefs.mode === 'double')) {
+      activePageIdx = Math.max(0, Number(pageIdxOpt));
+      await renderActiveChapter(false);
+    } else {
+      await renderActiveChapter(true);
+    }
+  }
+
+  function findFootnoteTextInChapters(targetId) {
+    if (!targetId || !activePayload || !Array.isArray(activePayload.chapters)) return '';
+    const parser = new DOMParser();
+    for (const ch of activePayload.chapters) {
+      const sources = [];
+      if (ch.html) sources.push(ch.html);
+      if (Array.isArray(ch.richBlocks)) {
+        ch.richBlocks.forEach((rb) => {
+          if (rb && rb.html) sources.push(rb.html);
+        });
+      }
+      for (const htmlStr of sources) {
+        const doc = parser.parseFromString(htmlStr, 'text/html');
+        const el = doc.getElementById(targetId) || doc.querySelector(`[id="${CSS.escape(targetId)}"]`);
+        if (el && el.textContent && el.textContent.trim()) {
+          return el.textContent.trim();
+        }
+      }
+    }
+    return '';
+  }
+
+  function showFootnotePopover(text, label = 'Footnote') {
+    const pop = document.getElementById('reader-footnote-popover');
+    if (!pop || !text) return;
+    pop.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.3rem;">
+        <strong style="font-size:0.76rem; color:var(--accent);">${escapeHtml(label)}</strong>
+        <button type="button" onclick="document.getElementById('reader-footnote-popover').style.display='none'" style="font-size:0.85rem;">✕</button>
+      </div>
+      <div style="font-size:0.84rem; line-height:1.5;">${escapeHtml(text)}</div>
+    `;
+    pop.style.display = 'block';
   }
 
   // ── Footnote Click Handler ──
   function handleContentClick(ev) {
+    const inlineBtn = ev.target && ev.target.closest ? ev.target.closest('.fn-inline-btn[data-fn-text]') : null;
+    if (inlineBtn) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      showFootnotePopover(inlineBtn.dataset.fnText || '', `Footnote ${inlineBtn.dataset.fnNum || ''}`.trim());
+      return;
+    }
     const anchor = ev.target && ev.target.closest ? ev.target.closest('a[data-internal-anchor]') : null;
     if (!anchor) return;
     ev.preventDefault();
     const targetId = anchor.dataset.internalAnchor;
     if (!targetId) return;
     const noteEl = document.getElementById(targetId) || document.querySelector(`[id="${CSS.escape(targetId)}"]`);
-    const pop = document.getElementById('reader-footnote-popover');
-    if (pop && noteEl) {
-      pop.innerHTML = `
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.3rem;">
-          <strong style="font-size:0.76rem; color:var(--accent);">Footnote</strong>
-          <button type="button" onclick="document.getElementById('reader-footnote-popover').style.display='none'" style="font-size:0.85rem;">✕</button>
-        </div>
-        <div style="font-size:0.84rem; line-height:1.5;">${escapeHtml(noteEl.textContent.trim())}</div>
-      `;
-      pop.style.display = 'block';
+    const noteText = (noteEl && noteEl.textContent && noteEl.textContent.trim()) || findFootnoteTextInChapters(targetId);
+    if (noteText) {
+      showFootnotePopover(noteText, 'Footnote');
     }
   }
 
@@ -2339,6 +2410,11 @@
 
     const viewport = document.getElementById('reader-viewport');
     if (viewport) {
+      viewport.addEventListener('click', (e) => {
+        if (getPrefs().autoHideNav && !e.target.closest('a, button')) {
+          scheduleAutoHideNav();
+        }
+      });
       viewport.addEventListener('touchstart', (e) => {
         if (e.touches && e.touches[0]) {
           touchStartX = e.touches[0].clientX;

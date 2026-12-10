@@ -8,6 +8,7 @@
 
   const USERS_KEY = 'helix_v2_users';
   const SESSION_KEY = 'helix_v2_current_user';
+  const SESSION_PROVIDER_KEY = 'helix_v2_auth_provider';
 
   function getUsers() {
     try {
@@ -154,13 +155,27 @@
 
   function setActiveSession(username, method) {
     global.HelixStorage.safeStore.setItem(SESSION_KEY, username);
+    global.HelixStorage.safeStore.setItem(SESSION_PROVIDER_KEY, method || 'Local Account');
     global.HelixStorage.recordLocalTelemetry(username, method);
     if (global.HelixTelemetry) {
-      global.HelixTelemetry.emit('SUCCESS', 'Auth', 'AUTH_SIGNIN', `Activated local profile session via ${method}`, {
+      global.HelixTelemetry.emit('SUCCESS', 'Auth', 'AUTH_SIGNIN', `Activated reader session via ${method}`, {
         meta: { method, isGuest: username === 'Guest Reader' }
       });
     }
     global.HelixApp.loadUserSession(username);
+  }
+
+  function getActiveProviderLabel() {
+    const stored = global.HelixStorage.safeStore.getItem(SESSION_PROVIDER_KEY);
+    if (stored) return stored;
+    const fb = global.HelixFirebase && global.HelixFirebase.getStatus();
+    if (fb && fb.signedIn) {
+      if (fb.providerId && fb.providerId.includes('google')) return 'Google OAuth';
+      if (fb.providerId && fb.providerId.includes('github')) return 'GitHub OAuth';
+      if (fb.isAnonymous) return 'Firebase Guest';
+      return 'Firebase Email';
+    }
+    return getActiveUsername() === 'Guest Reader' ? 'Guest Session' : 'Local Account';
   }
 
   function toggleRecoveryBox(forceState) {
@@ -218,40 +233,109 @@
     app.showNotification('Local profile password updated with PBKDF2-SHA256. Sign in with your new password.');
   }
 
+  function renderAuthConnectivityStatus() {
+    const pill = document.getElementById('auth-fb-connectivity-pill');
+    const linkBox = document.getElementById('auth-pending-link-box');
+    const fb = global.HelixFirebase;
+    const status = fb && typeof fb.getStatus === 'function' ? fb.getStatus() : null;
+    const { escapeHtml } = global.HelixSecurity;
+
+    if (pill) {
+      if (status && status.configured) {
+        pill.textContent = `✓ Clone Firebase Connected · ${status.projectId} (${status.mode})`;
+        pill.style.borderColor = 'var(--accent)';
+        pill.style.color = 'var(--accent)';
+      } else {
+        pill.textContent = '⚠ Clone Firebase Unconfigured · Google/GitHub OAuth Blocked (Local Mode)';
+        pill.style.borderColor = 'var(--border)';
+        pill.style.color = 'var(--text2)';
+      }
+    }
+
+    if (linkBox) {
+      const pending = fb && typeof fb.getPendingAccountLink === 'function' ? fb.getPendingAccountLink() : null;
+      if (pending) {
+        linkBox.style.display = 'block';
+        const existingText = (pending.existingMethods && pending.existingMethods.length)
+          ? pending.existingMethods.join(', ')
+          : 'your previously used sign-in method';
+        linkBox.innerHTML = `<strong>Duplicate Email Detected (${escapeHtml(pending.emailMasked)}):</strong> An account already exists via <code>${escapeHtml(existingText)}</code>. Sign in with that existing provider below, and Helix Reader will link <strong>${escapeHtml(pending.requestedProvider)}</strong> cleanly.${status && status.signedIn && !status.isAnonymous ? `<div style="margin-top:0.5rem;"><button type="button" class="btn-primary btn-sm" onclick="HelixAuth.completePendingLink()">Complete Account Link Now</button></div>` : ''}`;
+      } else {
+        linkBox.style.display = 'none';
+        linkBox.innerHTML = '';
+      }
+    }
+  }
+
+  async function completePendingLink() {
+    const app = global.HelixApp;
+    const fb = global.HelixFirebase;
+    if (!fb || typeof fb.completePendingAccountLink !== 'function') return;
+    try {
+      await fb.completePendingAccountLink();
+      renderAuthConnectivityStatus();
+      app.showNotification('Accounts linked cleanly! You can now sign in with either provider.');
+    } catch (err) {
+      app.showNotification(err.message || 'Could not complete pending account link.');
+    }
+  }
+
+  async function linkExternalProvider(provider) {
+    const app = global.HelixApp;
+    const fb = global.HelixFirebase;
+    if (!fb || typeof fb.linkOAuthProvider !== 'function') return;
+    try {
+      await fb.linkOAuthProvider(provider);
+      renderAuthConnectivityStatus();
+      if (app.currentPage === 'settings') app.renderSettingsPage();
+      app.showNotification(`Linked ${provider} to your active Helix Firebase account.`);
+    } catch (err) {
+      app.showNotification(err.message || `Could not link ${provider}.`);
+    }
+  }
+
   async function attemptExternalOAuth(provider) {
     const app = global.HelixApp;
     const notice = document.getElementById('auth-oauth-notice');
     const fb = global.HelixFirebase;
+    const isOAuth = provider === 'Google' || provider === 'GitHub';
 
-    if (provider === 'Google' && fb && fb.getStatus().configured) {
+    if (isOAuth && fb && fb.getStatus().configured) {
       try {
-        app.showNotification('Opening official Google OAuth window...');
-        const fbUser = await fb.signInWithGoogle();
+        app.showNotification(`Opening official ${provider} OAuth window...`);
+        const fbUser = provider === 'GitHub' ? await fb.signInWithGitHub() : await fb.signInWithGoogle();
         if (fbUser) {
-          const label = fbUser.displayName || (fbUser.email ? fbUser.email.split('@')[0] : 'Google Reader');
-          setActiveSession(label, 'Google OAuth');
-          app.showNotification(`Signed in via Google as ${label}`);
+          if (fb.getStatus().hasPendingLink && typeof fb.completePendingAccountLink === 'function') {
+            await fb.completePendingAccountLink().catch(() => {});
+          }
+          const fallbackName = provider === 'GitHub' ? 'GitHub Reader' : 'Google Reader';
+          const label = fbUser.displayName || (fbUser.email ? fbUser.email.split('@')[0] : fallbackName);
+          setActiveSession(label, `${provider} OAuth`);
+          renderAuthConnectivityStatus();
+          app.showNotification(`Signed in via ${provider} as ${label}`);
           app.navigate('home');
         }
         return;
       } catch (err) {
         if (notice) {
           notice.style.display = 'block';
-          notice.textContent = err.message || 'Google OAuth sign-in failed.';
+          notice.textContent = err.message || `${provider} OAuth sign-in failed.`;
         }
-        app.showNotification(err.message || 'Google sign-in failed.');
+        renderAuthConnectivityStatus();
+        app.showNotification(err && err.cancelled ? `${provider} sign-in cancelled.` : (err.message || `${provider} sign-in failed.`));
         return;
       }
     }
 
     if (notice) {
       notice.style.display = 'block';
-      notice.innerHTML = `<strong>${global.HelixSecurity.escapeHtml(provider)} Sign-In Notice:</strong> Clone Firebase OAuth is not configured yet (see <code>docs/FIREBASE_SETUP.md</code> or Developer Settings). To protect your security, Helix Reader v2 never prompts for third-party passwords or PINs. <button type="button" class="btn-secondary btn-sm" style="margin-top:0.45rem;" onclick="HelixAuth.continueAsGuest()">Continue Instant Guest Session →</button>`;
+      notice.innerHTML = `<strong>${global.HelixSecurity.escapeHtml(provider)} Sign-In Blocked (Unconfigured):</strong> Clone Firebase OAuth is not configured yet (see <code>docs/FIREBASE_SETUP.md</code> or Developer Settings). Helix Reader never substitutes fake logins or collects third-party passwords or PINs. <div style="display:flex; gap:0.45rem; flex-wrap:wrap; margin-top:0.45rem;"><button type="button" class="btn-secondary btn-sm" onclick="HelixAuth.continueAsGuest()">Continue Instant Guest Session →</button><button type="button" class="btn-secondary btn-sm" onclick="HelixDevTools.promptUnlockAndOpen()">Configure Clone Firebase</button></div>`;
     }
+    renderAuthConnectivityStatus();
     if (global.HelixTelemetry) {
-      global.HelixTelemetry.emit('INFO', 'Auth', 'AUTH_OAUTH_NOTICE', `Displayed static-host OAuth notice for ${provider} (zero credentials collected)`);
+      global.HelixTelemetry.emit('INFO', 'Auth', 'AUTH_OAUTH_NOTICE', `Displayed unconfigured OAuth status for ${provider} (zero credentials collected)`);
     }
-    if (app) app.showNotification(`${provider} OAuth unconfigured in clone Firebase; use Local Account or Guest Mode.`);
+    if (app) app.showNotification(`${provider} OAuth requires a Clone Firebase config; use Local Account, Guest Mode, or configure Firebase.`);
   }
 
   async function resendVerification() {
@@ -314,9 +398,17 @@
 
   async function logoutUser() {
     if (global.HelixFirebase) {
+      await global.HelixFirebase.exitDeveloperSession().catch(() => {});
       await global.HelixFirebase.signOut().catch(() => {});
     }
+    if (global.HelixTelemetry) {
+      global.HelixTelemetry.setDevModeEnabled(false);
+    }
+    if (global.HelixDevTools) {
+      global.HelixDevTools.syncDevNavVisibility();
+    }
     global.HelixStorage.safeStore.removeItem(SESSION_KEY);
+    global.HelixStorage.safeStore.removeItem(SESSION_PROVIDER_KEY);
     global.HelixApp.loadUserSession('Guest Reader');
     global.HelixApp.navigate('auth');
     global.HelixApp.showNotification('Signed out.');
@@ -345,7 +437,7 @@
     const curState = app.state;
     global.HelixStorage.safeStore.setItem(SESSION_KEY, clean);
     app.currentUser = clean;
-    global.HelixStorage.saveLocalState(clean, curState);
+    app.saveCurrentState();
     if (oldName && oldName !== clean) {
       global.HelixStorage.safeStore.removeItem(`helix_v2_state_${oldName.toLowerCase()}`);
     }
@@ -437,12 +529,17 @@
     continueAsGuest,
     toggleRecoveryBox,
     handleLocalPasswordReset,
+    renderAuthConnectivityStatus,
+    linkExternalProvider,
+    completePendingLink,
     attemptExternalOAuth,
     resendVerification,
     handleChangePasswordUI,
     updateDisplayName,
     deleteAccount,
     getActiveUsername,
+    getActiveProviderLabel,
+    setActiveSession,
     logoutUser,
     exportLibraryBackup,
     importLibraryBackup

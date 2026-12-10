@@ -160,8 +160,12 @@
           </div>
         </div>
         <p style="font-size:0.9rem; line-height:1.65; background:var(--bg2); padding:1rem; border-radius:8px; border-left:3px solid var(--accent); margin-bottom:1rem;">${escapeHtml(overview)}</p>
-        <div style="display:flex; flex-wrap:wrap; gap:0.4rem;">
+        <div style="display:flex; flex-wrap:wrap; gap:0.4rem; margin-bottom:1rem;">
           ${themes.map((t) => `<span class="detail-meta-chip">#${escapeHtml(t)}</span>`).join('')}
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">
+          ${localMatch ? `<button class="btn-primary btn-sm" data-book-id="${escapeHtml(localMatch.id)}" onclick="HelixApp.openBookDetails(this.dataset.bookId)">Open Book Details</button>` : ''}
+          <button class="btn-secondary btn-sm" data-query="${escapeHtml(title)}" onclick="HelixApp.searchQuery(this.dataset.query)">🔍 Search Global Editions</button>
         </div>
       </div>
     `;

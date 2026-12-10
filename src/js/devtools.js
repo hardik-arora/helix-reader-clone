@@ -8,40 +8,134 @@
   'use strict';
 
   const APP_VERSION = '2.4.0';
-  const BUILD_VERSION = '2026.12.03-helix-v2';
-  const GIT_COMMIT = 'helix-v2 (clone-isolated)';
+  const BUILD_VERSION = '2026.12.05-helix-v2';
+  const GIT_COMMIT = 'helix-v2 (helix-reader-v2)';
 
   let logoClicks = 0;
   let logoResetTimer = null;
   let uptimeTimer = null;
+  let devExpiryWatcher = null;
 
-  function isDevMode() {
-    return global.HelixTelemetry ? global.HelixTelemetry.isDevModeEnabled() : false;
+  function closeDevAuthModal() {
+    const modal = document.getElementById('dev-auth-modal');
+    if (modal) modal.classList.remove('show');
+    const pwInp = document.getElementById('dev-fb-password');
+    if (pwInp) pwInp.value = '';
   }
 
-  function syncDevNavVisibility() {
-    const active = isDevMode();
-    ['sb-developer', 'dropdown-dev-settings', 'dropdown-dev-monitor', 'mb-more-developer'].forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) el.style.display = active ? '' : 'none';
-    });
+  function promptUnlockAndOpen() {
+    if (isDevMode()) {
+      global.HelixApp?.navigate('developer');
+      return;
+    }
+    const modal = document.getElementById('dev-auth-modal');
+    const errEl = document.getElementById('dev-auth-error');
+    const pwInp = document.getElementById('dev-fb-password');
+    if (errEl) errEl.textContent = '';
+    if (pwInp) pwInp.value = '';
+    if (!modal) return;
+    const fbStatus = global.HelixFirebase && global.HelixFirebase.getStatus();
+    const uidHint = document.getElementById('dev-auth-uid-hint');
+    if (uidHint) {
+      uidHint.textContent = (fbStatus && fbStatus.signedIn && !fbStatus.isAnonymous)
+        ? `Current reader UID: ${fbStatus.uid} · Developer authorization requires server-assigned admin or developer Custom Claims.`
+        : 'Requires a Firebase email/password account provisioned via scripts/set_admin_claim.mjs (admin: true).';
+    }
+    modal.classList.add('show');
+    setTimeout(() => document.getElementById('dev-fb-email')?.focus(), 40);
   }
 
-  function setDevMode(enabled, navigateToDev = false) {
-    if (global.HelixTelemetry) {
-      global.HelixTelemetry.setDevModeEnabled(Boolean(enabled));
+  async function submitFirebaseDevAuth(e) {
+    if (e) e.preventDefault();
+    const email = (document.getElementById('dev-fb-email')?.value || '').trim();
+    const pw = document.getElementById('dev-fb-password')?.value || '';
+    const errEl = document.getElementById('dev-auth-error');
+    const uidHint = document.getElementById('dev-auth-uid-hint');
+    if (errEl) errEl.textContent = '';
+    try {
+      await global.HelixFirebase.authenticateDeveloper(email, pw);
+      closeDevAuthModal();
+      setDevMode(true, true);
+      startExpiryWatcher();
+      return true;
+    } catch (err) {
+      if (errEl) errEl.textContent = err.message || 'Developer authorization failed.';
+      if (uidHint && err && err.uid) {
+        uidHint.textContent = `Provision role locally: export GOOGLE_APPLICATION_CREDENTIALS=... && node scripts/set_admin_claim.mjs ${err.uid} true`;
+      }
+      global.HelixApp?.showNotification(err.message || 'Developer authorization failed.');
+      return false;
+    }
+  }
+
+  function startExpiryWatcher() {
+    clearInterval(devExpiryWatcher);
+    devExpiryWatcher = setInterval(() => {
+      if (!global.HelixFirebase) return;
+      const rem = global.HelixFirebase.getDeveloperSessionRemainingMs();
+      if (rem <= 0) {
+        clearInterval(devExpiryWatcher);
+        exitDeveloperMode(true);
+      } else {
+        const expEl = document.getElementById('dev-session-remaining');
+        if (expEl) expEl.textContent = `${Math.max(1, Math.ceil(rem / 60000))}m remaining`;
+      }
+    }, 5000);
+  }
+
+  async function exitDeveloperMode(expired = false) {
+    clearInterval(devExpiryWatcher);
+    devExpiryWatcher = null;
+    if (global.HelixFirebase && typeof global.HelixFirebase.exitDeveloperSession === 'function') {
+      await global.HelixFirebase.exitDeveloperSession();
     }
     syncDevNavVisibility();
     if (global.HelixApp) {
       global.HelixApp.showNotification(
-        enabled
-          ? 'Developer Mode activated — Developer Settings & Live Monitor unlocked.'
-          : 'Developer Mode deactivated.'
+        expired
+          ? 'Developer session expired — reauthentication required.'
+          : 'Exited Developer Mode & revoked privileged telemetry session.'
       );
-      if (enabled && navigateToDev) {
-        global.HelixApp.navigate('developer');
-      } else if (!enabled && global.HelixApp.currentPage === 'developer') {
+      if (global.HelixApp.currentPage === 'developer') {
         global.HelixApp.navigate('settings');
+      } else if (global.HelixApp.currentPage === 'settings') {
+        global.HelixApp.renderSettingsPage();
+      }
+    }
+  }
+
+  function isDevMode() {
+    return Boolean(global.HelixFirebase && typeof global.HelixFirebase.isDeveloperAuthorized === 'function' && global.HelixFirebase.isDeveloperAuthorized());
+  }
+
+  function syncDevNavVisibility() {
+    const active = isDevMode();
+    ['sb-developer', 'mb-more-developer', 'dev-mode-active-pill'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.style.display = active ? (id === 'dev-mode-active-pill' ? 'inline-flex' : '') : 'none';
+      }
+    });
+  }
+
+  function setDevMode(enabled, navigateToDev = false) {
+    if (!enabled) {
+      exitDeveloperMode(false);
+      return;
+    }
+    if (!isDevMode()) {
+      promptUnlockAndOpen();
+      return;
+    }
+    if (global.HelixTelemetry) {
+      global.HelixTelemetry.setDevModeEnabled(true);
+    }
+    syncDevNavVisibility();
+    startExpiryWatcher();
+    if (global.HelixApp) {
+      global.HelixApp.showNotification('Developer Mode Active — privileged diagnostics unlocked.');
+      if (navigateToDev) {
+        global.HelixApp.navigate('developer');
       } else if (global.HelixApp.currentPage === 'settings') {
         global.HelixApp.renderSettingsPage();
       }
@@ -55,13 +149,16 @@
 
     if (logoClicks >= 5) {
       logoClicks = 0;
-      const next = !isDevMode();
-      setDevMode(next, next);
+      if (isDevMode()) {
+        setDevMode(false, false);
+      } else {
+        promptUnlockAndOpen();
+      }
       return;
     }
     if (global.HelixApp) {
       if (logoClicks >= 3 && !isDevMode()) {
-        global.HelixApp.showNotification(`Developer Mode: ${5 - logoClicks} more brand click${5 - logoClicks === 1 ? '' : 's'}...`);
+        global.HelixApp.showNotification(`Developer Auth: ${5 - logoClicks} more brand click${5 - logoClicks === 1 ? '' : 's'}...`);
       } else {
         global.HelixApp.navigate('home');
       }
@@ -174,7 +271,7 @@
           <h1 class="section-heading-lg" style="margin-bottom:0.5rem;">Developer Mode Locked</h1>
           <p style="font-size:0.88rem; color:var(--text2); margin-bottom:1.1rem;">Click the Helix Reader sidebar logo 5 times quickly or unlock Developer Mode below to inspect local diagnostics, API status, feature flags, and the Live Telemetry Monitor.</p>
           <div style="display:flex; justify-content:center; gap:0.65rem;">
-            <button class="btn-primary btn-sm" onclick="HelixDevTools.setDevMode(true, true)">Enable Developer Mode</button>
+            <button class="btn-primary btn-sm" onclick="HelixDevTools.promptUnlockAndOpen()">Unlock Developer Mode</button>
             <button class="btn-secondary btn-sm" onclick="HelixApp.navigate('settings')">Back to Settings</button>
           </div>
         </div>`;
@@ -227,15 +324,15 @@
     ];
 
     target.innerHTML = `
-      <div class="welcome-banner" style="margin-bottom:1.25rem;">
+      <div class="welcome-banner dev-tech-header" style="margin-bottom:1.25rem;">
         <div>
-          <div class="welcome-eyebrow">Developer Control Centre · Clone Isolation Active</div>
-          <h1 class="section-heading-lg">Developer Settings</h1>
-          <p class="welcome-sub">Local browser diagnostics, non-security feature flags, federated provider probes, and sanitized observability tools.</p>
+          <div class="welcome-eyebrow" style="font-family:var(--mono-font);">SYS // Developer Mode Active · <span id="dev-session-remaining">${fbStatus.devSessionRemainingMs ? Math.max(1, Math.ceil(fbStatus.devSessionRemainingMs / 60000)) + 'm remaining' : 'Verified Session'}</span></div>
+          <h1 class="section-heading-lg">Developer Control Centre</h1>
+          <p class="welcome-sub">Server-verified clone diagnostics, Firebase Realtime telemetry pipeline, feature flags, API probes, and storage inspection.</p>
         </div>
         <div style="display:flex; gap:0.55rem; flex-wrap:wrap;">
           <a class="btn-primary btn-sm" href="monitor.html" target="_blank" rel="noopener noreferrer">Open Live Monitor ↗</a>
-          <button class="btn-secondary btn-sm" onclick="HelixDevTools.setDevMode(false, false)">Disable Dev Mode</button>
+          <button class="btn-secondary btn-sm" onclick="HelixDevTools.exitDeveloperMode()">Exit Developer Mode</button>
         </div>
       </div>
 
@@ -307,6 +404,9 @@
         <div class="dev-kv-grid" style="margin-bottom:0.9rem;">
           <div><span class="meta-cell-label">Firebase Mode</span><div class="dev-mono">${escapeHtml(fbStatus.mode.toUpperCase())} (${escapeHtml(fbStatus.configSource || 'unconfigured')})</div></div>
           <div><span class="meta-cell-label">Clone Project ID</span><div class="dev-mono">${escapeHtml(fbStatus.projectId || 'Unconfigured')}</div></div>
+          <div><span class="meta-cell-label">Auth Domain</span><div class="dev-mono">${escapeHtml(fbStatus.authDomain || 'Unconfigured')}</div></div>
+          <div><span class="meta-cell-label">Realtime Database URL</span><div class="dev-mono">${escapeHtml(fbStatus.databaseURL || 'Unconfigured')}</div></div>
+          <div><span class="meta-cell-label">OAuth Callback URL</span><div class="dev-mono">${escapeHtml(fbStatus.oauthCallbackUrl || 'Unconfigured')}</div></div>
           <div><span class="meta-cell-label">Auth Provider / UID</span><div class="dev-mono">${fbStatus.signedIn ? escapeHtml(`${fbStatus.providerId} (${fbStatus.uid.slice(0, 10)}...)`) : 'Not signed in (Local Fallback)'}</div></div>
           <div><span class="meta-cell-label">Email Verified</span><div class="dev-mono">${fbStatus.signedIn ? (fbStatus.emailVerified ? 'Verified' : (fbStatus.isAnonymous ? 'Guest / Anonymous' : 'Unverified')) : '—'}</div></div>
           <div><span class="meta-cell-label">Server Admin Claim</span><div class="dev-mono">${fbStatus.isAdmin ? 'GRANTED (token.claims.admin === true)' : 'Denied / Not Admin (Requires Server Claim)'}</div></div>
@@ -341,7 +441,10 @@
             <h3 class="section-heading">3. API Diagnostics</h3>
             <span style="font-size:0.78rem; color:var(--text3);">Global requests: ${totalReq} · Global Cache Hit Rate: ${globalCacheRate}%</span>
           </div>
-          <button class="btn-primary btn-sm" onclick="HelixDevTools.testAllApis()">Test Supported APIs</button>
+          <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+            <button class="btn-primary btn-sm" onclick="HelixDevTools.testAllApis()">Test Supported APIs</button>
+            <button class="btn-secondary btn-sm" onclick="HelixAPI?.resetProviderHealth(); HelixDevTools.renderDeveloperPage(); HelixApp?.showNotification('Provider circuit breakers reset.');">Reset Cooldowns</button>
+          </div>
         </div>
         <div style="overflow-x:auto;">
           <table class="dev-table">
@@ -619,6 +722,10 @@
   global.HelixDevTools = {
     isDevMode,
     setDevMode,
+    exitDeveloperMode,
+    promptUnlockAndOpen,
+    submitFirebaseDevAuth,
+    closeDevAuthModal,
     syncDevNavVisibility,
     handleLogoClick,
     renderDeveloperPage,

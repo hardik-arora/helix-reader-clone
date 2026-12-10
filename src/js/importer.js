@@ -200,6 +200,16 @@
       .replace(/javascript\s*:/gi, '');
   }
 
+  function getZipEntry(entries, targetPath) {
+    if (!targetPath) return null;
+    if (entries.has(targetPath)) return entries.get(targetPath);
+    const lower = String(targetPath).toLowerCase();
+    for (const [k, v] of entries.entries()) {
+      if (k.toLowerCase() === lower) return v;
+    }
+    return null;
+  }
+
   async function buildChapterFromHtml(htmlStr, fallbackTitle, baseZipPath, imageDataMap) {
     const doc = new DOMParser().parseFromString(htmlStr, 'text/html');
     doc.querySelectorAll('script, style, nav[epub\\:type="landmarks"], iframe, object, embed').forEach((el) => el.remove());
@@ -209,9 +219,12 @@
       doc.querySelectorAll('img, image').forEach((img) => {
         const src = img.getAttribute('src') || img.getAttribute('xlink:href');
         if (!src) return;
-        const resolved = resolveZipPath(baseZipPath, decodeURIComponent(src));
-        if (imageDataMap.has(resolved)) {
-          img.setAttribute('src', imageDataMap.get(resolved));
+        let decoded = src;
+        try { decoded = decodeURIComponent(src); } catch (_) {}
+        const resolved = resolveZipPath(baseZipPath, decoded);
+        const mappedImg = imageDataMap.get(resolved) || imageDataMap.get(resolved.toLowerCase());
+        if (mappedImg) {
+          img.setAttribute('src', mappedImg);
         }
       });
     }
@@ -222,22 +235,35 @@
     const rawBodyHtml = doc.body ? doc.body.innerHTML : htmlStr;
     const safeHtml = global.HelixSecurity.sanitizeBookHtml(rawBodyHtml, { allowBlobImages: true });
 
+    const safeDoc = new DOMParser().parseFromString(safeHtml, 'text/html');
     const paragraphs = [];
-    doc.querySelectorAll('p, blockquote, li, h1, h2, h3, h4, figcaption, aside, div').forEach((el) => {
-      if (el.tagName === 'DIV' && el.querySelector('p, div, h1, h2, h3, blockquote')) return;
+    const richBlocks = [];
+    safeDoc.querySelectorAll('figure, p, blockquote, li, h1, h2, h3, h4, aside, table, div').forEach((el) => {
+      if (el.tagName === 'DIV' && el.querySelector('p, div, h1, h2, h3, blockquote, figure, table')) return;
+      if (el.closest('figure') && el.tagName !== 'FIGURE') return;
+      if (el.closest('table') && el.tagName !== 'TABLE') return;
       const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
-      if (t.length > 0 && t !== title) paragraphs.push(t);
+      const hasMedia = Boolean(el.querySelector('img'));
+      if ((t.length > 0 && t !== title) || hasMedia) {
+        const blockText = t || `[Illustration: ${el.querySelector('img')?.getAttribute('alt') || 'Figure'}]`;
+        paragraphs.push(blockText);
+        richBlocks.push({ text: blockText, html: el.outerHTML });
+      }
     });
 
     if (paragraphs.length === 0) {
-      const text = (doc.body ? doc.body.textContent : '').replace(/\s+/g, ' ').trim();
-      if (text) paragraphs.push(text);
+      const text = (safeDoc.body ? safeDoc.body.textContent : '').replace(/\s+/g, ' ').trim();
+      if (text) {
+        paragraphs.push(text);
+        richBlocks.push({ text, html: `<p>${global.HelixSecurity.escapeHtml(text)}</p>` });
+      }
     }
-    if (paragraphs.length === 0 && !doc.querySelector('img')) return null;
+    if (paragraphs.length === 0 && !safeDoc.querySelector('img')) return null;
 
     return {
       title: title || fallbackTitle,
       paragraphs,
+      richBlocks,
       html: safeHtml,
       wordCount: paragraphs.join(' ').split(/\s+/).filter(Boolean).length
     };
@@ -251,13 +277,13 @@
     const buf = await file.arrayBuffer();
     const entries = await readZipEntries(buf);
 
-    const containerEntry = entries.get('META-INF/container.xml');
+    const containerEntry = getZipEntry(entries, 'META-INF/container.xml');
     if (!containerEntry) throw new Error('Missing META-INF/container.xml in EPUB.');
     const containerXml = stripDangerousXmlDeclarations(await containerEntry.getText());
     const containerDoc = new DOMParser().parseFromString(containerXml, 'application/xml');
     const rootfileEl = containerDoc.querySelector('rootfile');
     const opfPath = rootfileEl ? rootfileEl.getAttribute('full-path') : '';
-    const opfEntry = entries.get(opfPath);
+    const opfEntry = getZipEntry(entries, opfPath);
     if (!opfEntry) throw new Error('Cannot locate OPF package inside EPUB.');
 
     const opfXml = stripDangerousXmlDeclarations(await opfEntry.getText());
@@ -290,12 +316,13 @@
       if (mediaType.startsWith('image/') && !mediaType.includes('svg')) {
         const isExplicitCover = (coverIdAttr && id === coverIdAttr) || /\bcover-image\b/i.test(props) || /cover/i.test(id + ' ' + href);
         if (isExplicitCover || imageDataMap.size < MAX_INLINE_IMAGES) {
-          const imgEntry = entries.get(fullPath);
+          const imgEntry = getZipEntry(entries, fullPath);
           if (imgEntry && imgEntry.slice.byteLength < 1.5 * 1024 * 1024) {
             try {
               const bytes = await imgEntry.getBytes();
               const dataUri = `data:${mediaType};base64,${bytesToBase64(bytes)}`;
               imageDataMap.set(fullPath, dataUri);
+              imageDataMap.set(fullPath.toLowerCase(), dataUri);
               if ((coverIdAttr && id === coverIdAttr) || /\bcover-image\b/i.test(props) || (!coverDataUrl && /cover/i.test(id + ' ' + href))) {
                 coverDataUrl = dataUri;
               }
@@ -303,7 +330,7 @@
           }
         }
       } else if (mediaType === 'text/css' && cssBuffers.length < 10) {
-        const cssEntry = entries.get(fullPath);
+        const cssEntry = getZipEntry(entries, fullPath);
         if (cssEntry) {
           try {
             cssBuffers.push(sanitizeCssRules(await cssEntry.getText()));
@@ -320,7 +347,7 @@
     for (let i = 0; i < spineRefs.length; i++) {
       const meta = manifest.get(spineRefs[i]);
       if (!meta) continue;
-      const entry = entries.get(meta.path);
+      const entry = getZipEntry(entries, meta.path);
       if (!entry) continue;
       const html = await entry.getText();
       const ch = await buildChapterFromHtml(html, `Section ${chapters.length + 1}`, meta.path, imageDataMap);

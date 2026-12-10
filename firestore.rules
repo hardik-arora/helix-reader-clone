@@ -12,12 +12,13 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isSignedIn() && request.auth.token.admin == true;
+      return isSignedIn() && (request.auth.token.admin == true || request.auth.token.developer == true);
     }
 
     function isSafeUserDocWrite(data, uid) {
       return data.keys().hasOnly([
         'uid',
+        'displayName',
         'schemaVersion',
         'theme',
         'readerPrefs',
@@ -33,6 +34,7 @@ service cloud.firestore {
         'readingLocations',
         'bookmarks',
         'readingStats',
+        'readingGoal',
         'goals',
         'interests',
         'xp',
@@ -48,6 +50,7 @@ service cloud.firestore {
       && !('passwordHash' in data)
       && !('isAdmin' in data)
       && !('role' in data)
+      && !('developer' in data)
       && !('admin' in data);
     }
 

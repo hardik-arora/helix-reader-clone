@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://www.gstatic.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://openlibrary.org https://covers.openlibrary.org https://gutendex.com https://www.googleapis.com https://en.wikisource.org https://archive.org https://*.archive.org https://commons.wikimedia.org https://en.wikipedia.org https://api.dictionaryapi.dev https://api.datamuse.com https://api.mymemory.translated.net https://directory.doabooks.org https://standardebooks.org https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com http://127.0.0.1:9099 http://127.0.0.1:8080 http://127.0.0.1:9000; object-src 'none'; base-uri 'self'; form-action 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://www.gstatic.com https://apis.google.com https://*.firebasedatabase.app; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://github.com http://127.0.0.1:9099; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://openlibrary.org https://covers.openlibrary.org https://gutendex.com https://www.googleapis.com https://itunes.apple.com https://*.wikisource.org https://archive.org https://*.archive.org https://api.openalex.org https://api.crossref.org https://commons.wikimedia.org https://en.wikipedia.org https://api.dictionaryapi.dev https://api.datamuse.com https://api.mymemory.translated.net https://directory.doabooks.org https://standardebooks.org https://*.googleapis.com https://apis.google.com https://*.firebaseapp.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app http://127.0.0.1:9099 http://127.0.0.1:8080 http://127.0.0.1:9000; object-src 'none'; base-uri 'self'; form-action 'self';" />
   <title>Helix Reader — A thousand worlds await.</title>
   <meta name="description" content="Helix Reader: An editorial digital library and reading studio. Discover classics, read verified public-domain full texts, import personal ebooks, and curate your shelves." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📖</text></svg>" />
@@ -50,51 +50,51 @@
     <nav class="sidebar-nav-group">
       <div class="sidebar-section-label">Library</div>
       <button class="sidebar-item active" id="sb-home" onclick="HelixApp.navigate('home')">
-        <span class="sidebar-item-icon">🏛️</span><span>Home</span>
+        <span class="sidebar-item-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg></span><span>Home</span>
       </button>
       <button class="sidebar-item" id="sb-discover" onclick="HelixApp.navigate('discover')">
-        <span class="sidebar-item-icon">🧭</span><span>Discover</span>
+        <span class="sidebar-item-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5 15.5 8.5"/></svg></span><span>Discover</span>
       </button>
       <button class="sidebar-item" id="sb-browse" onclick="HelixApp.navigate('browse')">
-        <span class="sidebar-item-icon">🔍</span><span>Browse Books</span>
+        <span class="sidebar-item-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg></span><span>Browse Books</span>
       </button>
       <button class="sidebar-item" id="sb-global-search" onclick="HelixApp.openGlobalSearch()">
-        <span class="sidebar-item-icon">🌐</span><span>Global Search</span>
+        <span class="sidebar-item-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span><span>Global Search</span>
       </button>
 
       <div class="sidebar-section-label">Your Shelves</div>
       <button class="sidebar-item" id="sb-library" onclick="HelixApp.navigate('library')">
-        <span class="sidebar-item-icon">📚</span><span>My Library</span>
+        <span class="sidebar-item-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-1.5Z"/><path d="M8 7h6"/></svg></span><span>My Library</span>
         <span class="sidebar-item-count" id="sb-count-library">0</span>
       </button>
       <button class="sidebar-item" id="sb-continue" onclick="HelixApp.navigate('continue')">
-        <span class="sidebar-item-icon">📖</span><span>Continue Reading</span>
+        <span class="sidebar-item-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H12v17H4.5A2.5 2.5 0 0 0 2 22V5.5Z"/><path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H12v17h7.5a2.5 2.5 0 0 1 2.5 2V5.5Z"/></svg></span><span>Continue Reading</span>
         <span class="sidebar-item-count" id="sb-count-continue">0</span>
       </button>
       <button class="sidebar-item" id="sb-favorites" onclick="HelixApp.navigate('favorites')">
-        <span class="sidebar-item-icon">♡</span><span>Favorites</span>
+        <span class="sidebar-item-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-9-8.5A5.3 5.3 0 0 1 12 6.5a5.3 5.3 0 0 1 9 5c-2 4-9 8.5-9 8.5Z"/></svg></span><span>Favorites</span>
         <span class="sidebar-item-count" id="sb-count-favorites">0</span>
       </button>
       <button class="sidebar-item" id="sb-collections" onclick="HelixApp.navigate('collections')">
-        <span class="sidebar-item-icon">🗂️</span><span>Collections</span>
+        <span class="sidebar-item-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg></span><span>Collections</span>
         <span class="sidebar-item-count" id="sb-count-collections">1</span>
       </button>
 
       <div class="sidebar-section-label">Workspace</div>
       <button class="sidebar-item" id="sb-activity" onclick="HelixApp.navigate('activity')">
-        <span class="sidebar-item-icon">📊</span><span>Reading Activity</span>
+        <span class="sidebar-item-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg></span><span>Reading Activity</span>
       </button>
       <button class="sidebar-item" id="sb-importer" onclick="HelixApp.navigate('importer')">
-        <span class="sidebar-item-icon">📥</span><span>Import Books</span>
+        <span class="sidebar-item-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg></span><span>Import Books</span>
       </button>
       <button class="sidebar-item" id="sb-tools" onclick="HelixApp.navigate('tools')">
-        <span class="sidebar-item-icon">🪶</span><span>Study Tools</span>
+        <span class="sidebar-item-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3Z"/></svg></span><span>Study Tools</span>
       </button>
       <button class="sidebar-item" id="sb-settings" onclick="HelixApp.navigate('settings')">
-        <span class="sidebar-item-icon">⚙️</span><span>Settings</span>
+        <span class="sidebar-item-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9c0 .7.4 1.3 1.5 1H21a2 2 0 1 1 0 4h-.2a1.6 1.6 0 0 0-1.4 1Z"/></svg></span><span>Settings</span>
       </button>
       <button class="sidebar-item" id="sb-developer" onclick="HelixApp.navigate('developer')" style="display:none;">
-        <span class="sidebar-item-icon">🛠️</span><span>Developer Settings</span>
+        <span class="sidebar-item-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg></span><span>Developer Settings</span>
       </button>
     </nav>
 
@@ -119,6 +119,7 @@
       </div>
 
       <div class="header-actions">
+        <button class="status-tag" id="dev-mode-active-pill" style="display:none; font-size:0.7rem; border-color:var(--accent); color:var(--accent); cursor:pointer;" onclick="HelixApp.navigate('developer')" title="Developer Mode Active — Click for Developer Settings">🛠️ Dev Mode Active</button>
         <span class="status-tag" id="sync-status-pill" style="font-size:0.7rem;" title="Cloud &amp; Offline Sync Status">Local Mode</span>
         <button class="icon-btn" id="quick-theme-btn" onclick="HelixApp.toggleLightDark()" title="Toggle Ivory / Charcoal Mode" aria-label="Toggle Light or Dark Mode">🌙</button>
         <button class="icon-btn" onclick="HelixApp.navigate('importer')" title="Import Book" aria-label="Import Book">📥</button>
@@ -132,13 +133,15 @@
             <div style="padding-bottom:0.6rem; margin-bottom:0.6rem; border-bottom:1px solid var(--border);">
               <div style="font-weight:700; font-size:0.9rem;" id="profile-name">Guest Reader</div>
               <div style="font-size:0.76rem; color:var(--accent2); font-weight:700;" id="profile-xp">0 XP</div>
+              <div style="font-size:0.72rem; color:var(--text3); font-weight:600; margin-top:0.2rem;" id="profile-provider">👤 Guest Reader</div>
             </div>
-            <button class="dropdown-action-btn" onclick="HelixApp.navigate('settings')">⚙️ Settings &amp; Preferences</button>
-            <button class="dropdown-action-btn" id="dropdown-dev-settings" style="display:none;" onclick="HelixApp.navigate('developer')">🛠️ Developer Settings</button>
-            <button class="dropdown-action-btn" onclick="HelixApp.navigate('auth')">🔑 Switch / Create Account</button>
-            <button class="dropdown-action-btn" onclick="HelixAuth.exportLibraryBackup()">📦 Export Backup (.json)</button>
-            <a class="dropdown-action-btn" id="dropdown-dev-monitor" style="display:none;" href="monitor.html" target="_blank" rel="noopener noreferrer">📊 Live Telemetry Monitor ↗</a>
-            <button class="dropdown-action-btn danger" onclick="HelixAuth.logoutUser()">🚪 Sign Out</button>
+            <div id="profile-dropdown-actions">
+              <button class="dropdown-action-btn" id="dropdown-auth-btn" onclick="HelixApp.navigate('auth'); HelixAuth.switchAuthTab('login'); HelixApp.closeProfileDropdown();">Sign In</button>
+              <button class="dropdown-action-btn" onclick="HelixApp.navigate('auth'); HelixAuth.switchAuthTab('register'); HelixApp.closeProfileDropdown();">Create Account</button>
+              <button class="dropdown-action-btn" onclick="HelixApp.navigate('library'); HelixApp.closeProfileDropdown();">My Library</button>
+              <button class="dropdown-action-btn" onclick="HelixApp.navigate('activity'); HelixApp.closeProfileDropdown();">Reading Activity</button>
+              <button class="dropdown-action-btn" onclick="HelixApp.navigate('settings'); HelixApp.closeProfileDropdown();">Settings</button>
+            </div>
           </div>
         </div>
       </div>
@@ -151,8 +154,6 @@
       <div class="page-container">
         <div id="home-welcome-target"></div>
 
-        <div class="home-top-grid" id="home-top-grid"></div>
-
         <section class="featured-carousel" aria-label="Featured Books">
           <div id="featured-slides-target"></div>
           <button class="slider-arrow prev" onclick="HelixApp.navigateSlide(-1)" aria-label="Previous featured book">‹</button>
@@ -160,11 +161,15 @@
           <div class="slider-dots" id="slider-dots-target"></div>
         </section>
 
+        <div class="home-top-grid" id="home-top-grid"></div>
+
+        <div id="home-editorial-mood-target"></div>
+
         <section class="shelf-section">
           <div class="section-header">
             <div>
-              <h2 class="section-heading">Popular Classics</h2>
-              <p style="font-size:0.8rem; color:var(--text3);">Verified unabridged public-domain volumes ready to read in-app</p>
+              <h2 class="section-heading">Curated Classics</h2>
+              <p style="font-size:0.8rem; color:var(--text3);">Verified complete public-domain volumes ready for instant reading</p>
             </div>
             <div class="section-controls">
               <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-classics', -1)" aria-label="Scroll left">‹</button>
@@ -175,11 +180,13 @@
           <div class="shelf-row" id="home-shelf-classics"></div>
         </section>
 
+        <div id="home-showcase-shelves"></div>
+
         <section class="shelf-section">
           <div class="section-header">
             <div>
               <h2 class="section-heading">Discover New Books</h2>
-              <p style="font-size:0.8rem; color:var(--text3);">Latest catalog additions, open editions &amp; personal imports</p>
+              <p style="font-size:0.8rem; color:var(--text3);">Recent catalog additions, open-access editions &amp; personal imports</p>
             </div>
             <div class="section-controls">
               <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-recent-added', -1)" aria-label="Scroll left">‹</button>
@@ -194,7 +201,7 @@
           <div class="section-header" style="flex-wrap:wrap;">
             <div>
               <h2 class="section-heading">Recommended For You</h2>
-              <p style="font-size:0.82rem; color:var(--text3);">Tailored from your selected interests and local reading history</p>
+              <p style="font-size:0.82rem; color:var(--text3);">Tailored from your selected interests, languages, and local reading history</p>
             </div>
             <div class="filters-row" id="home-interests-pills" style="margin-top:0;"></div>
           </div>
@@ -210,7 +217,7 @@
 
         <section class="shelf-section">
           <div class="section-header">
-            <h2 class="section-heading">Explore by Genre</h2>
+            <h2 class="section-heading">Discover by Genre</h2>
             <button class="section-link" onclick="HelixApp.navigate('discover')">Discover more →</button>
           </div>
           <div class="genre-grid" id="home-genre-grid"></div>
@@ -218,7 +225,7 @@
 
         <section class="shelf-section">
           <div class="section-header">
-            <h2 class="section-heading">Featured Authors</h2>
+            <h2 class="section-heading">Explore Authors</h2>
           </div>
           <div class="shelf-row" id="home-author-shelf"></div>
         </section>
@@ -310,7 +317,15 @@
           <h1 class="section-heading-lg" id="browse-heading">Browse Books</h1>
 
           <div class="search-controls-bar">
-            <input type="text" id="browse-search-input" class="header-search-input" style="border-radius:var(--radius-sm); padding-left:0.9rem;" placeholder="Search by title, author, publisher, genre, or ISBN..." oninput="HelixApp.handleHeaderSearch(this.value)" />
+            <select id="browse-search-field" class="editorial-select" aria-label="Search field scope" onchange="HelixApp.activeSearchField=this.value; HelixApp.browsePageNum=1; HelixApp.lastGlobalQuery=''; HelixApp.renderBrowsePage();">
+              <option value="all">Field: All Fields</option>
+              <option value="title">Field: Title</option>
+              <option value="author">Field: Author</option>
+              <option value="subject">Field: Subject / Topic</option>
+              <option value="isbn">Field: ISBN-10 / 13</option>
+              <option value="publisher">Field: Publisher</option>
+            </select>
+            <input type="text" id="browse-search-input" class="header-search-input" style="border-radius:var(--radius-sm); padding-left:0.9rem;" placeholder="Search by title, author, subject, publisher, or ISBN..." oninput="HelixApp.handleHeaderSearch(this.value)" />
             <select id="browse-lang-select" class="editorial-select" aria-label="Filter by language" onchange="HelixApp.activeSearchLanguage=this.value; HelixApp.browsePageNum=1; HelixApp.lastGlobalQuery=''; HelixApp.renderBrowsePage();"></select>
             <select id="browse-avail-select" class="editorial-select" aria-label="Filter by availability" onchange="HelixApp.activeSearchAvailability=this.value; HelixApp.browsePageNum=1; HelixApp.renderBrowsePage();">
               <option value="All">All Editions</option>
@@ -327,13 +342,17 @@
               <option value="All">Provider: All Sources</option>
               <option value="Local">Curated Local Catalog</option>
               <option value="Open Library">Open Library</option>
+              <option value="Internet Archive">Internet Archive</option>
               <option value="Project Gutenberg">Project Gutenberg / Gutendex</option>
               <option value="Google Books">Google Books</option>
+              <option value="Apple Books">Apple Books</option>
               <option value="Wikisource">Wikisource</option>
+              <option value="OpenAlex">OpenAlex Open Access</option>
+              <option value="Crossref">Crossref Registry</option>
               <option value="Standard Ebooks">Standard Ebooks</option>
               <option value="DOAB">DOAB Open Access</option>
             </select>
-            <select id="browse-year-select" class="editorial-select" aria-label="Filter by publication era" onchange="HelixApp.activeSearchYearRange=this.value; HelixApp.browsePageNum=1; HelixApp.renderBrowsePage();">
+            <select id="browse-year-select" class="editorial-select" aria-label="Filter by publication era" onchange="HelixApp.activeSearchYearRange=this.value; HelixApp.browsePageNum=1; HelixApp.lastGlobalQuery=''; HelixApp.renderBrowsePage();">
               <option value="All">Any Era</option>
               <option value="classic">Ancient &amp; Classical (&lt; 1800)</option>
               <option value="19c">19th Century (1800–1899)</option>
@@ -357,6 +376,7 @@
 
         <div class="books-grid" id="browse-results-grid"></div>
         <div id="browse-pagination-bar" style="display:flex; justify-content:center; align-items:center; gap:0.85rem; margin-top:2rem;"></div>
+        <div id="browse-infinite-sentinel" aria-hidden="true" style="height:2px; width:100%;"></div>
       </div>
     </section>
 
@@ -843,9 +863,9 @@
     <section id="auth-page" class="page">
       <div class="auth-brand-side">
         <div class="auth-brand-content">
-          <div style="font-family:var(--heading-font); font-size:2rem; font-weight:700; margin-bottom:0.25rem;">Helix Reader</div>
-          <div style="font-size:0.9rem; color:var(--accent2); font-style:italic; margin-bottom:1.5rem;">A thousand worlds await.</div>
-          <h1 class="section-heading-lg">A Quiet Sanctuary for Serious Reading</h1>
+          <div style="font-family:var(--heading-font); font-size:1.75rem; font-weight:700; letter-spacing:1.4px; text-transform:uppercase; margin-bottom:0.2rem;">Helix Reader</div>
+          <div style="font-size:0.88rem; color:var(--accent2); font-style:italic; margin-bottom:1.5rem;">A thousand worlds await.</div>
+          <h1 class="section-heading-lg">Every book is another life.</h1>
           <p style="color:var(--text2); margin-top:0.75rem;">Access curated classics, read legal public-domain full texts, import personal EPUBs, and organize your personal shelves locally.</p>
           <div class="auth-quote-card">
             <p id="auth-quote-text">"A room without books is like a body without a soul."</p>
@@ -864,7 +884,8 @@
             </div>
           </div>
           <h2 class="section-heading" style="text-align:center;">Sign In to Helix Reader</h2>
-          <p style="font-size:0.83rem; color:var(--text3); text-align:center; margin-top:0.25rem;">Clone Firebase Auth &amp; salted local profile with JSON portability</p>
+          <p style="font-size:0.83rem; color:var(--text3); text-align:center; margin-top:0.25rem;">Clone Firebase Authentication &amp; salted local profile</p>
+          <div class="auth-connectivity-pill" id="auth-fb-connectivity-pill" aria-live="polite">Checking Firebase status...</div>
 
           <div class="auth-tabs">
             <div class="auth-tab-btn active" id="auth-tab-login" onclick="HelixAuth.switchAuthTab('login')">Sign In</div>
@@ -918,25 +939,29 @@
             </div>
             <div class="form-group">
               <label for="register-confirm-password">Confirm Password</label>
-              <input type="password" id="register-confirm-password" required autocomplete="new-password" />
+              <div style="position:relative; display:flex; align-items:center;">
+                <input type="password" id="register-confirm-password" required autocomplete="new-password" style="padding-right:2.4rem;" />
+                <button type="button" onclick="HelixAuth.togglePasswordVisibility('register-confirm-password', this)" aria-label="Show confirm password" style="position:absolute; right:0.7rem;">👁️</button>
+              </div>
             </div>
             <button type="submit" class="btn-primary" style="width:100%;">Create Account</button>
           </form>
 
           <div class="auth-divider"><span>or sign in with</span></div>
           <div class="auth-oauth-row">
-            <button type="button" class="auth-oauth-btn" onclick="HelixAuth.attemptExternalOAuth('Google')">
-              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="#EA4335" d="M12 5.04c1.67 0 3.17.58 4.35 1.71l3.25-3.25C17.63 1.7 15.01 1 12 1 7.37 1 3.4 3.66 1.54 7.54l3.86 3C6.31 7.56 8.93 5.04 12 5.04z"/><path fill="#4285F4" d="M23.49 12.27c0-.81-.07-1.59-.2-2.36H12v4.51h6.46c-.29 1.48-1.14 2.73-2.42 3.57v2.97h3.91c2.28-2.1 3.54-5.19 3.54-8.69z"/><path fill="#FBBC05" d="M5.4 14.54c-.24-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.96H1.54C.56 8.93 0 11.13 0 13.43c0 2.3.56 4.5 1.54 6.47l3.86-3.36z"/><path fill="#34A853" d="M12 23c3.24 0 5.97-1.07 7.96-2.91l-3.91-2.97c-1.08.72-2.48 1.16-4.05 1.16-3.07 0-5.69-2.52-6.6-5.5H1.54v3.36C3.4 20.34 7.37 23 12 23z"/></svg>
-              <span>Google</span>
+            <button type="button" class="auth-oauth-btn" aria-label="Continue with Google" onclick="HelixAuth.attemptExternalOAuth('Google')">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="#EA4335" d="M12 5.04c1.67 0 3.17.58 4.35 1.71l3.25-3.25C17.63 1.7 15.01 1 12 1 7.37 1 3.4 3.66 1.54 7.54l3.86 3C6.31 7.56 8.93 5.04 12 5.04z"/><path fill="#4285F4" d="M23.49 12.27c0-.81-.07-1.59-.2-2.36H12v4.51h6.46c-.29 1.48-1.14 2.73-2.42 3.57v2.97h3.91c2.28-2.1 3.54-5.19 3.54-8.69z"/><path fill="#FBBC05" d="M5.4 14.54c-.24-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.96H1.54C.56 8.93 0 11.13 0 13.43c0 2.3.56 4.5 1.54 6.47l3.86-3.36z"/><path fill="#34A853" d="M12 23c3.24 0 5.97-1.07 7.96-2.91l-3.91-2.97c-1.08.72-2.48 1.16-4.05 1.16-3.07 0-5.69-2.52-6.6-5.5H1.54v3.36C3.4 20.34 7.37 23 12 23z"/></svg>
+              <span>Continue with Google</span>
             </button>
-            <button type="button" class="auth-oauth-btn" onclick="HelixAuth.attemptExternalOAuth('GitHub')">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.477 2 12c0 4.42 2.865 8.05 6.839 9.38.5.092.682-.217.682-.482 0-.237-.008-.866-.013-1.7-2.782.603-3.369-1.34-3.369-1.34-.454-1.156-1.11-1.464-1.11-1.464-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.203 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.579.688.481C19.137 20.047 22 16.418 22 12c0-5.523-4.477-10-10-10z"/></svg>
-              <span>GitHub</span>
+            <button type="button" class="auth-oauth-btn" aria-label="Continue with GitHub" onclick="HelixAuth.attemptExternalOAuth('GitHub')">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.477 2 12c0 4.42 2.865 8.05 6.839 9.38.5.092.682-.217.682-.482 0-.237-.008-.866-.013-1.7-2.782.603-3.369-1.34-3.369-1.34-.454-1.156-1.11-1.464-1.11-1.464-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.203 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.579.688.481C19.137 20.047 22 16.418 22 12c0-5.523-4.477-10-10-10z"/></svg>
+              <span>Continue with GitHub</span>
             </button>
           </div>
           <div id="auth-oauth-notice" style="display:none; font-size:0.78rem; color:var(--text2); background:var(--bg2); border:1px solid var(--border); border-radius:8px; padding:0.65rem 0.75rem; margin-top:0.65rem; line-height:1.45;"></div>
+          <div id="auth-pending-link-box" style="display:none; font-size:0.78rem; color:var(--text2); background:var(--bg2); border:1px solid var(--accent); border-radius:8px; padding:0.7rem 0.8rem; margin-top:0.65rem; line-height:1.45;"></div>
 
-          <div class="auth-guest-btn" onclick="HelixAuth.continueAsGuest()">Continue as Guest Reader →</div>
+          <button type="button" class="auth-guest-btn" style="width:100%;" onclick="HelixAuth.continueAsGuest()">Continue as Guest Reader →</button>
         </div>
       </div>
     </section>
@@ -947,11 +972,11 @@
      MOBILE BOTTOM NAVIGATION + MORE SHEET
      ════════════════════════════════════════ -->
 <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
-  <button class="mobile-nav-item active" id="mb-home" onclick="HelixApp.navigate('home')"><span>🏛️</span><span>Home</span></button>
-  <button class="mobile-nav-item" id="mb-discover" onclick="HelixApp.navigate('discover')"><span>🧭</span><span>Discover</span></button>
-  <button class="mobile-nav-item" id="mb-browse" onclick="HelixApp.navigate('browse')"><span>🔍</span><span>Browse</span></button>
-  <button class="mobile-nav-item" id="mb-library" onclick="HelixApp.navigate('library')"><span>📚</span><span>Library</span></button>
-  <button class="mobile-nav-item" onclick="HelixApp.openMobileMoreSheet()"><span>☰</span><span>More</span></button>
+  <button class="mobile-nav-item active" id="mb-home" onclick="HelixApp.navigate('home')"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg></span><span>Home</span></button>
+  <button class="mobile-nav-item" id="mb-discover" onclick="HelixApp.navigate('discover')"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5 15.5 8.5"/></svg></span><span>Discover</span></button>
+  <button class="mobile-nav-item" id="mb-browse" onclick="HelixApp.navigate('browse')"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span><span>Browse</span></button>
+  <button class="mobile-nav-item" id="mb-library" onclick="HelixApp.navigate('library')"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-1.5Z"/></svg></span><span>Library</span></button>
+  <button class="mobile-nav-item" onclick="HelixApp.openMobileMoreSheet()"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span><span>More</span></button>
 </nav>
 
 <div class="modal-overlay" id="mobile-more-modal" onclick="HelixApp.closeMobileMoreSheet()">
@@ -1024,6 +1049,12 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="quick-preview-modal" onclick="HelixApp.closeQuickPreview()">
+  <div class="modal-card" onclick="event.stopPropagation()" style="max-width:660px;" role="dialog" aria-modal="true" aria-labelledby="qp-modal-title">
+    <div id="quick-preview-body"></div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="citation-modal" onclick="HelixTools.closeCitationModal()">
   <div class="modal-card" onclick="event.stopPropagation()">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
@@ -1066,6 +1097,40 @@
     <button class="btn-primary btn-sm" onclick="const inp=document.getElementById('copilot-input'); HelixCopilot.processInput(inp.value); inp.value='';">Send</button>
   </div>
 </aside>
+
+<div class="modal-overlay" id="dev-auth-modal" onclick="HelixDevTools.closeDevAuthModal()">
+  <div class="modal-card" onclick="event.stopPropagation()" style="max-width:460px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem;">
+      <div>
+        <div class="welcome-eyebrow">helix-reader-v2 · Privileged Access</div>
+        <h3 class="section-heading">🔐 Developer Authorization</h3>
+      </div>
+      <button onclick="HelixDevTools.closeDevAuthModal()" aria-label="Close Developer Authorization">✕</button>
+    </div>
+    <p id="dev-auth-desc" style="font-size:0.83rem; color:var(--text2); line-height:1.55; margin-bottom:0.85rem;">
+      Authenticate with an authorized Firebase developer account assigned server-side <code>admin</code> or <code>developer</code> custom claims. Normal accounts or client-side storage edits cannot unlock Developer Mode.
+    </p>
+    <form onsubmit="HelixDevTools.submitFirebaseDevAuth(event)" style="display:flex; flex-direction:column; gap:0.65rem;">
+      <div>
+        <label for="dev-fb-email" style="display:block; font-size:0.78rem; font-weight:700; margin-bottom:0.25rem;">Developer Account Email</label>
+        <input type="email" id="dev-fb-email" placeholder="developer@example.com" autocomplete="email" required style="width:100%; padding:0.55rem 0.75rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2);" />
+      </div>
+      <div>
+        <label for="dev-fb-password" style="display:block; font-size:0.78rem; font-weight:700; margin-bottom:0.25rem;">Developer Password</label>
+        <div style="position:relative; display:flex; align-items:center;">
+          <input type="password" id="dev-fb-password" placeholder="Enter developer Firebase password" autocomplete="current-password" required style="width:100%; padding:0.55rem 2.4rem 0.55rem 0.75rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2);" />
+          <button type="button" onclick="HelixAuth.togglePasswordVisibility('dev-fb-password', this)" aria-label="Toggle developer password visibility" style="position:absolute; right:0.7rem;">👁️</button>
+        </div>
+      </div>
+      <div id="dev-auth-error" role="alert" style="font-size:0.78rem; color:var(--coral); min-height:1rem; line-height:1.45;"></div>
+      <div id="dev-auth-uid-hint" style="font-size:0.74rem; color:var(--text3); line-height:1.45;"></div>
+      <div style="display:flex; gap:0.5rem; justify-content:flex-end; margin-top:0.2rem;">
+        <button type="button" class="btn-secondary btn-sm" onclick="HelixDevTools.closeDevAuthModal()">Cancel</button>
+        <button type="submit" class="btn-primary btn-sm" id="dev-auth-submit-btn">Enter Developer Mode</button>
+      </div>
+    </form>
+  </div>
+</div>
 
 <div class="toast" id="toast-notify" role="status" aria-live="polite">Saved</div>
 

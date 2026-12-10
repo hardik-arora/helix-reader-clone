@@ -29,9 +29,13 @@
 
   const DEFAULT_PROVIDERS = [
     'Open Library',
+    'Internet Archive',
     'Google Books',
+    'Apple Books',
     'Gutendex',
     'Wikisource',
+    'OpenAlex',
+    'Crossref',
     'DOAB',
     'Standard Ebooks',
     'Wikimedia Commons',

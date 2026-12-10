@@ -143,6 +143,17 @@
       };
     }
 
+    // Tier 2b: Matched Internet Archive item cover thumbnail
+    if (book.archiveId || book.archive_id) {
+      const iaId = book.archiveId || book.archive_id;
+      return {
+        url: `https://archive.org/services/img/${encodeURIComponent(iaId)}`,
+        source: 'Internet Archive',
+        attribution: 'Cover via Internet Archive Item Metadata',
+        sourceUrl: `https://archive.org/details/${encodeURIComponent(iaId)}`
+      };
+    }
+
     return {
       url: getFallbackCoverSvg(book.title, book.author, book.genre || book.topic),
       source: 'Typography Fallback',
@@ -169,6 +180,38 @@
         url: safe,
         source: 'Google Books',
         attribution: 'Cover via Google Books',
+        sourceUrl: sanitizeUrl(hit.volumeInfo.infoLink || `https://books.google.com/books?id=${hit.id}`)
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function queryGoogleBooksTitleAuthor(title, author) {
+    if (!title) return null;
+    try {
+      const q = `intitle:${title}${author && !/unknown|wikisource|public domain/i.test(author) ? ` inauthor:${author}` : ''}`;
+      const res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=3&fields=items(id,volumeInfo(title,authors,infoLink,imageLinks))`, {
+        signal: AbortSignal.timeout(4000)
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const hit = (data.items || []).find(
+        (item) =>
+          item.volumeInfo &&
+          item.volumeInfo.imageLinks &&
+          titlesMatch(title, item.volumeInfo.title) &&
+          (!author || /unknown|wikisource|public domain/i.test(author) || authorsMatch(author, item.volumeInfo.authors || []))
+      );
+      if (!hit) return null;
+      const links = hit.volumeInfo.imageLinks;
+      const rawUrl = (links.thumbnail || links.smallThumbnail || '').replace('http:', 'https:');
+      const safe = sanitizeUrl(rawUrl);
+      if (!safe) return null;
+      return {
+        url: safe,
+        source: 'Google Books',
+        attribution: 'Cover via Google Books (Verified Match)',
         sourceUrl: sanitizeUrl(hit.volumeInfo.infoLink || `https://books.google.com/books?id=${hit.id}`)
       };
     } catch (_) {
@@ -291,19 +334,23 @@
 
       const offlineOrConstrained = (navigator.onLine === false) || isLowBandwidth();
 
+      const isTransientCommercial = (src) => src === 'Google Books' || src === 'Apple Books';
+
       // Try Tier 1 & 2 immediate candidate first (skip remote probes if offline)
       const initial = getImmediateCoverDescriptor(book, size);
       if (!offlineOrConstrained && initial.source !== 'Typography Fallback') {
         const ok = await validateImageLoads(initial.url);
         if (ok) {
           sessionCache.set(cacheKey, initial);
-          await global.HelixStorage.saveCachedCover(cacheKey, { ...initial, coverSource: initial.source });
+          if (!isTransientCommercial(initial.source)) {
+            await global.HelixStorage.saveCachedCover(cacheKey, { ...initial, coverSource: initial.source });
+          }
           return emitCover(initial, false);
         }
       }
 
       if (!offlineOrConstrained) {
-        // Tier 1b: Google Books exact ISBN lookup
+        // Tier 1b: Google Books exact ISBN lookup (session-only cache)
         if (book.isbn) {
           const gb = await queryGoogleBooksByIsbn(book.isbn, book.title);
           if (gb && (await validateImageLoads(gb.url))) {
@@ -318,6 +365,13 @@
           sessionCache.set(cacheKey, ol);
           await global.HelixStorage.saveCachedCover(cacheKey, { ...ol, coverSource: ol.source });
           return emitCover(ol, false);
+        }
+
+        // Tier 3b: Verified Google Books Title + Author fallback (session-only cache)
+        const gbTa = await queryGoogleBooksTitleAuthor(book.title, book.author);
+        if (gbTa && (await validateImageLoads(gbTa.url))) {
+          sessionCache.set(cacheKey, gbTa);
+          return emitCover(gbTa, false);
         }
 
         // Tier 4: Wikimedia Commons licensed artwork (for public-domain classics)

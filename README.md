@@ -7,6 +7,7 @@ Helix Reader V2 is an editorial, modular, static-hostable digital reading platfo
 - **Deployed Clone URL**: **[https://hardik-arora.github.io/helix-reader-clone/](https://hardik-arora.github.io/helix-reader-clone/)**
 - **Authorized Repository Only**: `https://github.com/hardik-arora/helix-reader-clone`
 - **Development Branch**: `helix-v2` (releases merge cleanly to `main`)
+- **Authorized Clone Firebase Project**: `helix-reader-v2` (Free Spark Plan · Asia Southeast RTDB)
 
 ---
 
@@ -46,10 +47,10 @@ flowchart LR
 ## Complete Feature List
 
 - **Editorial Discovery & Catalogue**:
-  - **Home**, **Discover**, **Browse Books**, **Global Search**, **Book Details** (interactive edition switcher & citation generator), and **Author Profiles**.
-  - `67` curated canonical catalog titles across all `16` genres (`Fiction`, `Philosophy`, `Psychology`, `History`, `Science`, `Technology`, `Poetry`, `Mystery`, `Adventure`, `Romance`, `Horror`, `Biography`, `Economics`, `Education`, `Children's Literature`, `World Literature`), including **`40` verified complete public-domain full-text JSON bundles** (`data/books/RES-*.json`) loaded cleanly on demand (`0 B` fetched on startup).
-  - Federated search across **Open Library**, **Google Books**, **Gutendex**, **Wikisource**, **DOAB**, and **Standard Ebooks** displaying live provider-reported index totals (never claiming `"158,000,000+"` complete local books), typo-tolerant fuzzy scoring, ISBN auto-detection, edition clustering, and 8 explicit availability classes.
-  - **5-Tier Cover Resolution**: Exact ISBN, CDN Cover ID, verified Title+Author match, licensed Wikimedia Commons artwork, and typographic SVG fallback jackets.
+  - **"Every book is another life." Editorial Masthead** with prominent Hero Global Search + live typeahead suggestions, **Daily Reading Inspiration** quote folio, deep forest-obsidian **Cinematic Featured-Book Hero**, interactive **Discover by Mood** filters, **Rotating Editorial Selections**, **Explore World Literature**, **Curated Classics**, **Author Profiles**, **Book Details** (edition switcher, citations & full vs preview CTA split), and card hover **Quick Preview**.
+  - `67` curated canonical catalog titles across all `16` genres (`Fiction`, `Philosophy`, `Psychology`, `History`, `Science`, `Technology`, `Poetry`, `Mystery`, `Adventure`, `Romance`, `Horror`, `Biography`, `Economics`, `Education`, `Children's Literature`, `World Literature`), including **`40` verified complete public-domain full-text JSON bundles** (`data/books/RES-*.json`) loaded strictly on demand (`0 B` fetched on startup).
+  - Federated search across **Open Library**, **Internet Archive**, **Google Books**, **Apple Books**, **Gutendex** (with automatic IA Gutenberg collection mirror failover), **Wikisource**, **OpenAlex**, **Crossref**, **DOAB**, and **Standard Ebooks** showing live provider-reported counts, typo-tolerant fuzzy scoring, ISBN auto-detection, edition clustering, and 8 explicit availability classes.
+  - **5-Tier Cover Resolution**: Exact ISBN, CDN Cover ID / IA thumbnail, verified Title+Author match, licensed Wikimedia Commons artwork, and typographic SVG fallback jackets.
 - **Studio Reader (`src/js/reader.js`)**:
   - 7 dedicated reading surfaces (**Paper White**, **Warm Sepia**, **Soft Grey**, **Forest Green**, **Midnight Black**, **High Contrast**, **OLED Black**) + custom color picker.
   - Reflowable typography (`Lora`, `EB Garamond`, `Atkinson Hyperlegible`, `Inter`, `JetBrains Mono`), font size/weight, line/paragraph spacing, drop caps, RTL/LTR auto direction, Single-Page, Double-Page Spread (`>= 980px`), Continuous Scroll, Focus Mode, Auto-Hiding Toolbar, and Fullscreen.
@@ -60,21 +61,22 @@ flowchart LR
   - **My Library**: `Currently Reading`, `Want to Read`, `Completed`, `Favorites`, `Downloaded`, `Recently Opened`, `Imported Books`, custom drag-and-drop/searchable/sortable **Collections**, and **Knowledge Center** (highlight color/book/tag filtering, inline Vocab Review, copyright-aware Markdown/JSON export).
   - **Reading Analytics & Goals**: Idle-filtered active reading time, daily 7-day & 6-month reading history, consecutive streaks, genre distribution, daily/monthly/annual goals, and optional reminders.
   - **Private Book Imports**: Client-side `.EPUB`, `.PDF` (`PDF.js` canvas + index), `.HTML`, `.TXT`, and `.MD` ingestion with magic-byte checks, streaming ZIP bomb limits, XXE stripping, HTML sanitization, embedded cover extraction, and local-only IndexedDB persistence.
-- **Authentication, Firebase Cloud Sync & Account Management**:
-  - Original split-card `#auth-page` preserved with official Google OAuth, Email/Password sign-in & registration, verification emails, password reset, PBKDF2-SHA256 local profiles, Guest mode, Profile display name management, JSON backup/restore, and full Account Deletion.
-  - UID-scoped Cloud Firestore sync with timestamp/progress conflict resolution (`mergeStatesWithConflictResolution`), exponential backoff offline retry queueing, header sync status indicator, and explicit `notesConsent` gating for personal highlights/notes/vocab/characterNotes.
+- **Authentication, Firebase Cloud Sync & Profile Menu**:
+  - Original split-card `#auth-page` preserved with official Google & GitHub OAuth buttons (popup + popup-blocked redirect handling + credential account linking), Email/Password sign-in & registration, verification emails, password reset, persistent sessions, PBKDF2-SHA256 local profiles, Guest mode, clean 5-action profile dropdown (zero telemetry links inside ordinary user menus), JSON backup/restore, and full Account Deletion.
+  - UID-scoped Cloud Firestore sync (`helix-reader-v2`) with timestamp/progress conflict resolution (`mergeStatesWithConflictResolution`), exponential backoff offline retry queueing, header sync status indicator, and explicit `notesConsent` gating for personal highlights/notes/vocab/characterNotes.
 - **Developer Settings & Live Telemetry (`devtools.js`, `telemetry.js`, `monitor.html`)**:
-  - 5-click brand logo Developer Mode activation (zero hardcoded passcodes) + Developer Control Centre (`System Information`, `Feature Flags`, `Firebase Health & Cloud Sync Diagnostics`, `API Diagnostics`, `Storage Management`, `Reader Diagnostics`, `Health Checks`).
-  - Redesigned `monitor.html`: `8` KPI cards, `7` real-data SVG charts, cross-tab `BroadcastChannel` + `storage` stream, Pause/Resume/Auto-Scroll, Time-Range/Severity/Component/Category/Search filters, Event Detail inspection modal, redacted JSON/CSV exports, and Firebase Admin Custom Claim (`admin === true`) RTDB streaming.
+  - Server-enforced Developer Mode (unlockable via Firebase Email/Password authentication with server-assigned `admin === true || developer === true` Custom Claims and 30-minute session TTL) + Developer Control Centre (`System Information`, `Feature Flags`, `Firebase Health & Cloud Sync Diagnostics`, `API Diagnostics`, `Storage Management`, `Reader Diagnostics`, `Health Checks`).
+  - Redesigned `monitor.html` behind `#mon-auth-gate`: `8` KPI cards, `7` real-data SVG charts, cross-tab `BroadcastChannel` + `storage` stream, Pause/Resume/Auto-Scroll, Time-Range/Severity/Component/Category/Search filters, Event Detail inspection modal, redacted JSON/CSV exports, and Firebase Admin Custom Claim RTDB streaming.
 
 ---
 
 ## Firebase Setup & Administrator Access
 
-Helix Reader V2 is mathematically isolated from the upstream production project (`FORBIDDEN_PROJECT_SHA256` guard in `src/js/firebase.js`) and defaults to unconfigured **Local Fallback Mode** until you connect your own free Spark-plan Firebase clone project:
+Helix Reader V2 is mathematically isolated from the upstream production project (`FORBIDDEN_PROJECT_SHA256` guard in `src/js/firebase.js`) and connects exclusively to the authorized free Spark-plan clone project **`helix-reader-v2`** (`https://helix-reader-v2-default-rtdb.asia-southeast1.firebasedatabase.app`):
 
-1. See **[docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md)** for full step-by-step instructions (Web App config in `src/js/firebase-config.js`, authorized domains including `hardik-arora.github.io`, deploying `firestore.rules` + `database.rules.json`, and setting out-of-band server Admin Custom Claims via `scripts/set_admin_claim.mjs`).
-2. See **[docs/SECURITY.md](docs/SECURITY.md)** for our security architecture, CSP allowlist, EPUB/PDF ingestion limits, and privacy redaction policies.
+1. `firestore.rules` and `database.rules.json` are deployed to `helix-reader-v2` via `npx firebase-tools` with strict UID ownership, nested `meta` PII prohibition, and server-side custom claim enforcement (`admin === true || developer === true`).
+2. See **[docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md)** for full instructions on provisioning out-of-band server Admin Custom Claims via `scripts/set_admin_claim.mjs` using your local Firebase Admin Service Account key.
+3. See **[docs/SECURITY.md](docs/SECURITY.md)** and **[docs/FINAL_ACCEPTANCE_REPORT.md](docs/FINAL_ACCEPTANCE_REPORT.md)** for complete CSP allowlists, EPUB/PDF ingestion limits, privacy redaction policies, and empirical verification results.
 
 ---
 
@@ -126,16 +128,20 @@ node tests/firebase_rules_test.mjs
 # 3. Python SQLite catalog & NLP reading support verification
 python3 verify_flow.py
 
-# 4. Full Headless Google Chrome E2E, Security, Perf, Accessibility & Responsive Suite (23 assertions)
+# 4. Full Headless Chrome QA, Security Contexts, Reader Engine, and 100+ Discovery Suites
 node tests/qa_suite.mjs
+node tests/security_contexts_test.mjs
+node tests/reader_features_test.mjs
+node tests/discovery_100_test.mjs
 ```
 
-Detailed reports: [docs/QA_REPORT.md](docs/QA_REPORT.md) | [docs/FEATURE_INVENTORY.md](docs/FEATURE_INVENTORY.md) | [docs/PROGRESS.md](docs/PROGRESS.md)
+Detailed reports: [docs/FINAL_ACCEPTANCE_REPORT.md](docs/FINAL_ACCEPTANCE_REPORT.md) | [docs/QA_REPORT.md](docs/QA_REPORT.md) | [docs/FEATURE_INVENTORY.md](docs/FEATURE_INVENTORY.md) | [docs/PROGRESS.md](docs/PROGRESS.md)
 
 ---
 
 ## Known Limitations
 
-- **Firebase CLI & Clone Credentials**: `src/js/firebase-config.js` ships with `firebaseConfig: null` (safe Local Fallback Mode) and zero embedded service-account secrets; `firebase-tools` CLI is absent in this build environment, so live Firebase rules deployment & live RTDB multi-device sync require connecting your own clone Firebase project (`docs/FIREBASE_SETUP.md`).
+- **Interactive Google & GitHub OAuth Browser Sign-In**: Provider SDK calls (`GoogleAuthProvider`, `GithubAuthProvider`), Firebase Auth handler (`HTTP 200`), Identity Toolkit provider config, CSP allowlisting, popup/redirect fallback, and credential linking are verified, while interactive browser OAuth sign-in/account creation requires live user credentials/2FA and remains untested inside automated headless runs (see [docs/FINAL_ACCEPTANCE_REPORT.md](docs/FINAL_ACCEPTANCE_REPORT.md)).
+- **Service Account Provisioning for Developer Custom Claims**: Server-side `{ admin: true, developer: true }` Firebase Custom Claims must be provisioned out-of-band using `scripts/set_admin_claim.mjs` with your local Firebase Admin Service Account key (no privileged credentials are ever committed to the repository).
 - **On-Demand PDF.js Worker**: `PDF.js 3.11.174` loads lazily from `cdnjs.cloudflare.com` on first `.pdf` open to keep the repository lightweight; offline `.pdf` opens gracefully fall back to extracted text chapters stored locally at import time.
-- **External Catalog & Dictionary CORS Services**: Live global search providers, Wikimedia covers, DictionaryAPI, and MyMemory translations depend on network availability and upstream rate limits, whereas all `40` bundled classics, imported books, highlights/notes, and offline IndexedDB downloads work 100% offline.
+- **External Catalog & Dictionary CORS Services**: Live global search providers (`DOAB` returns HTTP `403`, `Standard Ebooks` OPDS HTTP `401`, and `Google Books` unauthenticated quotas HTTP `429` are protected by automatic circuit breakers and `Open Library` / `Internet Archive` / `Wikisource` / `OpenAlex` / `Crossref` / `Apple Books` adapters), Wikimedia covers, DictionaryAPI, and MyMemory translations depend on network availability, whereas all `40` bundled classics, imported books, highlights/notes, and offline IndexedDB downloads work 100% offline.

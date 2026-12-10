@@ -2,48 +2,47 @@
 
 ## 1. Investigation of Original "158 Million+" Claim (`8c4bc51`)
 
-In the original repository (`8c4bc51:index.html` lines `3495`, `3500`, `6815`, and `README.md`), the UI displayed:
+In the original repository (`8c4bc51:index.html` lines `3495`, `3500`, `6815`, and original `README.md`), the UI displayed:
 > *"Combined global registry indexing 158,000,000+ digitized books"* and *"Search ... 158 Million Open Library catalog"*
 
-**Audit Conclusion**: That `158,000,000+` figure was a static string referencing broad historical estimates of total external bibliographic editions/records across Open Library, Internet Archive, and Google Books combined — **not** distinct unique readable full-text titles stored locally in the app. Displaying a static marketing count without distinguishing editions, metadata-only records, borrows, and readable texts is misleading.
-
-**Honest Behaviour in Helix Reader V2**:
-- The local workspace catalog holds **`67` curated works** spanning **all `16` categories**, including **`40` complete pre-verified public-domain JSON bundles** (`data/books/*.json`) derived from Project Gutenberg & Wikisource.
-- Global searches dynamically query federated provider endpoints and display **live provider-reported totals** (`numFound` from Open Library, `totalItems` from Google Books, `count` from Gutendex, `totalhits` from Wikisource, `numberOfItems` from DOAB) clearly labeled as external metadata/edition hits alongside each provider's actual access model.
+**Audit Conclusion**:
+- That `158,000,000+` figure was a **static marketing string** referencing broad historical combined bibliographic volume estimates across external indexes (Open Library works/editions, Internet Archive texts, and Google Books metadata). It did **not** represent 158 million unique readable full-text ebooks stored inside the repository or browser.
+- **Honest Representation in Helix Reader V2**:
+  - Locally bundled corpus: **`67` curated books** across **all `16` genres**, including **`40` complete unabridged public-domain JSON bundles** (`data/books/RES-*.json`) loaded on demand.
+  - External federated discovery: Queries live paginated APIs and reports **real provider-returned totals** per query (e.g., `numFound`, `totalItems`, `count`, `totalhits`, `meta.count`, `total-results`, `resultCount`) cleanly distinguishing unique works, clustered `editions[]`, bibliographic metadata records, borrowable volumes, purchasable commercial editions, and verified full-text books.
 
 ---
 
-## 2. Federated Provider Adapters (`src/js/api.js`)
+## 2. Live Provider Empirical Audit & Access Limitations
 
-| Provider | Query Scope | Live Count Field | Default Access Classification | Legal / Rate-Limit / Cache Compliance |
+Direct browser CORS/CSP and HTTP verification (`tests/discovery_100_test.mjs`) established the current status of every integrated provider:
+
+| Provider | Endpoint & Query Support | CORS / Auth Reality (Verified) | Default Access Classification | Rate Guard & Failure Recovery |
 | :--- | :--- | :--- | :--- | :--- |
-| **Open Library** (`openlibrary.org/search.json`) | Global bibliographic works, editions, ISBN-10/13, publishers, languages, subjects | `docs` + `numFound` | `Borrow Available`, `Public Domain` (`public_scan_b` + `ia`), or `Metadata Only` | `AbortSignal` timeout, JSON fields projection, sliding-window rate guard (`<= 55 req / 5 min`), ISBN auto-routing, source link to Open Library / Archive |
-| **Google Books API** (`www.googleapis.com/books/v1/volumes`) | Modern & classic trade editions, ISBNs, publishers, categories, descriptions | `items` + `totalItems` | `Preview Available`, `Purchase Available`, or `Metadata Only` | Unauthenticated public volume metadata projection only; rate-limited (`40 req/min`); thumbnails **never** stored permanently in IndexedDB; explicit attribution preserved |
-| **Gutendex / Project Gutenberg** (`gutendex.com/books/`) | Public-domain classics in EPUB, plain text, HTML across languages (`?languages=`) | `results` + `count` | `Full Book Available` / `Public Domain` | Direct static/mirror links (`gutenberg.org`); rate-limited (`30 req/min`); core classics pre-bundled into verified `data/books/*.json` |
-| **Wikisource** (`en.wikisource.org/w/api.php?origin=*`) | Public-domain literary works, essays, historical translations | `query.search` + `totalhits` | `Full Book Available` / `Public Domain` | Native CORS (`origin=*`) JSON API (`45 req/min`), clean article & subchapter parsing into in-app chapters |
-| **Directory of Open Access Books (DOAB)** (`directory.doabooks.org/rest/search`) | Peer-reviewed open-access academic monographs & edited volumes | `records` / `numberOfItems` | `Open Access` (external verified repository link) | Official public REST metadata endpoint (`25 req/min`); respects Creative Commons licence notice per volume |
-| **Standard Ebooks** (`standardebooks.org/opds/all?query=`) | Carefully formatted, proofread CC0/Public Domain EPUBs | OPDS Atom `<entry>` stream | `Open Access` / `Public Domain` | Official OPDS catalog query (`20 req/min`); graceful CORS degradation; links directly to verified Standard Ebooks edition pages |
-| **Personal Importer** (IndexedDB) | User-supplied DRM-free `.epub`, `.pdf`, `.html`, `.txt`, `.md` | Local IndexedDB count | `Personal Import` | Processed 100% client-side with magic-byte + zip-bomb checks; private on device |
+| **Open Library** | `openlibrary.org/search.json` (`q`, `title`, `author`, `subject`, `isbn`, `publisher`, `language`, `first_publish_year`) | **`200 OK` · `ACAO: *`** (Public CORS) | `Full Book Available` / `Public Domain` (`public_scan_b` + `ia`), `Borrow Available` (`ia` scan), or `Metadata Only` (bibliographic record without `ia`) | `<= 55 req / 5 min`, `AbortController`, ISBN routing |
+| **Internet Archive** | `archive.org/advancedsearch.php` (`title`, `creator`, `subject`, `isbn`, `publisher`, `language`, `year`) | **`200 OK` · `ACAO: *`** (Public CORS) | `Public Domain` (PD license/pre-1928), `Open Access` (CC license), or `Borrow Available` | `<= 45 req / min`, provides item thumbnails (`archive.org/services/img/<id>`) & full DjVu TXT resolution |
+| **Wikisource** | `{lang}.wikisource.org/w/api.php?origin=*` (13 language subdomains: `en`, `fr`, `es`, `de`, `it`, `pt`, `ru`, `ar`, `zh`, `ja`, `hi`, `la`, `el`) | **`200 OK` · `ACAO: *`** (Native CORS) | `Public Domain` / `Full Book Available` | `<= 45 req / min`, multi-chapter in-app reader & offline download |
+| **OpenAlex (OA Books)** | `api.openalex.org/works?filter=type:book,is_oa:true` (year, language filters) | **`200 OK` · `ACAO: *`** (Public CORS; shared anonymous IP budget notice) | `Open Access` (`openAccessUrl` / DOI) | `<= 30 req / min`, direct peer-reviewed OA repository links |
+| **Crossref Monographs** | `api.crossref.org/works?filter=type:book,type:monograph` (`query.title`, `query.author`, `from-pub-date`, `until-pub-date`) | **`200 OK` · `ACAO: *`** (Public CORS) | `Open Access` (when CC license URL present) or `Metadata Only` (`DOI` record) | `<= 40 req / min`, academic bibliographic metadata |
+| **Apple Books (iTunes Search)** | `itunes.apple.com/search?media=ebook` (`term`, `titleTerm`, `authorTerm`, pagination offset) | **`200 OK` · `ACAO: *`** (Public CORS) | `Purchase Available` (`formattedPrice` + store URL) | `<= 30 req / min`; artwork kept session-only (not persisted to IndexedDB) |
+| **Gutendex / Project Gutenberg** | `gutendex.com/books/` (`search`, `topic`, `languages`, `page`) | Public API, but frequently throttled / slow (`>12s` timeout observed) | `Full Book Available` / `Public Domain` | `<= 30 req / min` + **Automatic Failure Recovery** via Internet Archive Gutenberg collection (`collection:gutenberg`) |
+| **Google Books API** | `www.googleapis.com/books/v1/volumes` (`intitle`, `inauthor`, `subject`, `isbn`, `inpublisher`, `langRestrict`, `startIndex`) | Public CORS, though shared anonymous IP quota may return **`429 Quota exceeded`** | `Preview Available` or `Purchase Available` | `<= 40 req / min` + circuit breaker cooldown (`120s` on `429`), Apple Books purchase companion, thumbnails **never** cached permanently |
+| **DOAB** | `directory.doabooks.org/rest/search` | Currently returns **`403`** ("Your address is not allowed to access this API") to public unauthenticated clients; OAI-PMH lacks `ACAO` CORS headers | `Open Access` (when accessible) | Circuit breaker (`300s` cooldown on `403`); OpenAlex OA Books supplies working in-browser OA book discovery alongside DOAB |
+| **Standard Ebooks** | `standardebooks.org/opds/all` | OPDS feed currently returns **`401`** (requires Patrons Circle credentials); Atom RSS lacks `ACAO` CORS headers | `Open Access` / `Public Domain` (when accessible) | Circuit breaker (`300s` cooldown on `401`) |
+| **Personal Importer** | Client-side IndexedDB (`HelixReaderV2DB`) | 100% Local | `Personal Import` | Encrypted/private to browser; ZIP-bomb & PDF signature validated |
 
 ---
 
-## 2b. Search Engine Architecture, Deduplication & Content Verification
+## 3. Search Engine Architecture & 8-State Availability Clarity
 
-- **No Bulk Repository Mirroring**: Never downloads bulk datasets into the browser or repository; fetches paginated slices on demand with `AbortController` cancellation on rapid typing (`300ms` debounce).
-- **Edition Clustering (`editions[]`) & Switcher**: Matching records across Open Library, Gutendex, Google Books, Wikisource, Standard Ebooks, and DOAB cluster by ISBN and normalized `(title, author)` instead of cluttering search results with duplicate cards, while exposing an interactive edition selector on Book Details.
-- **Content Source Validation**: Records claiming `Full Book Available` are strictly checked via `HelixCatalog.validateAvailabilitySource()` (`verifiedComplete`, `bundledChapters > 0`, `gutenbergId`, `wikisourceTitle`, `archiveId`, or local import `chapters`) before marking full text readable; unverified records downgrade cleanly to `Borrow Available`, `Preview Available`, or `Metadata Only`.
-
----
-
-## 3. Book Availability Classification
-
-Every result across Browse, Discover, Search Suggestions, and Book Details carries an explicit availability classification:
-
-1. **`Full Book Available`** — Complete text opens directly inside Helix Studio Reader (`data/books/*.json`, live Wikisource/Archive, or IndexedDB offline copy).
-2. **`Public Domain`** — Public-domain edition with jurisdiction note (`copyrightScope`: e.g., Worldwide vs pre-1928 United States).
-3. **`Open Access`** — Openly licensed book (such as DOAB CC-licensed academic monographs or open-access editions).
-4. **`Preview Available`** — In-copyright edition displaying authorised publisher synopsis/opening preview metadata + external preview link (offline download & passage copy disabled).
-5. **`Borrow Available`** — In-copyright title available for controlled lending via Open Library / Internet Archive external reader.
-6. **`Purchase Available`** — Commercial external lookup links (`View / Acquire Edition`) without unauthorized full text.
-7. **`Metadata Only`** — Bibliographic catalog entry with ISBN/publication details.
-8. **`Personal Import`** — Private user-imported file stored locally in IndexedDB (`HelixReaderV2DB`).
+- **Zero Bulk Mirroring**: All remote registries fetch bounded paginated slices (`page=1..N`) with `300ms` input debounce, `AbortController` request cancellation, session cache, and progressive partial rendering.
+- **Edition Clustering (`editions[]`) & Switcher**: Duplicate records across Open Library, Internet Archive, Gutendex, Google Books, Apple Books, Wikisource, OpenAlex, and Crossref merge cleanly into a single card by normalized ISBN and `(title, author)` while letting readers switch editions on Book Details (`#detail-edition-select`).
+- **8-State Availability Validation**: `HelixCatalog.validateAvailabilitySource()` and `getAvailabilityLabel()` strictly enforce honest labels and working actions across all 8 states:
+  1. `Full Book Available` -> Opens full verified text in Helix Studio Reader + Save Offline.
+  2. `Public Domain` -> Opens public-domain text in-app (Wikisource / Internet Archive / Gutenberg) + source links.
+  3. `Open Access` -> Direct verified CC/OA repository link (`↗ Read Open Access`) + overview.
+  4. `Preview Available` -> Authorised synopsis/preview reader + external Google Books / preview link.
+  5. `Borrow Available` -> Direct Open Library / Internet Archive controlled-lending borrow action (`↗ Borrow Edition`).
+  6. `Purchase Available` -> Direct external store purchase link (`↗ Purchase Edition`) with price display where provided.
+  7. `Metadata Only` -> External DOI / catalog record inspection link (`↗ Inspect Catalog Record`); never falsely labeled as readable full book or preview.
+  8. `Personal Import` -> Private local file reader from IndexedDB.

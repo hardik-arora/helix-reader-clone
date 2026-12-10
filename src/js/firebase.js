@@ -29,16 +29,28 @@
   let dbInst = null;
   let rtdbInst = null;
 
+  let devAppInst = null;
+  let devAuthInst = null;
+  let devRtdbInst = null;
+
   let currentUser = null;
   let isAdminClaim = false;
   let adminClaimChecked = false;
+  let devCurrentUser = null;
+  let devIsAuthorizedClaim = false;
+  let devSessionExpiresAt = 0;
+  const DEV_SESSION_TTL_MS = 30 * 60 * 1000;
+  const activeAdminTelemetryUnsubs = new Set();
+
   let lastErrorMsg = '';
   let lastConnectedAt = '';
   let lastConnectionLatencyMs = null;
   let firestoreStatus = 'unconfigured';
   let rtdbStatus = 'unconfigured';
+  let rtdbConnected = false;
   let activeMode = 'local'; // 'local' | 'emulator' | 'cloud' | 'error'
   let activeProjectId = '';
+  let pendingLinkData = null; // Held strictly in-memory for duplicate-email OAuth credential linking
 
   const authListeners = new Set();
   const syncListeners = new Set();
@@ -237,20 +249,95 @@
     });
   }
 
+  function clearAdminListeners() {
+    activeAdminTelemetryUnsubs.forEach((fn) => {
+      try { if (typeof fn === 'function') fn(); } catch (_) {}
+    });
+    activeAdminTelemetryUnsubs.clear();
+  }
+
+  function hasRoleClaim(claims) {
+    return Boolean(claims && (claims.admin === true || claims.developer === true));
+  }
+
+  function getDeveloperSessionRemainingMs() {
+    if (devCurrentUser && devIsAuthorizedClaim && devSessionExpiresAt > 0) {
+      return Math.max(0, devSessionExpiresAt - Date.now());
+    }
+    if (currentUser && isAdminClaim && devSessionExpiresAt > 0) {
+      return Math.max(0, devSessionExpiresAt - Date.now());
+    }
+    return 0;
+  }
+
+  function isDeveloperAuthorized() {
+    return getDeveloperSessionRemainingMs() > 0;
+  }
+
+  function getPrivilegedRtdbContext() {
+    if (!isDeveloperAuthorized()) return null;
+    if (devCurrentUser && devIsAuthorizedClaim && devRtdbInst) {
+      return { rtdb: devRtdbInst, user: devCurrentUser };
+    }
+    if (currentUser && isAdminClaim && rtdbInst) {
+      return { rtdb: rtdbInst, user: currentUser };
+    }
+    return null;
+  }
+
+  async function exitDeveloperSession() {
+    clearAdminListeners();
+    devCurrentUser = null;
+    devIsAuthorizedClaim = false;
+    devSessionExpiresAt = 0;
+    if (devAuthInst && devAuthInst.currentUser) {
+      await devAuthInst.signOut().catch(() => {});
+    }
+    if (global.HelixTelemetry) {
+      global.HelixTelemetry.setDevModeEnabled(false);
+    }
+    emitTel('INFO', 'Security', 'DEV_MODE_EXITED', 'Exited authorized developer session & revoked privileged telemetry listeners');
+    notifyAuthListeners();
+    return true;
+  }
+
   async function refreshTokenAndClaims() {
-    if (!currentUser) {
+    if (!currentUser && !devCurrentUser) {
       isAdminClaim = false;
       adminClaimChecked = false;
+      devIsAuthorizedClaim = false;
+      devSessionExpiresAt = 0;
       return { isAdmin: false, checked: false };
     }
     try {
-      const res = await currentUser.getIdTokenResult(true);
-      isAdminClaim = Boolean(res && res.claims && res.claims.admin === true);
+      let claims = {};
+      if (devCurrentUser) {
+        const dRes = await devCurrentUser.getIdTokenResult(true);
+        claims = dRes.claims || {};
+        devIsAuthorizedClaim = hasRoleClaim(claims);
+        if (devIsAuthorizedClaim) {
+          const authMs = dRes.authTime ? Date.parse(dRes.authTime) : Date.now();
+          const exp = authMs + DEV_SESSION_TTL_MS;
+          if (Date.now() < exp) {
+            devSessionExpiresAt = exp;
+          } else {
+            await exitDeveloperSession();
+          }
+        }
+      }
+      if (currentUser) {
+        const res = await currentUser.getIdTokenResult(true);
+        isAdminClaim = hasRoleClaim(res && res.claims);
+        if (!devCurrentUser) claims = res.claims || {};
+      } else {
+        isAdminClaim = false;
+      }
       adminClaimChecked = true;
       notifyAuthListeners();
-      return { isAdmin: isAdminClaim, checked: true, claims: res.claims || {} };
+      return { isAdmin: isDeveloperAuthorized(), checked: true, claims };
     } catch (err) {
       isAdminClaim = false;
+      devIsAuthorizedClaim = false;
       adminClaimChecked = true;
       lastErrorMsg = (err && err.message) || 'Token refresh failed';
       return { isAdmin: false, checked: true, error: lastErrorMsg };
@@ -287,16 +374,24 @@
         dbInst = typeof appInst.firestore === 'function' ? appInst.firestore() : null;
         rtdbInst = (cfg.databaseURL || setup.useEmulators) && typeof appInst.database === 'function' ? appInst.database() : null;
 
+        // Separate isolated Firebase Admin Auth session for privileged Developer Mode & monitor.html
+        const existingDevApp = fb.apps && fb.apps.find((a) => a.name === 'helixDevAdmin');
+        devAppInst = existingDevApp || fb.initializeApp(cfg, 'helixDevAdmin');
+        devAuthInst = devAppInst.auth();
+        devRtdbInst = (cfg.databaseURL || setup.useEmulators) && typeof devAppInst.database === 'function' ? devAppInst.database() : null;
+
         if (setup.useEmulators) {
           const hosts = setup.emulatorHosts || {};
-          if (hosts.authUrl && typeof authInst.useEmulator === 'function') {
-            authInst.useEmulator(hosts.authUrl);
-          }
+          if (hosts.authUrl && typeof authInst.useEmulator === 'function') authInst.useEmulator(hosts.authUrl);
+          if (hosts.authUrl && typeof devAuthInst.useEmulator === 'function') devAuthInst.useEmulator(hosts.authUrl);
           if (dbInst && typeof dbInst.useEmulator === 'function') {
             dbInst.useEmulator(hosts.firestoreHost || '127.0.0.1', Number(hosts.firestorePort || 8080));
           }
           if (rtdbInst && typeof rtdbInst.useEmulator === 'function') {
             rtdbInst.useEmulator(hosts.databaseHost || '127.0.0.1', Number(hosts.databasePort || 9000));
+          }
+          if (devRtdbInst && typeof devRtdbInst.useEmulator === 'function') {
+            devRtdbInst.useEmulator(hosts.databaseHost || '127.0.0.1', Number(hosts.databasePort || 9000));
           }
           activeMode = 'emulator';
         } else {
@@ -306,9 +401,87 @@
         if (typeof authInst.setPersistence === 'function' && fb.auth?.Auth?.Persistence?.LOCAL) {
           await authInst.setPersistence(fb.auth.Auth.Persistence.LOCAL).catch(() => {});
         }
+        if (typeof devAuthInst.setPersistence === 'function' && fb.auth?.Auth?.Persistence?.LOCAL) {
+          await devAuthInst.setPersistence(fb.auth.Auth.Persistence.LOCAL).catch(() => {});
+        }
+
+        devAuthInst.onAuthStateChanged(async (dUser) => {
+          devCurrentUser = dUser || null;
+          if (!dUser) {
+            clearAdminListeners();
+            devIsAuthorizedClaim = false;
+            devSessionExpiresAt = 0;
+            notifyAuthListeners();
+            return;
+          }
+          try {
+            const res = await dUser.getIdTokenResult(false);
+            const hasRole = hasRoleClaim(res && res.claims);
+            const authMs = (res && res.authTime) ? Date.parse(res.authTime) : Date.now();
+            const exp = authMs + DEV_SESSION_TTL_MS;
+            if (!hasRole || Date.now() >= exp) {
+              await exitDeveloperSession();
+              return;
+            }
+            devIsAuthorizedClaim = true;
+            devSessionExpiresAt = exp;
+          } catch (_) {
+            await exitDeveloperSession();
+            return;
+          }
+          notifyAuthListeners();
+        });
+        if (typeof authInst.getRedirectResult === 'function') {
+          try {
+            const redir = await authInst.getRedirectResult();
+            if (redir && redir.user) {
+              const pId = redir.user.providerData?.[0]?.providerId || 'oauth';
+              emitTel('SUCCESS', 'Auth', 'AUTH_SIGNIN', `Completed OAuth redirect sign-in (${pId})`);
+            }
+          } catch (redirErr) {
+            if (redirErr && redirErr.code === 'auth/account-exists-with-different-credential') {
+              await capturePendingLinkConflict(redirErr, 'OAuth');
+            } else if (redirErr && redirErr.code !== 'auth/popup-closed-by-user') {
+              lastErrorMsg = friendlyAuthError(redirErr);
+              emitTel('WARNING', 'Auth', 'AUTH_FAILURE', `OAuth redirect notice (${redirErr?.code || 'error'})`);
+            }
+          }
+        }
 
         firestoreStatus = dbInst ? 'ready' : 'unavailable';
         rtdbStatus = rtdbInst ? 'ready' : 'unavailable';
+
+        const updateRtdbPresence = () => {
+          if (!rtdbInst || !rtdbConnected || !currentUser) return;
+          const consent = global.HelixTelemetry && typeof global.HelixTelemetry.hasCloudConsent === 'function'
+            ? global.HelixTelemetry.hasCloudConsent()
+            : false;
+          if (!consent) return;
+          const corrId = (global.HelixTelemetry && global.HelixTelemetry.SESSION_CORR_ID) || 'sess-active';
+          try {
+            const presRef = rtdbInst.ref(`telemetry_live/presence/${corrId}`);
+            presRef.onDisconnect().remove().catch(() => {});
+            presRef.set({
+              uid: currentUser.uid,
+              correlationId: corrId,
+              lastSeen: global.firebase.database.ServerValue.TIMESTAMP
+            }).catch(() => {});
+          } catch (_) {}
+        };
+
+        if (rtdbInst) {
+          try {
+            rtdbInst.ref('.info/connected').on('value', (snap) => {
+              rtdbConnected = Boolean(snap && snap.val() === true);
+              rtdbStatus = rtdbConnected ? 'connected' : 'ready';
+              if (rtdbConnected) {
+                lastConnectedAt = new Date().toISOString();
+                updateRtdbPresence();
+              }
+              notifyAuthListeners();
+            });
+          } catch (_) {}
+        }
 
         authInst.onAuthStateChanged(async (user) => {
           if (userDocUnsubscribe) {
@@ -319,6 +492,7 @@
           if (user) {
             syncDiag.state = navigator.onLine ? 'idle' : 'offline_queued';
             await refreshTokenAndClaims();
+            updateRtdbPresence();
             emitTel('SUCCESS', 'Auth', 'AUTH_STATE', `Firebase session active (${user.isAnonymous ? 'Anonymous Guest' : (user.providerData?.[0]?.providerId || 'email')}, emailVerified=${Boolean(user.emailVerified)})`);
             if (dbInst) {
               userDocUnsubscribe = dbInst.collection('users').doc(user.uid).onSnapshot((snap) => {
@@ -356,23 +530,43 @@
 
   function getStatus() {
     const setup = getEffectiveSetup();
+    const cfg = setup.firebaseConfig || {};
+    const resolvedProject = activeProjectId || cfg.projectId || 'Unconfigured';
+    const resolvedAuthDomain = cfg.authDomain || (resolvedProject !== 'Unconfigured' ? `${resolvedProject}.firebaseapp.com` : '');
+    const providerData = (currentUser && Array.isArray(currentUser.providerData)) ? currentUser.providerData : [];
+    const linkedProviders = providerData.map((p) => p && p.providerId).filter(Boolean);
+    const rawPhoto = (currentUser && currentUser.photoURL) || (providerData[0] && providerData[0].photoURL) || '';
+    const safePhoto = (global.HelixSecurity && typeof global.HelixSecurity.sanitizeUrl === 'function')
+      ? global.HelixSecurity.sanitizeUrl(rawPhoto)
+      : (/^https?:\/\//i.test(rawPhoto) ? rawPhoto : '');
     return {
       configured: activeMode === 'cloud' || activeMode === 'emulator',
       initialized: Boolean(appInst && authInst),
       mode: activeMode,
       configSource: setup.source,
       useEmulators: Boolean(setup.useEmulators),
-      projectId: activeProjectId || (setup.firebaseConfig && setup.firebaseConfig.projectId) || 'Unconfigured',
+      projectId: resolvedProject,
+      authDomain: resolvedAuthDomain || 'Unconfigured',
+      databaseURL: cfg.databaseURL || (setup.useEmulators ? `http://127.0.0.1:${(setup.emulatorHosts && setup.emulatorHosts.databasePort) || 9000}` : 'Unconfigured'),
+      oauthCallbackUrl: resolvedAuthDomain ? `https://${resolvedAuthDomain}/__/auth/handler` : 'Configure clone authDomain first',
       firestoreStatus,
       rtdbStatus,
+      rtdbConnected,
       signedIn: Boolean(currentUser),
       isAnonymous: Boolean(currentUser && currentUser.isAnonymous),
       emailVerified: Boolean(currentUser && currentUser.emailVerified),
-      providerId: (currentUser && currentUser.providerData && currentUser.providerData[0] && currentUser.providerData[0].providerId) || (currentUser && currentUser.isAnonymous ? 'anonymous' : 'local'),
+      providerId: linkedProviders[0] || (currentUser && currentUser.isAnonymous ? 'anonymous' : 'local'),
+      linkedProviders,
+      photoURL: safePhoto || '',
       displayName: (currentUser && (currentUser.displayName || (currentUser.isAnonymous ? 'Guest Reader' : 'Helix Member'))) || '',
       uid: (currentUser && currentUser.uid) || '',
-      isAdmin: isAdminClaim,
+      devSignedIn: Boolean(devCurrentUser),
+      devUid: (devCurrentUser && devCurrentUser.uid) || '',
+      devSessionExpiresAt,
+      devSessionRemainingMs: getDeveloperSessionRemainingMs(),
+      isAdmin: isDeveloperAuthorized(),
       adminClaimChecked,
+      hasPendingLink: Boolean(pendingLinkData && pendingLinkData.credential),
       lastConnectedAt,
       lastConnectionLatencyMs,
       lastError: (global.HelixTelemetry && typeof global.HelixTelemetry.redactString === 'function')
@@ -390,32 +584,144 @@
       'auth/invalid-credential': 'Invalid email or password.',
       'auth/email-already-in-use': 'An account with this email already exists.',
       'auth/weak-password': 'Password should be at least 6 characters.',
-      'auth/popup-closed-by-user': 'Google sign-in window was closed before completing.',
+      'auth/popup-closed-by-user': 'OAuth sign-in window was closed before completing.',
+      'auth/cancelled-popup-request': 'Previous OAuth sign-in popup was cancelled.',
+      'auth/popup-blocked': 'Browser blocked the sign-in popup; redirecting to complete sign-in.',
+      'auth/unauthorized-domain': 'This hostname is not yet listed under Firebase Authentication → Settings → Authorized domains.',
+      'auth/account-exists-with-different-credential': 'An account already exists with this email under another sign-in provider. Sign in with your existing method to link accounts.',
+      'auth/credential-already-in-use': 'That external provider account is already linked to a different Helix Firebase user.',
+      'auth/provider-already-linked': 'This sign-in provider is already linked to your active account.',
       'auth/requires-recent-login': 'Please sign out and sign in again before changing your password.',
       'auth/too-many-requests': 'Too many attempts. Please wait a moment and try again.'
     };
     return map[code] || (err && err.message) || 'Authentication failed.';
   }
 
-  async function signInWithGoogle() {
-    await init();
-    if (!authInst || !global.firebase?.auth?.GoogleAuthProvider) {
-      throw new Error('Firebase Authentication is not configured for this clone yet. See docs/FIREBASE_SETUP.md or Developer Settings.');
+  async function capturePendingLinkConflict(err, providerName) {
+    const email = (err && err.email) || '';
+    let existingMethods = [];
+    if (authInst && email && typeof authInst.fetchSignInMethodsForEmail === 'function') {
+      existingMethods = await authInst.fetchSignInMethodsForEmail(email).catch(() => []);
     }
-    const provider = new global.firebase.auth.GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
+    pendingLinkData = {
+      email,
+      credential: (err && err.credential) || null,
+      requestedProvider: providerName || 'OAuth',
+      existingMethods
+    };
+    emitTel('INFO', 'Auth', 'AUTH_LINK_CONFLICT', `Duplicate account email conflict detected for ${providerName}; existing methods=${existingMethods.join(',') || 'unknown'}`);
+    return getPendingAccountLink();
+  }
+
+  function getPendingAccountLink() {
+    if (!pendingLinkData || !pendingLinkData.credential) return null;
+    const raw = String(pendingLinkData.email || '');
+    const parts = raw.split('@');
+    const masked = parts.length === 2
+      ? `${parts[0].slice(0, 2)}***@${parts[1]}`
+      : 'existing account';
+    return {
+      emailMasked: masked,
+      requestedProvider: pendingLinkData.requestedProvider,
+      existingMethods: [...(pendingLinkData.existingMethods || [])]
+    };
+  }
+
+  function clearPendingAccountLink() {
+    pendingLinkData = null;
+  }
+
+  function buildOAuthProviderByName(providerName) {
+    if (!global.firebase || !global.firebase.auth) return null;
+    if (providerName === 'Google' && global.firebase.auth.GoogleAuthProvider) {
+      const p = new global.firebase.auth.GoogleAuthProvider();
+      p.setCustomParameters({ prompt: 'select_account' });
+      return p;
+    }
+    if (providerName === 'GitHub' && global.firebase.auth.GithubAuthProvider) {
+      const p = new global.firebase.auth.GithubAuthProvider();
+      p.addScope('read:user');
+      p.addScope('user:email');
+      return p;
+    }
+    return null;
+  }
+
+  async function signInWithOAuthProvider(providerName, buildProvider) {
+    await init();
+    const provider = buildProvider();
+    if (!authInst || !provider) {
+      throw new Error(`Clone Firebase ${providerName} OAuth is not configured yet. Configure your clone project in Developer Settings or src/js/firebase-config.js.`);
+    }
     try {
       const cred = await authInst.signInWithPopup(provider);
-      emitTel('SUCCESS', 'Auth', 'AUTH_SIGNIN', 'Signed in via official Google OAuth');
+      emitTel('SUCCESS', 'Auth', 'AUTH_SIGNIN', `Signed in via official ${providerName} OAuth`);
       return cred.user;
     } catch (err) {
       if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment')) {
         await authInst.signInWithRedirect(provider);
         return null;
       }
-      emitTel('WARNING', 'Auth', 'AUTH_FAILURE', `Google OAuth failed (${err?.code || 'error'})`);
+      if (err && (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request')) {
+        emitTel('INFO', 'Auth', 'AUTH_CANCELLED', `${providerName} OAuth sign-in cancelled by user`);
+        const cancelErr = new Error(friendlyAuthError(err));
+        cancelErr.code = err.code;
+        cancelErr.cancelled = true;
+        throw cancelErr;
+      }
+      if (err && err.code === 'auth/account-exists-with-different-credential') {
+        const linkSummary = await capturePendingLinkConflict(err, providerName);
+        const linkErr = new Error(friendlyAuthError(err));
+        linkErr.code = err.code;
+        linkErr.pendingLink = linkSummary;
+        throw linkErr;
+      }
+      emitTel('WARNING', 'Auth', 'AUTH_FAILURE', `${providerName} OAuth failed (${err?.code || 'error'})`);
+      const wrapped = new Error(friendlyAuthError(err));
+      wrapped.code = (err && err.code) || 'auth/error';
+      throw wrapped;
+    }
+  }
+
+  function signInWithGoogle() {
+    return signInWithOAuthProvider('Google', () => buildOAuthProviderByName('Google'));
+  }
+
+  function signInWithGitHub() {
+    return signInWithOAuthProvider('GitHub', () => buildOAuthProviderByName('GitHub'));
+  }
+
+  async function linkOAuthProvider(providerName) {
+    await init();
+    if (!authInst || !currentUser || currentUser.isAnonymous) {
+      throw new Error('Sign in with a verified clone Firebase account first to link another provider.');
+    }
+    const provider = buildOAuthProviderByName(providerName);
+    if (!provider) throw new Error(`Provider ${providerName} unavailable.`);
+    try {
+      const res = await currentUser.linkWithPopup(provider);
+      notifyAuthListeners();
+      emitTel('SUCCESS', 'Auth', 'AUTH_PROVIDER_LINKED', `Linked ${providerName} provider to active Firebase account`);
+      return res.user;
+    } catch (err) {
+      if (err && err.code === 'auth/popup-blocked') {
+        await currentUser.linkWithRedirect(provider);
+        return null;
+      }
       throw new Error(friendlyAuthError(err));
     }
+  }
+
+  async function completePendingAccountLink() {
+    if (!currentUser || !pendingLinkData || !pendingLinkData.credential) {
+      throw new Error('Sign in with your existing provider first before linking pending credentials.');
+    }
+    const res = await currentUser.linkWithCredential(pendingLinkData.credential);
+    const linkedName = pendingLinkData.requestedProvider || 'OAuth';
+    pendingLinkData = null;
+    notifyAuthListeners();
+    emitTel('SUCCESS', 'Auth', 'AUTH_PROVIDER_LINKED', `Completed pending account link (${linkedName})`);
+    return res.user;
   }
 
   async function signInWithEmail(email, password) {
@@ -664,7 +970,9 @@
       readingLocations: mergedLocations,
       bookmarks: mergedBookmarks,
       readingStats: mergedStats,
-      readingGoal: remoteTs > localTs ? (remote.readingGoal || local.readingGoal || 12) : (local.readingGoal || remote.readingGoal || 12),
+      readingGoal: remoteTs > localTs
+        ? (remote.readingGoal || (remote.goals && remote.goals.annualGoal) || local.readingGoal || 12)
+        : (local.readingGoal || remote.readingGoal || (remote.goals && remote.goals.annualGoal) || 12),
       xp: Math.max(Number(local.xp || 0), Number(remote.xp || 0)),
       notesConsent,
       highlights: notesConsent ? dedupeBy(local.highlights, remote.highlights, (h) => `${h.bookId}:${h.chapterIdx}:${h.text}`) : (local.highlights || []),
@@ -731,8 +1039,10 @@
     try {
       const uid = currentUser.uid;
       const nowIso = new Date().toISOString();
+      const displayNameClean = String(currentUser.displayName || (global.HelixApp && global.HelixApp.currentUser) || 'Helix Member').trim().slice(0, 80);
       const safeDoc = {
         uid,
+        displayName: displayNameClean,
         schemaVersion: appState.schemaVersion || 2,
         theme: appState.theme || 'ivory',
         readerPrefs: appState.readerPrefs || {},
@@ -750,6 +1060,7 @@
           ? Object.fromEntries(Object.entries(appState.bookmarks).filter(([bid]) => !String(bid).startsWith('custom-')))
           : {},
         readingStats: appState.readingStats || {},
+        readingGoal: Number(appState.readingGoal || 12),
         goals: { ...(appState.goals || {}), annualGoal: appState.readingGoal || 12 },
         interests: Array.isArray(appState.interests) ? appState.interests : [],
         xp: Number(appState.xp || 0),
@@ -848,6 +1159,7 @@
       description: String(ev.description || '').slice(0, 320),
       provider: ev.provider || '',
       durationMs: ev.durationMs ?? null,
+      appVersion: ev.appVersion || '',
       clientTimestamp: ev.timestamp,
       serverTimestamp: global.firebase.database.ServerValue.TIMESTAMP
     });
@@ -866,28 +1178,79 @@
     if (!rtdbInst || !currentUser || telemetryQueue.length === 0) return;
     const batch = telemetryQueue.splice(0, MAX_BATCH_SIZE);
     try {
+      const eventsRef = rtdbInst.ref('telemetry_live/events');
       const updates = {};
       for (const item of batch) {
-        const key = rtdbInst.ref('telemetry_live/events').push().key;
-        updates[`telemetry_live/events/${key}`] = item;
+        const key = eventsRef.push().key;
+        updates[key] = item;
       }
-      await rtdbInst.ref().update(updates);
+      await eventsRef.update(updates);
     } catch (_) {
       // Drop silently if rate-limited or disconnected; local observability buffer retains copy
     }
   }
 
+  async function authenticateDeveloper(email, password) {
+    await init();
+    if (!devAuthInst) {
+      throw new Error('Firebase Developer Authentication is not configured for helix-reader-v2.');
+    }
+    const cleanEmail = String(email || '').trim();
+    const pw = String(password || '');
+    if (!cleanEmail || !cleanEmail.includes('@') || pw.length < 6) {
+      throw new Error('Enter your authorized developer email and password (minimum 6 characters).');
+    }
+    try {
+      let signedUser = null;
+      if (devAuthInst.currentUser && devAuthInst.currentUser.email && devAuthInst.currentUser.email.toLowerCase() === cleanEmail.toLowerCase()) {
+        const cred = global.firebase.auth.EmailAuthProvider.credential(cleanEmail, pw);
+        const res = await devAuthInst.currentUser.reauthenticateWithCredential(cred);
+        signedUser = res.user;
+      } else {
+        const res = await devAuthInst.signInWithEmailAndPassword(cleanEmail, pw);
+        signedUser = res.user;
+      }
+      const tokenRes = await signedUser.getIdTokenResult(true);
+      const claims = (tokenRes && tokenRes.claims) || {};
+      if (!hasRoleClaim(claims)) {
+        const rejectedUid = signedUser.uid;
+        await devAuthInst.signOut().catch(() => {});
+        devCurrentUser = null;
+        devIsAuthorizedClaim = false;
+        devSessionExpiresAt = 0;
+        emitTel('WARNING', 'Security', 'DEV_AUTH_DENIED', `Rejected non-developer account attempt (UID missing admin/developer claim)`);
+        const err = new Error(`Access denied: Firebase account verified (UID: ${rejectedUid}), but lacks server-assigned admin/developer Custom Claim.`);
+        err.code = 'auth/missing-developer-claim';
+        err.uid = rejectedUid;
+        throw err;
+      }
+      devCurrentUser = signedUser;
+      devIsAuthorizedClaim = true;
+      devSessionExpiresAt = Date.now() + DEV_SESSION_TTL_MS;
+      notifyAuthListeners();
+      emitTel('SUCCESS', 'Security', 'DEV_AUTH_OK', 'Authorized developer session started via Firebase Custom Claims');
+      return { ok: true, uid: signedUser.uid, claims, expiresAt: devSessionExpiresAt };
+    } catch (err) {
+      if (err && err.code === 'auth/missing-developer-claim') throw err;
+      emitTel('WARNING', 'Security', 'DEV_AUTH_DENIED', `Developer authentication failed (${err?.code || 'invalid_credentials'})`);
+      throw new Error(friendlyAuthError(err));
+    }
+  }
+
   function subscribeAdminLiveTelemetry(onEvents, onError) {
-    if (!rtdbInst || !currentUser) {
-      if (typeof onError === 'function') onError(new Error('Firebase Realtime Database is not connected.'));
+    const ctx = getPrivilegedRtdbContext();
+    if (!ctx) {
+      if (typeof onError === 'function') {
+        onError(new Error('Administrator privilege denied: Sign in with an authorized Firebase developer account (admin/developer Custom Claim required).'));
+      }
       return () => {};
     }
-    if (!isAdminClaim) {
-      if (typeof onError === 'function') onError(new Error('Administrator privilege denied: Firebase Auth Custom Claim (admin=true) is required.'));
-      return () => {};
-    }
-    const ref = rtdbInst.ref('telemetry_live/events').limitToLast(250);
+    const ref = ctx.rtdb.ref('telemetry_live/events').limitToLast(250);
     const handler = (snap) => {
+      if (!isDeveloperAuthorized()) {
+        try { ref.off('value', handler); } catch (_) {}
+        return;
+      }
       const val = snap.val() || {};
       const list = Object.entries(val).map(([key, item]) => ({ ...item, _fbKey: key })).reverse();
       if (typeof onEvents === 'function') onEvents(list);
@@ -896,14 +1259,50 @@
       if (typeof onError === 'function') onError(err);
     };
     ref.on('value', handler, errHandler);
-    return () => ref.off('value', handler);
+    const unsub = () => {
+      try { ref.off('value', handler); } catch (_) {}
+      activeAdminTelemetryUnsubs.delete(unsub);
+    };
+    activeAdminTelemetryUnsubs.add(unsub);
+    return unsub;
+  }
+
+  function subscribeAdminLivePresence(onPresence, onError) {
+    const ctx = getPrivilegedRtdbContext();
+    if (!ctx) {
+      if (typeof onError === 'function') {
+        onError(new Error('Administrator privilege denied: Firebase Auth Custom Claim (admin/developer) is required.'));
+      }
+      return () => {};
+    }
+    const ref = ctx.rtdb.ref('telemetry_live/presence');
+    const handler = (snap) => {
+      if (!isDeveloperAuthorized()) {
+        try { ref.off('value', handler); } catch (_) {}
+        return;
+      }
+      const val = snap.val() || {};
+      const sessions = Object.values(val);
+      if (typeof onPresence === 'function') onPresence(sessions);
+    };
+    const errHandler = (err) => {
+      if (typeof onError === 'function') onError(err);
+    };
+    ref.on('value', handler, errHandler);
+    const unsub = () => {
+      try { ref.off('value', handler); } catch (_) {}
+      activeAdminTelemetryUnsubs.delete(unsub);
+    };
+    activeAdminTelemetryUnsubs.add(unsub);
+    return unsub;
   }
 
   async function clearAdminRemoteTelemetry() {
-    if (!rtdbInst || !currentUser || !isAdminClaim) {
-      throw new Error('Unauthorized: Server-verified admin custom claim is required to clear centralized telemetry.');
+    const ctx = getPrivilegedRtdbContext();
+    if (!ctx) {
+      throw new Error('Unauthorized: Server-verified admin/developer custom claim is required to clear centralized telemetry.');
     }
-    await rtdbInst.ref('telemetry_live/events').remove();
+    await ctx.rtdb.ref('telemetry_live/events').remove();
     emitTel('INFO', 'Firebase', 'REMOTE_LOGS_CLEARED', 'Admin cleared centralized RTDB telemetry stream');
     return true;
   }
@@ -933,8 +1332,23 @@
     if (rtdbInst) {
       const t1 = performance.now();
       try {
-        const snap = await rtdbInst.ref('.info/connected').once('value');
-        res.rtdbOk = Boolean(snap.val());
+        const connected = await new Promise((resolve) => {
+          const infoRef = rtdbInst.ref('.info/connected');
+          let settled = false;
+          const finish = (val) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            try { infoRef.off('value', handler); } catch (_) {}
+            resolve(val);
+          };
+          const handler = (snap) => {
+            if (snap && snap.val() === true) finish(true);
+          };
+          const timer = setTimeout(() => finish(false), 4500);
+          infoRef.on('value', handler);
+        });
+        res.rtdbOk = Boolean(connected);
         res.rtdbLatencyMs = Math.round(performance.now() - t1);
         if (res.rtdbOk) {
           lastConnectedAt = new Date().toISOString();
@@ -964,6 +1378,10 @@
     getStatus,
     saveRuntimeConfig,
     refreshTokenAndClaims,
+    isDeveloperAuthorized,
+    getDeveloperSessionRemainingMs,
+    authenticateDeveloper,
+    exitDeveloperSession,
     subscribeAuth,
     subscribeSyncStatus,
     getSyncDiagnostics,
@@ -972,6 +1390,12 @@
     updateProfileName,
     deleteAccountAndData,
     signInWithGoogle,
+    signInWithGitHub,
+    linkOAuthProvider,
+    completePendingAccountLink,
+    getPendingAccountLink,
+    clearPendingAccountLink,
+    friendlyAuthError,
     signInWithEmail,
     registerWithEmail,
     resendVerificationEmail,
@@ -984,6 +1408,7 @@
     enqueueTelemetryEvent,
     flushTelemetryBatch,
     subscribeAdminLiveTelemetry,
+    subscribeAdminLivePresence,
     clearAdminRemoteTelemetry,
     testConnectivity
   };

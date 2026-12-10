@@ -7,7 +7,15 @@
    (or save runtime config inside Developer Settings).
    ========================================================================== */
 window.HELIX_FIREBASE_CONFIG = {
-  firebaseConfig: null,
+  firebaseConfig: {
+    apiKey: 'AIzaSyB_ZQzTRMNYayd8heQpLLsQkQfLrMMo_wE',
+    authDomain: 'helix-reader-v2.firebaseapp.com',
+    databaseURL: 'https://helix-reader-v2-default-rtdb.asia-southeast1.firebasedatabase.app',
+    projectId: 'helix-reader-v2',
+    storageBucket: 'helix-reader-v2.firebasestorage.app',
+    messagingSenderId: '88602523624',
+    appId: '1:88602523624:web:82ec702cfd67ed31c6965d'
+  },
   useEmulators: false,
   emulatorHosts: {
     authUrl: 'http://127.0.0.1:9099',

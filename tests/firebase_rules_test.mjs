@@ -24,8 +24,9 @@ const firebaseCfg = fs.readFileSync(path.join(REPO_ROOT, 'src/js/firebase-config
 
 // ── 1. Verify firestore.rules Policies ──
 assert.match(firestoreRules, /function isOwner\(uid\)\s*\{\s*return isSignedIn\(\) && request\.auth\.uid == uid;/, 'Missing strict UID owner rule');
-assert.match(firestoreRules, /function isAdmin\(\)\s*\{\s*return isSignedIn\(\) && request\.auth\.token\.admin == true;/, 'Missing Custom Claim admin=true check');
+assert.match(firestoreRules, /function isAdmin\(\)\s*\{\s*return isSignedIn\(\) && \(request\.auth\.token\.admin == true \|\| request\.auth\.token\.developer == true\);/, 'Missing Custom Claim admin/developer check');
 assert.match(firestoreRules, /match \/users\/\{uid\}[\s\S]*allow read:\s*if isOwner\(uid\);/, 'Users collection must restrict reads to UID owner');
+assert.match(firestoreRules, /isSafeUserDocWrite[\s\S]*'displayName'[\s\S]*'readingGoal'/, 'Users collection must allow profile displayName & readingGoal sync');
 assert.match(firestoreRules, /match \/importedBooks\/\{bookId\}[\s\S]*allow read, write:\s*if false;/, 'Imported private books must never be stored in Firestore');
 assert.match(firestoreRules, /match \/annotations\/\{docId\}[\s\S]*allow create, update:\s*if isOwner\(uid\) && isSafeAnnotationsWrite/, 'Annotations sync must require owner + explicit notesConsent == true');
 assert.match(firestoreRules, /isSafeAnnotationsWrite[\s\S]*'characterNotes'/, 'Annotations write allowlist must permit consented characterNotes');
@@ -40,9 +41,11 @@ console.log('✅ PASS [FIRESTORE_RULES_AUDIT]: Strict UID ownership, informed co
 assert.equal(rtdbRules.rules['.read'], false, 'RTDB root .read must be false');
 assert.equal(rtdbRules.rules['.write'], false, 'RTDB root .write must be false');
 const rtdbEvents = rtdbRules.rules.telemetry_live.events;
-assert.equal(rtdbEvents['.read'], 'auth != null && auth.token.admin === true', 'RTDB telemetry read must require Custom Claim admin === true');
+assert.equal(rtdbEvents['.read'], 'auth != null && (auth.token.admin === true || auth.token.developer === true)', 'RTDB telemetry read must require Custom Claim admin/developer === true');
 assert.ok(rtdbEvents['$eventId']['.write'].includes('newData.child(\'uid\').val() === auth.uid'), 'RTDB telemetry write must verify sender uid === auth.uid');
-assert.ok(rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('email')") && rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('password')") && rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('token')") && rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('rawQuery')"), 'RTDB validation must block email/password/token/rawQuery fields');
+assert.ok(rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('email')") && rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('password')") && rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('token')") && rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('rawQuery')") && rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('pin')") && rtdbEvents['$eventId']['.validate'].includes("!newData.child('meta').hasChild('password')") && rtdbEvents['$eventId']['.validate'].includes('severity'), 'RTDB validation must block email/password/token/pin/rawQuery fields including nested meta and validate severity');
+const rtdbPresence = rtdbRules.rules.telemetry_live.presence;
+assert.ok(rtdbPresence['$sessionId']['.write'].includes("data.exists() ? data.child('uid').val() === auth.uid"), 'RTDB presence must prevent cross-user deletion');
 console.log('✅ PASS [RTDB_RULES_AUDIT]: Default deny, admin custom claim telemetry read & strict validation rules verified');
 
 // ── 3. Simulate Authorization Decision Matrix Matching firestore.rules Logic ──
@@ -51,7 +54,7 @@ function evalUserRead(auth, targetUid) {
 }
 function evalUserWrite(auth, targetUid, payload) {
   if (!auth || auth.uid !== targetUid) return false;
-  const blocked = ['customBooks', 'bookFiles', 'password', 'passwordHash', 'isAdmin', 'role', 'admin'];
+  const blocked = ['customBooks', 'bookFiles', 'password', 'passwordHash', 'isAdmin', 'role', 'developer', 'admin'];
   if (blocked.some((k) => k in payload)) return false;
   if ('uid' in payload && payload.uid !== targetUid) return false;
   return true;
@@ -60,7 +63,7 @@ function evalAnnotationWrite(auth, targetUid, payload) {
   return Boolean(auth && auth.uid === targetUid && payload.notesConsent === true);
 }
 function evalTelemetryRead(auth) {
-  return Boolean(auth && auth.token && auth.token.admin === true);
+  return Boolean(auth && auth.token && (auth.token.admin === true || auth.token.developer === true));
 }
 function evalTelemetryCreate(auth, payload) {
   if (!auth || payload.uid !== auth.uid || !payload.usesServerTimestamp) return false;
@@ -74,6 +77,7 @@ const guestAuth = null;
 const ordinaryUser = { uid: 'user-alice', token: { admin: false } };
 const otherUser = { uid: 'user-bob', token: { admin: false } };
 const adminUser = { uid: 'user-admin', token: { admin: true } };
+const devUser = { uid: 'user-dev', token: { developer: true } };
 
 // Deny cross-user access & unauthenticated reads
 assert.equal(evalUserRead(guestAuth, 'user-alice'), false, 'Unauthenticated user must NOT read Alice data');
@@ -83,6 +87,7 @@ assert.equal(evalUserRead(ordinaryUser, 'user-alice'), true, 'Alice can read her
 
 // Deny privilege escalation & raw customBooks sync
 assert.equal(evalUserWrite(ordinaryUser, 'user-alice', { isAdmin: true, theme: 'ivory' }), false, 'Client must NOT escalate privilege via isAdmin field');
+assert.equal(evalUserWrite(ordinaryUser, 'user-alice', { developer: true, theme: 'ivory' }), false, 'Client must NOT escalate privilege via developer field');
 assert.equal(evalUserWrite(ordinaryUser, 'user-alice', { customBooks: [{ title: 'Private' }] }), false, 'Private imported books must NOT be synced to users doc');
 assert.equal(evalUserWrite(ordinaryUser, 'user-alice', { theme: 'charcoal', progress: { 'RES-FIC-0020': 42 } }), true, 'Valid owner state write allowed');
 
@@ -94,6 +99,7 @@ assert.equal(evalAnnotationWrite(ordinaryUser, 'user-alice', { notesConsent: tru
 assert.equal(evalTelemetryRead(guestAuth), false, 'Guest must NOT read telemetry');
 assert.equal(evalTelemetryRead(ordinaryUser), false, 'Ordinary user must NOT read centralized telemetry');
 assert.equal(evalTelemetryRead(adminUser), true, 'Verified Admin Custom Claim can read telemetry');
+assert.equal(evalTelemetryRead(devUser), true, 'Verified Developer Custom Claim can read telemetry');
 assert.equal(evalTelemetryCreate(ordinaryUser, { uid: 'user-bob', usesServerTimestamp: true, description: 'Spoofed' }), false, 'Spoofing another uid in telemetry must fail');
 assert.equal(evalTelemetryCreate(ordinaryUser, { uid: 'user-alice', usesServerTimestamp: true, description: 'Query', meta: { email: 'a@b.com' } }), false, 'Telemetry containing email PII must fail');
 assert.equal(evalTelemetryCreate(ordinaryUser, { uid: 'user-alice', usesServerTimestamp: true, description: 'Loaded reader', meta: { bookId: 'RES-FIC-0020' } }), true, 'Consenting sanitized telemetry write succeeds');
