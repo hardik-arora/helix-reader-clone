@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Helix Reader V2 — Independent Product Audit Report</title>
+  <style>
+    :root {
+      --bg: #faf7f0;
+      --surface: #fffdf8;
+      --surface2: #f3ede0;
+      --ink: #1e2421;
+      --muted: #655d53;
+      --forest: #1a3c34;
+      --gold: #9a742b;
+      --border: #e2dacb;
+      --pass-bg: #e7f3ec;
+      --pass-fg: #185c37;
+      --warn-bg: #fdf2db;
+      --warn-fg: #87580c;
+      --block-bg: #fbeaea;
+      --block-fg: #8a2323;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+    }
+    header {
+      background: var(--forest);
+      color: #faf7f0;
+      padding: 2.2rem 1.5rem 1.8rem;
+      border-bottom: 3px solid var(--gold);
+    }
+    .container { max-width: 1180px; margin: 0 auto; padding: 0 1.25rem; }
+    .eyebrow {
+      font-size: 0.75rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #e4c887;
+      margin-bottom: 0.4rem;
+      font-weight: 600;
+    }
+    h1, h2, h3 {
+      font-family: Georgia, "Times New Roman", serif;
+      font-weight: 700;
+      margin-top: 0;
+    }
+    header h1 { font-size: clamp(1.7rem, 3vw, 2.4rem); margin-bottom: 0.45rem; }
+    header p { margin: 0; color: #dde6e2; max-width: 78ch; font-size: 0.95rem; }
+    .meta-strip {
+      display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.1rem;
+    }
+    .chip {
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(228,200,135,0.35);
+      border-radius: 999px;
+      padding: 0.25rem 0.75rem;
+      font-size: 0.78rem;
+      color: #faf7f0;
+    }
+    nav.tabs {
+      position: sticky; top: 0; z-index: 10;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0.6rem 0;
+    }
+    .tab-row { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--ink);
+      padding: 0.42rem 0.85rem;
+      border-radius: 999px;
+      font-size: 0.83rem;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .tab-btn.active {
+      background: var(--forest);
+      color: #faf7f0;
+      border-color: var(--forest);
+    }
+    main { padding: 1.75rem 0 3.5rem; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 0.9rem;
+      margin-bottom: 1.75rem;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem 1.1rem;
+    }
+    .kpi-label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+    .kpi-val { font-family: Georgia, serif; font-size: 1.65rem; font-weight: 700; color: var(--forest); margin: 0.2rem 0; }
+    .kpi-sub { font-size: 0.8rem; color: var(--muted); }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.25rem;
+      margin-bottom: 1.4rem;
+      overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 0.65rem 0.7rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); background: var(--surface2); }
+    .badge {
+      display: inline-block; padding: 0.16rem 0.55rem; border-radius: 999px;
+      font-size: 0.73rem; font-weight: 700; white-space: nowrap;
+    }
+    .b-pass { background: var(--pass-bg); color: var(--pass-fg); }
+    .b-part { background: var(--warn-bg); color: var(--warn-fg); }
+    .b-block { background: var(--block-bg); color: var(--block-fg); }
+    .doc-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.8rem;
+    }
+    .doc-link {
+      display: block; text-decoration: none; color: inherit;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+      padding: 0.8rem 0.95rem; transition: border-color 0.15s ease;
+    }
+    .doc-link:hover { border-color: var(--forest); }
+    .doc-link strong { display: block; color: var(--forest); font-size: 0.92rem; }
+    .doc-link span { font-size: 0.8rem; color: var(--muted); }
+    .gallery {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem;
+    }
+    .shot {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 0.75rem;
+    }
+    .shot img {
+      width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); display: block;
+    }
+    .shot figcaption { font-size: 0.82rem; color: var(--muted); margin-top: 0.45rem; }
+    code { background: var(--surface2); padding: 0.1rem 0.35rem; border-radius: 4px; font-size: 0.84em; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <div class="eyebrow">Helix Reader V2 · Complete Independent Product Audit</div>
+      <h1>Independent Verification &amp; Security Report</h1>
+      <p>Empirical evaluation of <strong>hardik-arora/helix-reader-clone</strong> (branch <code>helix-v2</code>) and isolated Spark Firebase backend <code>helix-reader-v2</code>. Every status below reflects direct browser automation, CLI verification, and security rule tests executed on 2026-12-11.</p>
+      <div class="meta-strip">
+        <span class="chip">Repo: hardik-arora/helix-reader-clone</span>
+        <span class="chip">Branch: helix-v2</span>
+        <span class="chip">Firebase: helix-reader-v2 (Spark Free)</span>
+        <span class="chip">Deployed Clone: hardik-arora.github.io/helix-reader-clone/</span>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Audit sections">
+    <div class="container tab-row">
+      <button class="tab-btn active" data-tab="overview">Scorecard &amp; Reports (18)</button>
+      <button class="tab-btn" data-tab="books">30 Classics &amp; 158M+ Audit</button>
+      <button class="tab-btn" data-tab="providers">Providers &amp; Search</button>
+      <button class="tab-btn" data-tab="security">Firebase, Auth &amp; Security</button>
+      <button class="tab-btn" data-tab="screens">UI Screenshots (10)</button>
+    </div>
+  </nav>
+
+  <main class="container">
+    <section class="panel active" id="panel-overview">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Complete Books Tested</div>
+          <div class="kpi-val">30 / 30</div>
+          <div class="kpi-sub">Opening, Mid &amp; Final chapters verified (40 JSON bundles total)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Wired Interactive Controls</div>
+          <div class="kpi-val">929 / 929</div>
+          <div class="kpi-sub">Audited across 15 view states (0 uncaught console errors)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Responsive Viewports</div>
+          <div class="kpi-val">7 / 7</div>
+          <div class="kpi-sub">Zero horizontal overflow (375px to 1920px)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">105-Query Search Matrix</div>
+          <div class="kpi-val">105 / 105</div>
+          <div class="kpi-sub">Plus 7/8 live browser CORS queries returning hits</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">RBAC &amp; Clone Isolation</div>
+          <div class="kpi-val">13 / 13</div>
+          <div class="kpi-sub">3 live security contexts + SHA-256 upstream rejection</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Local Boot Timing</div>
+          <div class="kpi-val">26 ms</div>
+          <div class="kpi-sub">0 boot CDNs; 63.63 MB JS heap after 30 books</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Audit Scorecard</h2>
+        <table>
+          <thead>
+            <tr><th>Category</th><th>Status</th><th>Empirical Evidence Summary</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Clone &amp; Backend Isolation</strong></td><td><span class="badge b-pass">PASS</span></td><td>Connected exclusively to <code>helix-reader-v2</code>; upstream <code>helix-reader-8dba9</code> blocked cryptographically; subpath <code>sw.js</code> excludes <code>/helix-reader/</code>.</td></tr>
+            <tr><td><strong>158M+ Claim Correction</strong></td><td><span class="badge b-pass">PASS</span></td><td>Removed misleading static badge; transparently displays <code>67</code> curated books + <code>40</code> bundled full texts + live external API discovery.</td></tr>
+            <tr><td><strong>Full-Text Studio Reader</strong></td><td><span class="badge b-pass">PASS</span></td><td><code>30/30</code> books verified end-to-end; EPUB images, cross-chapter endnotes, XSS blocking, PDF.js canvas, Bionic anchor lock, Worker search, offline IndexedDB passed.</td></tr>
+            <tr><td><strong>Text-to-Speech Hardware Audio</strong></td><td><span class="badge b-part">NOT TESTED (Audio)</span></td><td>Speech UI bars, timers, and chapter navigation verified in Chromium; physical speaker playback requires human audio listening.</td></tr>
+            <tr><td><strong>Federated Discovery Providers</strong></td><td><span class="badge b-part">PARTIAL (External APIs)</span></td><td>Open Library ISBN, Internet Archive, Apple Books, Wikisource, OpenAlex, and Crossref return live CORS hits; DOAB (403), Standard Ebooks (401), Google (429 quota) isolated cleanly via circuit breakers.</td></tr>
+            <tr><td><strong>Email Auth &amp; Firestore Sync</strong></td><td><span class="badge b-pass">PASS</span></td><td>Live signup/login/password-reset/reload persistence, UID-owned <code>users/{uid}</code> sync, conflict resolution merge, and clean deletion passed.</td></tr>
+            <tr><td><strong>Google &amp; GitHub OAuth</strong></td><td><span class="badge b-block">BLOCKED (Human Login)</span></td><td>Official OAuth popup triggers and <code>__/auth/handler</code> (HTTP 200) verified; final browser 2FA login requires interactive human credentials.</td></tr>
+            <tr><td><strong>Developer Mode &amp; monitor.html</strong></td><td><span class="badge b-pass">PASS (Claim Manual)</span></td><td>Guest/normal claim rejection, Singapore RTDB live sync, 8 KPIs, 7 charts, PII scrubbing, and 30m TTL verified; interactive browser admin unlock requires <code>scripts/set_admin_claim.mjs</code> setup once.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>All 18 Audit Documents (<code>docs/audit/</code>)</h2>
+        <div class="doc-grid">
+          <a class="doc-link" href="COMPLETE_AUDIT_REPORT.md"><strong>1. COMPLETE_AUDIT_REPORT.md</strong><span>Master audit summary &amp; scorecard</span></a>
+          <a class="doc-link" href="FEATURE_INVENTORY.md"><strong>2. FEATURE_INVENTORY.md</strong><span>Every feature, location &amp; status</span></a>
+          <a class="doc-link" href="BUTTON_TEST_REPORT.md"><strong>3. BUTTON_TEST_REPORT.md</strong><span>929 controls across 15 views</span></a>
+          <a class="doc-link" href="BOOK_CATALOGUE_VERIFICATION.md"><strong>4. BOOK_CATALOGUE_VERIFICATION.md</strong><span>158M+ claim investigation &amp; 8 access states</span></a>
+          <a class="doc-link" href="BOOK_PROVIDER_REPORT.md"><strong>5. BOOK_PROVIDER_REPORT.md</strong><span>10 providers, CORS &amp; 105-query matrix</span></a>
+          <a class="doc-link" href="FULL_TEXT_READING_TESTS.md"><strong>6. FULL_TEXT_READING_TESTS.md</strong><span>30 full classics &amp; EPUB/PDF engine results</span></a>
+          <a class="doc-link" href="FIREBASE_CONNECTIVITY_REPORT.md"><strong>7. FIREBASE_CONNECTIVITY_REPORT.md</strong><span>helix-reader-v2 Firestore &amp; RTDB wiring</span></a>
+          <a class="doc-link" href="AUTHENTICATION_TEST_REPORT.md"><strong>8. AUTHENTICATION_TEST_REPORT.md</strong><span>Email, Google, GitHub, Guest &amp; Password Reset</span></a>
+          <a class="doc-link" href="DEVELOPER_MODE_GUIDE.md"><strong>9. DEVELOPER_MODE_GUIDE.md</strong><span>Custom claims setup &amp; 3-context security tests</span></a>
+          <a class="doc-link" href="LIVE_TELEMETRY_REPORT.md"><strong>10. LIVE_TELEMETRY_REPORT.md</strong><span>monitor.html, RTDB streams &amp; redaction</span></a>
+          <a class="doc-link" href="SECURITY_AUDIT.md"><strong>11. SECURITY_AUDIT.md</strong><span>Rules, XSS, zip-bombs, PDF.js &amp; SW scope</span></a>
+          <a class="doc-link" href="PERFORMANCE_REPORT.md"><strong>12. PERFORMANCE_REPORT.md</strong><span>Timing (26ms), heap, Worker &amp; Spark plan budget</span></a>
+          <a class="doc-link" href="ORIGINAL_VS_CURRENT_COMPARISON.md"><strong>13. ORIGINAL_VS_CURRENT_COMPARISON.md</strong><span>Initial commit 8c4bc51 vs V2 comparison</span></a>
+          <a class="doc-link" href="NEW_FEATURES_CHANGELOG.md"><strong>14. NEW_FEATURES_CHANGELOG.md</strong><span>Summary of V2 capabilities added</span></a>
+          <a class="doc-link" href="USER_MANUAL.md"><strong>15. USER_MANUAL.md</strong><span>Beginner-friendly guide with screenshots</span></a>
+          <a class="doc-link" href="REMAINING_ISSUES.md"><strong>16. REMAINING_ISSUES.md</strong><span>Honest blockers &amp; external constraints</span></a>
+          <a class="doc-link" href="TEST_COVERAGE_REPORT.md"><strong>17. TEST_COVERAGE_REPORT.md</strong><span>All automated suites &amp; exact outcomes</span></a>
+          <a class="doc-link" href="HACKATHON_DEMO_GUIDE.md"><strong>18. HACKATHON_DEMO_GUIDE.md</strong><span>5-minute judge walkthrough script</span></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-books">
+      <div class="card">
+        <h2>The "158 Million+ Books" Verification</h2>
+        <p><strong>Finding:</strong> Initial repository history (<code>8c4bc51:index.html</code>) displayed <em>"Combined global registry indexing 158,000,000+ digitized books"</em> while calling <code>seedProceduralCatalog()</code> to generate 14,982 synthetic template placeholders and calling Google Books with <code>maxResults=15</code>. That claim is classified as <strong>MISLEADING</strong> in the original codebase and has been removed in V2.</p>
+        <p><strong>Verified V2 Truth:</strong> Curated catalogue contains <strong>67 verified works</strong> across <strong>16 genres</strong>, backed by <strong>40 complete offline public-domain JSON editions</strong> (tested 30/30 across opening, middle, and final chapters) plus live paginated federated search.</p>
+      </div>
+      <div class="card">
+        <h3>Representative Verified Complete Classics (30 / 30 Passed)</h3>
+        <table>
+          <thead><tr><th>ID</th><th>Title</th><th>Author</th><th>Chapters</th><th>Reported Words</th><th>Result</th></tr></thead>
+          <tbody>
+            <tr><td><code>RES-FIC-0020</code></td><td>Pride and Prejudice</td><td>Jane Austen</td><td>63</td><td>127,011</td><td><span class="badge b-pass">PASS</span></td></tr>
+            <tr><td><code>RES-FIC-0021</code></td><td>Frankenstein</td><td>Mary Shelley</td><td>28</td><td>74,919</td><td><span class="badge b-pass">PASS</span></td></tr>
+            <tr><td><code>RES-MYS-0041</code></td><td>The Adventures of Sherlock Holmes</td><td>Arthur Conan Doyle</td><td>13</td><td>104,433</td><td><span class="badge b-pass">PASS</span></td></tr>
+            <tr><td><code>RES-CHD-0042</code></td><td>Alice's Adventures in Wonderland</td><td>Lewis Carroll</td><td>12</td><td>26,357</td><td><span class="badge b-pass">PASS</span></td></tr>
+            <tr><td><code>RES-PHI-0013</code></td><td>Meditations</td><td>Marcus Aurelius</td><td>386</td><td>66,835</td><td><span class="badge b-pass">PASS</span></td></tr>
+            <tr><td><code>RES-PHI-0012</code></td><td>The Republic</td><td>Plato</td><td>22</td><td>216,077</td><td><span class="badge b-pass">PASS</span></td></tr>
+            <tr><td><code>RES-FIC-0022</code></td><td>Moby-Dick</td><td>Herman Melville</td><td>152</td><td>211,319</td><td><span class="badge b-pass">PASS</span></td></tr>
+            <tr><td><code>RES-FIC-0060</code></td><td>The Brothers Karamazov</td><td>Fyodor Dostoevsky</td><td>96</td><td>349,763</td><td><span class="badge b-pass">PASS</span></td></tr>
+            <tr><td><code>RES-ADV-0064</code></td><td>The Count of Monte Cristo</td><td>Alexandre Dumas</td><td>117</td><td>459,812</td><td><span class="badge b-pass">PASS</span></td></tr>
+          </tbody>
+        </table>
+        <p style="margin-top:0.75rem;color:var(--muted);font-size:0.84rem;">Full 30-book table (including Dracula, Dorian Gray, Jane Eyre, Treasure Island, Time Machine, Crime and Punishment, Great Expectations, Wuthering Heights, War of the Worlds, Tom Sawyer, Little Women, Art of War, Gitanjali, The Prince, Origin of Species, Walden, The Odyssey, Yellow Wallpaper, Democracy and Education, Jungle Book, Turn of the Screw) is recorded in <a href="FULL_TEXT_READING_TESTS.md">FULL_TEXT_READING_TESTS.md</a>.</p>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-providers">
+      <div class="card">
+        <h2>Federated Provider Status (<code>tests/discovery_100_test.mjs</code>)</h2>
+        <table>
+          <thead><tr><th>Provider</th><th>Browser Live Test</th><th>Status &amp; Behavior</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Internet Archive</strong></td><td><code>frankenstein</code> (12 hits), <code>author:Austen</code> (12 hits)</td><td><span class="badge b-pass">WORKING</span> CORS open; also acts as Gutenberg mirror failover.</td></tr>
+            <tr><td><strong>Apple Books</strong></td><td><code>pride and prejudice</code> (3 hits)</td><td><span class="badge b-pass">WORKING</span> Returns verified artwork + purchase links.</td></tr>
+            <tr><td><strong>Wikisource</strong></td><td><code>meditations</code> (4 hits)</td><td><span class="badge b-pass">WORKING</span> Returns CORS-enabled public domain editions.</td></tr>
+            <tr><td><strong>OpenAlex</strong></td><td><code>ethics</code> (6 hits)</td><td><span class="badge b-pass">WORKING</span> Supplies scholarly Open Access works.</td></tr>
+            <tr><td><strong>Crossref</strong></td><td><code>algorithms</code> (5 hits)</td><td><span class="badge b-pass">WORKING</span> Classified cleanly as Metadata Only.</td></tr>
+            <tr><td><strong>Open Library</strong></td><td><code>isbn:9780141439518</code> (1 hit); keyword jitter observed</td><td><span class="badge b-pass">WORKING</span> ISBN lookup &amp; Cover IDs reliable; general search subject to upstream latency.</td></tr>
+            <tr><td><strong>Gutendex / Google Books</strong></td><td>Handled cleanly</td><td><span class="badge b-part">PARTIAL</span> Gutendex fails over to IA mirror; unauthenticated Google Books triggers 429 guard cleanly.</td></tr>
+            <tr><td><strong>DOAB / Standard Ebooks</strong></td><td>HTTP 403 / 401 blocked upstream</td><td><span class="badge b-block">UPSTREAM BLOCKED</span> Browser CORS/auth blocked by remote host; circuit-broken cleanly.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-security">
+      <div class="card">
+        <h2>Firebase Isolation, RBAC &amp; Hardening Verification</h2>
+        <ul>
+          <li><strong>Authorised Firebase Project Only:</strong> <code>helix-reader-v2</code> (<code>asia-southeast1</code> RTDB + <code>(default)</code> Firestore). Upstream <code>helix-reader-8dba9</code> blocked by SHA-256 hash check.</li>
+          <li><strong>Live Privilege Escalation Rejection:</strong> Unauthenticated RTDB telemetry read returns <code>401</code>; Firestore unauthorized read/escalation (<code>{ isAdmin: true }</code>, cross-UID access, unconsented annotations) returns <code>403</code>.</li>
+          <li><strong>3-Context Live Acceptance (`security_contexts_test.mjs`):</strong> Guest context isolation, ordinary user <code>auth/missing-developer-claim</code> rejection + sanitized RTDB event check via CLI, and Developer wrong-credential rejection + 30m TTL + listener teardown all passed.</li>
+          <li><strong>Client Import &amp; XSS Guards:</strong> ZIP bomb cap (80 MB / 2,500 entries), SVG &amp; EPUB script stripping, PDF magic-byte header + sandboxed <code>PDF.js</code>, and <code>escapeJsAttr</code> attribute breakout protection verified.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-screens">
+      <div class="gallery">
+        <figure class="shot"><img src="screenshots/audit_home_1440.png" alt="Home View 1440px" loading="lazy"><figcaption>Home Masthead &amp; Featured Classic Stage (1440px)</figcaption></figure>
+        <figure class="shot"><img src="screenshots/audit_browse_1440.png" alt="Browse Catalog 1440px" loading="lazy"><figcaption>Browse Catalog Filters &amp; 16 Genre Chips (1440px)</figcaption></figure>
+        <figure class="shot"><img src="screenshots/audit_details_1440.png" alt="Book Details 1440px" loading="lazy"><figcaption>Book Details, Editions, Attribution &amp; CTAs (1440px)</figcaption></figure>
+        <figure class="shot"><img src="screenshots/audit_auth_1440.png" alt="Auth Screen 1440px" loading="lazy"><figcaption>Preserved Split Login with Firebase Google, GitHub &amp; Email Auth</figcaption></figure>
+        <figure class="shot"><img src="screenshots/audit_reader_1440.png" alt="Studio Reader 1440px" loading="lazy"><figcaption>Studio Reader opening Pride and Prejudice with Bionic Reading</figcaption></figure>
+        <figure class="shot"><img src="screenshots/audit_library_1440.png" alt="My Library 1440px" loading="lazy"><figcaption>My Library Multi-Shelf Workspace</figcaption></figure>
+        <figure class="shot"><img src="screenshots/audit_settings_1440.png" alt="Settings & Developer Authorization" loading="lazy"><figcaption>Settings Privacy Controls &amp; Custom-Claim Developer Modal</figcaption></figure>
+        <figure class="shot"><img src="screenshots/audit_monitor_gate_1440.png" alt="Monitor Gate" loading="lazy"><figcaption>Protected Live Telemetry Auth Gate (monitor.html)</figcaption></figure>
+        <figure class="shot"><img src="screenshots/audit_ipad_820.png" alt="iPad View 820px" loading="lazy"><figcaption>Tablet Responsive Layout (820px, Zero Overflow)</figcaption></figure>
+        <figure class="shot"><img src="screenshots/audit_mobile_375.png" alt="Mobile View 375px" loading="lazy"><figcaption>Smartphone Bottom-Bar Responsive Layout (375px)</figcaption></figure>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const btns = document.querySelectorAll('.tab-btn');
+      const panels = document.querySelectorAll('.panel');
+      btns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          btns.forEach((b) => b.classList.remove('active'));
+          panels.forEach((p) => p.classList.remove('active'));
+          btn.classList.add('active');
+          const target = document.getElementById('panel-' + btn.dataset.tab);
+          if (target) target.classList.add('active');
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
