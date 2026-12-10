@@ -43,7 +43,9 @@ assert.equal(rtdbRules.rules['.write'], false, 'RTDB root .write must be false')
 const rtdbEvents = rtdbRules.rules.telemetry_live.events;
 assert.equal(rtdbEvents['.read'], 'auth != null && (auth.token.admin === true || auth.token.developer === true)', 'RTDB telemetry read must require Custom Claim admin/developer === true');
 assert.ok(rtdbEvents['$eventId']['.write'].includes('newData.child(\'uid\').val() === auth.uid'), 'RTDB telemetry write must verify sender uid === auth.uid');
-assert.ok(rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('email')") && rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('password')") && rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('token')") && rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('rawQuery')") && rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('pin')"), 'RTDB validation must block email/password/token/pin/rawQuery fields');
+assert.ok(rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('email')") && rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('password')") && rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('token')") && rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('rawQuery')") && rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('pin')") && rtdbEvents['$eventId']['.validate'].includes("!newData.child('meta').hasChild('password')") && rtdbEvents['$eventId']['.validate'].includes('severity'), 'RTDB validation must block email/password/token/pin/rawQuery fields including nested meta and validate severity');
+const rtdbPresence = rtdbRules.rules.telemetry_live.presence;
+assert.ok(rtdbPresence['$sessionId']['.write'].includes("data.exists() ? data.child('uid').val() === auth.uid"), 'RTDB presence must prevent cross-user deletion');
 console.log('✅ PASS [RTDB_RULES_AUDIT]: Default deny, admin custom claim telemetry read & strict validation rules verified');
 
 // ── 3. Simulate Authorization Decision Matrix Matching firestore.rules Logic ──

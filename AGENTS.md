@@ -21,7 +21,7 @@ No future development milestone may remove, hide permanently, or disable any of 
 - **Studio Reader** & reading tools: **Bionic Reading**, **Text-to-Speech**, **Dictionary**, **Highlights**, **Bookmarks**, **Comprehension Quizzes**, **Personal Book Imports**, **Reading Progress**, curated Home genre showcase shelves (`#home-showcase-shelves`), and reading customization.
 
 - **Administrator Security & Clone Isolation**: Client-side Developer Mode toggles or LocalStorage flags are UI convenience ONLY and NEVER constitute administrator security. Centralized telemetry reads must require Firebase Auth server-enforced Custom Claims (`request.auth.token.admin == true` / `auth.token.admin === true`). Connect ONLY to a clone-specific Firebase project or Emulator; never connect to `helix-reader-8dba9`.
-- **Observability Privacy & Consent**: Centralized telemetry runs only for consenting users. Telemetry events use non-identifying session correlation IDs and server timestamps, and must NEVER record passwords, auth tokens, API keys, personal emails in logs, keystrokes, private document contents, highlights, notes, or raw search queries. Do not portray local browser metrics as global traffic.
+- **Observability Privacy & Consent**: Centralized telemetry runs only for consenting users. Telemetry events use non-identifying session correlation IDs and server timestamps, and must NEVER record passwords, auth tokens, API keys, personal emails in logs, keystrokes, private document contents, highlights, notes, or raw search queries (enforced in both `firestore.rules` and `database.rules.json`, including nested `meta` PII prohibition, `severity` allowlist validation, and strict `uid === auth.uid` presence record ownership). Do not portray local browser metrics as global traffic.
 
 ## Technical Constraints & Stack
 - **Static Hosting**: Must remain 100% compatible with GitHub Pages static hosting (no mandatory server runtime or build step required to open `index.html`).
@@ -38,5 +38,5 @@ No future development milestone may remove, hide permanently, or disable any of 
 1. Review all modified and created files.
 2. Run Python verification tests (`python3 verify_flow.py`) if catalog/Python files change, plus automated JS syntax/DOM/browser verification via headless Google Chrome against a local HTTP server.
 3. Inspect rendered desktop and mobile viewports for layout, cover rendering, reader functionality, and console errors.
-4. Update `docs/PROGRESS.md` and `docs/ARCHITECTURE.md`.
+4. Update `docs/PROGRESS.md`, `docs/ARCHITECTURE.md`, and `docs/FINAL_ACCEPTANCE_REPORT.md` (with strict honest PASS/FAIL/BLOCKED/NOT TESTED reporting).
 5. Commit changes with descriptive messages and push `helix-v2` exclusively to `origin` (`hardik-arora/helix-reader-clone`).

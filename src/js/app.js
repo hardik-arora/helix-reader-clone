@@ -70,10 +70,11 @@
     return App.getAllBooks().find((b) => b.id === bookId) || null;
   };
 
-  App.saveCurrentState = function () {
+  App.saveCurrentState = function (skipCloudSync = false) {
     global.HelixStorage.saveLocalState(App.currentUser, App.state);
     App.updateSidebarCounts();
     clearTimeout(App._cloudSyncTimer);
+    if (skipCloudSync) return;
     App._cloudSyncTimer = setTimeout(() => {
       if (global.HelixFirebase && global.HelixFirebase.getStatus().signedIn) {
         global.HelixFirebase.syncUserStateToCloud(App.state);
@@ -82,9 +83,10 @@
   };
 
   App.loadUserSession = function (username) {
+    clearTimeout(App._cloudSyncTimer);
     App.currentUser = username || 'Guest Reader';
     App.state = global.HelixStorage.loadLocalState(App.currentUser);
-    App.applyTheme(App.state.theme || 'ivory');
+    App.applyTheme(App.state.theme || 'ivory', false);
     App.updateNavProfile();
     if (global.HelixDevTools && typeof global.HelixDevTools.syncDevNavVisibility === 'function') {
       global.HelixDevTools.syncDevNavVisibility();
@@ -133,13 +135,13 @@
   };
 
   // ── Theme Management (Warm Ivory Light / Deep Charcoal Dark / Sepia) ──
-  App.applyTheme = function (themeName) {
+  App.applyTheme = function (themeName, persist = true) {
     THEME_CLASSES.forEach((t) => document.body.classList.remove(`${t}-theme`));
     const normalized = themeName === 'dark' ? 'charcoal' : (themeName === 'light' || themeName === 'old-money' ? 'ivory' : themeName);
     const chosen = ['ivory', 'charcoal', 'sepia'].includes(normalized) ? normalized : 'ivory';
     App.state.theme = chosen;
     document.body.classList.add(`${chosen}-theme`);
-    App.saveCurrentState();
+    if (persist) App.saveCurrentState();
 
     const modeBtn = document.getElementById('quick-theme-btn');
     if (modeBtn) {
@@ -2932,7 +2934,7 @@
   async function init() {
     App.currentUser = global.HelixAuth.getActiveUsername();
     App.state = global.HelixStorage.loadLocalState(App.currentUser);
-    App.applyTheme(App.state.theme || 'ivory');
+    App.applyTheme(App.state.theme || 'ivory', false);
     App.updateNavProfile();
     if (global.HelixDevTools && typeof global.HelixDevTools.syncDevNavVisibility === 'function') {
       global.HelixDevTools.syncDevNavVisibility();
@@ -3067,7 +3069,7 @@
         global.HelixStorage.safeStore.setItem('helix_v2_current_user', App.currentUser);
       }
       global.HelixStorage.saveLocalState(App.currentUser, App.state);
-      App.applyTheme(App.state.theme || 'ivory');
+      App.applyTheme(App.state.theme || 'ivory', false);
       App.updateSidebarCounts();
       App.updateNavProfile();
       if (App.currentPage === 'settings') App.renderSettingsPage();

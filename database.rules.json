@@ -7,13 +7,13 @@
         ".read": "auth != null && (auth.token.admin === true || auth.token.developer === true)",
         "$eventId": {
           ".write": "(auth != null && (auth.token.admin === true || auth.token.developer === true)) || (auth != null && !data.exists() && newData.exists() && newData.child('uid').val() === auth.uid)",
-          ".validate": "!newData.exists() || (newData.hasChildren(['uid', 'correlationId', 'severity', 'component', 'category', 'description', 'serverTimestamp']) && newData.child('description').isString() && newData.child('description').val().length <= 350 && !newData.hasChild('email') && !newData.hasChild('password') && !newData.hasChild('pin') && !newData.hasChild('passcode') && !newData.hasChild('secret') && !newData.hasChild('token') && !newData.hasChild('rawQuery') && !newData.hasChild('keystrokes') && !newData.hasChild('note') && !newData.hasChild('highlight') && !newData.hasChild('content'))"
+          ".validate": "!newData.exists() || (newData.hasChildren(['uid', 'correlationId', 'severity', 'component', 'category', 'description', 'serverTimestamp']) && newData.child('severity').isString() && newData.child('severity').val().matches(/^(DEBUG|INFO|SUCCESS|WARNING|ERROR|CRITICAL)$/) && newData.child('description').isString() && newData.child('description').val().length <= 350 && !newData.hasChild('email') && !newData.hasChild('password') && !newData.hasChild('pin') && !newData.hasChild('passcode') && !newData.hasChild('secret') && !newData.hasChild('token') && !newData.hasChild('rawQuery') && !newData.hasChild('keystrokes') && !newData.hasChild('note') && !newData.hasChild('highlight') && !newData.hasChild('content') && !newData.child('meta').hasChild('email') && !newData.child('meta').hasChild('password') && !newData.child('meta').hasChild('token') && !newData.child('meta').hasChild('pin') && !newData.child('meta').hasChild('secret') && !newData.child('meta').hasChild('rawQuery') && !newData.child('meta').hasChild('keystrokes') && !newData.child('meta').hasChild('content'))"
         }
       },
       "presence": {
         ".read": "auth != null && (auth.token.admin === true || auth.token.developer === true)",
         "$sessionId": {
-          ".write": "auth != null && (!newData.exists() || newData.child('uid').val() === auth.uid)",
+          ".write": "auth != null && (data.exists() ? data.child('uid').val() === auth.uid : newData.child('uid').val() === auth.uid)",
           ".validate": "!newData.exists() || (newData.hasChildren(['uid', 'correlationId', 'lastSeen']) && !newData.hasChild('email') && !newData.hasChild('token'))"
         }
       }

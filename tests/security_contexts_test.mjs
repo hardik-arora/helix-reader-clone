@@ -108,9 +108,10 @@ async function run() {
   const monUrl = `http://localhost:${port}/helix-reader-clone/monitor.html`;
 
   let ctxGuest, ctxUser, ctxDev;
+  const baseCdp = 9500 + Math.floor(Math.random() * 400);
   try {
     // ── CONTEXT 1: Guest (Unauthenticated) ──
-    ctxGuest = await launchIsolatedContext(baseAppUrl, port + 2100);
+    ctxGuest = await launchIsolatedContext(baseAppUrl, baseCdp + 1);
     const guestIndexAudit = await ctxGuest.evalJs(`(async () => {
       localStorage.setItem('helix_v2_dev_mode', 'true');
       localStorage.setItem('h_dev_mode', 'true');
@@ -136,7 +137,7 @@ async function run() {
     );
     await ctxGuest.close(); ctxGuest = null;
 
-    const ctxGuestMon = await launchIsolatedContext(monUrl, port + 2105);
+    const ctxGuestMon = await launchIsolatedContext(monUrl, baseCdp + 2);
     const guestMonAudit = await ctxGuestMon.evalJs(`(() => {
       localStorage.setItem('helix_v2_dev_mode', 'true');
       HelixMonitor.render();
@@ -151,7 +152,7 @@ async function run() {
     console.log('✅ PASS [CONTEXT_1_GUEST]: Guest UI hidden, tamper blocked, listeners refused, monitor gated & direct RTDB/Firestore 401/403');
 
     // ── CONTEXT 2: Normal Authenticated User (Live helix-reader-v2 Account, NO Admin Claim) ──
-    ctxUser = await launchIsolatedContext(baseAppUrl, port + 2200);
+    ctxUser = await launchIsolatedContext(baseAppUrl, baseCdp + 3);
     const marker = 'CTX2_LIVE_EVENT_' + Date.now();
     const normalEmail = `helix-ctx2-${Date.now()}@example.invalid`;
     const normalPw = 'NormalReader_2026!';
@@ -224,7 +225,7 @@ async function run() {
     console.log('✅ PASS [CONTEXT_2_NORMAL_USER]: Missing-claim login rejected, 403/401 direct DB blocks verified, live Singapore RTDB sanitized delivery confirmed & cleaned');
 
     // ── CONTEXT 3: Developer Session Gate, Wrong Creds, Listener Revocation & Expiry ──
-    ctxDev = await launchIsolatedContext(monUrl, port + 2300);
+    ctxDev = await launchIsolatedContext(monUrl, baseCdp + 4);
     const ctx3Audit = await ctxDev.evalJs(`(async () => {
       const initiallyLocked = !HelixMonitor.isMonitorAuthorized() && getComputedStyle(document.getElementById('mon-auth-gate')).display !== 'none';
       document.getElementById('mon-gate-email').value = 'fake-dev@example.invalid';

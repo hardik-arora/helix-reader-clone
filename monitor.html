@@ -533,7 +533,7 @@
           if (compFilter !== 'ALL' && e.component !== compFilter) return false;
           if (catFilter !== 'ALL' && e.category !== catFilter) return false;
           if (timeFilter !== 'ALL' && timeCutoffs[timeFilter]) {
-            const evMs = Date.parse(e.timestamp || '') || 0;
+            const evMs = Number(e.serverTimestamp) || Date.parse(e.timestamp || e.clientTimestamp || '') || 0;
             if (nowMs - evMs > timeCutoffs[timeFilter]) return false;
           }
           if (q) {
@@ -555,7 +555,7 @@
           } else {
             streamEl.innerHTML = filtered
               .map((ev, idx) => {
-                const timeStr = new Date(ev.timestamp).toLocaleTimeString();
+                const timeStr = new Date(ev.serverTimestamp || ev.clientTimestamp || ev.timestamp || Date.now()).toLocaleTimeString();
                 const dur = ev.durationMs !== null && ev.durationMs !== undefined ? ` · ${ev.durationMs}ms` : '';
                 return `
                   <div class="mon-log-row" data-evt-id="${escapeHtml(ev.id)}">
@@ -639,9 +639,28 @@
         URL.revokeObjectURL(url);
       }
 
+      function sanitizeRemoteExport(list) {
+        return (list || []).map((e) => {
+          const clean = {
+            id: e.id || e._fbKey || '',
+            timestamp: e.clientTimestamp || (e.serverTimestamp ? new Date(e.serverTimestamp).toISOString() : (e.timestamp || '')),
+            appVersion: e.appVersion || (tel && tel.APP_VERSION) || '2.4.0',
+            severity: e.severity || 'INFO',
+            component: e.component || '',
+            category: e.category || '',
+            description: tel && tel.redactString ? tel.redactString(e.description || '') : (e.description || ''),
+            provider: e.provider || '',
+            durationMs: e.durationMs ?? null,
+            correlationId: e.correlationId || '',
+            meta: tel && tel.sanitizeMeta && e.meta ? tel.sanitizeMeta(e.meta) : {}
+          };
+          return clean;
+        });
+      }
+
       function exportJson() {
         if (streamSource === 'firebase') {
-          downloadFile(JSON.stringify(remoteEvents, null, 2), 'application/json', `helix-rtdb-telemetry-${new Date().toISOString().slice(0, 10)}.json`);
+          downloadFile(JSON.stringify(sanitizeRemoteExport(remoteEvents), null, 2), 'application/json', `helix-rtdb-telemetry-${new Date().toISOString().slice(0, 10)}.json`);
           return;
         }
         if (!tel) return;
@@ -652,7 +671,7 @@
         if (streamSource === 'firebase') {
           const cols = ['timestamp', 'appVersion', 'severity', 'component', 'category', 'description', 'provider', 'durationMs', 'correlationId'];
           const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-          const rows = [cols.join(','), ...remoteEvents.map((e) => cols.map((k) => esc(k === 'timestamp' ? (e.clientTimestamp || e.timestamp || '') : e[k])).join(','))];
+          const rows = [cols.join(','), ...sanitizeRemoteExport(remoteEvents).map((e) => cols.map((k) => esc(e[k])).join(','))];
           downloadFile(rows.join('\n'), 'text/csv;charset=utf-8', `helix-rtdb-telemetry-${new Date().toISOString().slice(0, 10)}.csv`);
           return;
         }
