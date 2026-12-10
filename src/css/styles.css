@@ -1566,6 +1566,7 @@ mark.helix-hl-pink   { background: rgba(236, 72, 153, 0.3); }
   font-style: italic;
   opacity: 0.85;
 }
+.reader-rich-block img,
 .reader-rich-html img {
   max-width: 100%;
   height: auto;
@@ -1573,6 +1574,7 @@ mark.helix-hl-pink   { background: rgba(236, 72, 153, 0.3); }
   margin: 1rem auto;
   display: block;
 }
+.reader-rich-block blockquote,
 .reader-rich-html blockquote {
   border-left: 3px solid var(--accent);
   padding-left: 1rem;
@@ -1580,11 +1582,29 @@ mark.helix-hl-pink   { background: rgba(236, 72, 153, 0.3); }
   font-style: italic;
   opacity: 0.9;
 }
+.reader-rich-block sup a,
 .reader-rich-html sup a {
   color: var(--accent);
   font-weight: 700;
   text-decoration: none;
   padding: 0 2px;
+}
+.fn-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.42rem;
+  margin: 0 0.15rem;
+  border-radius: 999px;
+  font-size: 0.72em;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-soft, rgba(176, 125, 58, 0.14));
+  border: 1px solid currentColor;
+  vertical-align: baseline;
+  cursor: pointer;
+}
+.fn-inline-btn:hover {
+  opacity: 0.85;
 }
 .pdf-page-wrap {
   max-width: 100%;

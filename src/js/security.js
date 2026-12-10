@@ -243,6 +243,14 @@
               if (val.startsWith('#')) {
                 child.setAttribute('href', val);
                 child.setAttribute('data-internal-anchor', val.slice(1));
+              } else if (!/^[a-z][a-z0-9+.-]*:/i.test(val) && val.includes('#')) {
+                const hashId = val.slice(val.indexOf('#') + 1).trim();
+                if (hashId) {
+                  child.setAttribute('href', `#${hashId}`);
+                  child.setAttribute('data-internal-anchor', hashId);
+                } else {
+                  child.removeAttribute('href');
+                }
               } else {
                 const safeHref = sanitizeUrl(val);
                 if (safeHref) {
@@ -253,7 +261,7 @@
                   child.removeAttribute('href');
                 }
               }
-            } else if (!['title', 'id', 'class', 'role', 'epub:type'].includes(name)) {
+            } else if (!['title', 'id', 'class', 'role', 'epub:type', 'data-internal-anchor'].includes(name)) {
               child.removeAttribute(attr.name);
             }
           } else if (!['id', 'class', 'title', 'role', 'colspan', 'rowspan', 'epub:type'].includes(name)) {
