@@ -1172,6 +1172,16 @@
     if (rateWindowCount >= MAX_EVENTS_PER_MIN) return false;
     rateWindowCount++;
 
+    const cleanMeta = {};
+    if (ev.meta && typeof ev.meta === 'object') {
+      const ALLOW_META = new Set(['cacheHit', 'ok', 'provider', 'providerCount', 'resultCount', 'tokenCount', 'engine', 'format', 'chapterCount', 'totalPages', 'flag', 'enabled']);
+      for (const [mk, mv] of Object.entries(ev.meta)) {
+        if (ALLOW_META.has(mk) && (typeof mv === 'string' || typeof mv === 'number' || typeof mv === 'boolean')) {
+          cleanMeta[mk] = typeof mv === 'string' ? mv.slice(0, 60) : mv;
+        }
+      }
+    }
+
     telemetryQueue.push({
       id: ev.id,
       uid: currentUser.uid,
@@ -1183,6 +1193,7 @@
       provider: ev.provider || '',
       durationMs: ev.durationMs ?? null,
       appVersion: ev.appVersion || '',
+      meta: cleanMeta,
       clientTimestamp: ev.timestamp,
       serverTimestamp: global.firebase.database.ServerValue.TIMESTAMP
     });

@@ -6,7 +6,14 @@
 (function (global) {
   'use strict';
 
-  const APP_VERSION = '2.4.0';
+  const APP_VERSION = '3.0.0';
+  const BUILD_META = Object.freeze({
+    appVersion: APP_VERSION,
+    release: 'V3 Studio Observatory',
+    branch: 'helix-v3-premium',
+    commit: '16c65f3',
+    firebaseProject: 'helix-reader-v2'
+  });
   const OBS_EVENTS_KEY = 'helix_v2_obs_events';
   const OBS_METRICS_KEY = 'helix_v2_obs_metrics';
   const FLAGS_KEY = 'helix_v2_feature_flags';
@@ -83,14 +90,17 @@
       .slice(0, 320);
   }
 
-  const SENSITIVE_KEY_RE = /^(password|pin|passcode|token|secret|cookie|set-cookie|authorization|highlight|highlights|note|notes|quote|rawquery|query|keystrokes|email|content|_rawbuffer|text|location|sessionid)$/i;
+  const SENSITIVE_KEY_RE = /^(password|pin|passcode|secret|token|cookie|set-cookie|authorization|highlight|highlights|note|notes|quote|rawquery|query|keystrokes|email|content|_rawbuffer|text|location|sessionid)$/i;
 
   function sanitizeMeta(meta) {
     if (!meta || typeof meta !== 'object') return {};
     const out = {};
+    let redactedKeys = 0;
     for (const [k, v] of Object.entries(meta)) {
       if (SENSITIVE_KEY_RE.test(k)) {
-        out[k] = '[REDACTED]';
+        // Strip forbidden key names completely to satisfy Firebase RTDB/Firestore .validate PII prohibitions
+        redactedKeys++;
+        continue;
       } else if (typeof v === 'string') {
         out[k] = redactString(v);
       } else if (typeof v === 'number' || typeof v === 'boolean') {
@@ -99,6 +109,7 @@
         out[k] = v.slice(0, 10).map((x) => (typeof x === 'string' ? redactString(x) : x));
       }
     }
+    if (redactedKeys > 0) out.redactedSensitiveFields = redactedKeys;
     return out;
   }
 
@@ -363,11 +374,11 @@
     saveMetrics(metrics);
 
     if (cacheHit) {
-      emit('DEBUG', 'Search', 'CACHE_HIT', `Cache hit for ${pname}`, { provider: pname, durationMs: ms });
+      emit('DEBUG', 'Search', 'CACHE_HIT', `Cache hit for ${pname}`, { provider: pname, durationMs: ms, meta: { cacheHit: true, ok: true, provider: pname } });
     } else if (ok) {
-      emit('SUCCESS', 'API', 'PROVIDER_RESPONSE', `${pname} responded in ${ms} ms`, { provider: pname, durationMs: ms });
+      emit('SUCCESS', 'API', 'PROVIDER_RESPONSE', `${pname} responded in ${ms} ms`, { provider: pname, durationMs: ms, meta: { cacheHit: false, ok: true, provider: pname } });
     } else {
-      emit('WARNING', 'API', 'API_FAILURE', `${pname} error: ${redactString(error)}`, { provider: pname, durationMs: ms });
+      emit('WARNING', 'API', 'API_FAILURE', `${pname} error: ${redactString(error)}`, { provider: pname, durationMs: ms, meta: { cacheHit: false, ok: false, provider: pname } });
     }
   }
 
@@ -382,7 +393,7 @@
       'Search',
       'BOOK_SEARCH',
       `Federated query (${tokenCount} term${tokenCount === 1 ? '' : 's'}) across ${providerCount} provider(s) returned ${resultCount} result(s)`,
-      { durationMs }
+      { durationMs, meta: { providerCount, resultCount, tokenCount } }
     );
   }
 
@@ -399,7 +410,10 @@
     metrics.lastReaderDiag.totalPages = info.totalPages || 0;
     metrics.lastReaderDiag.renderErrors = info.renderErrors || 0;
     saveMetrics(metrics);
-    emit('SUCCESS', 'Reader', 'READER_INIT', `Reader initialized (${info.engine || 'Reflowable'} · ${info.format || 'book'}) in ${ms} ms`, { durationMs: ms });
+    emit('SUCCESS', 'Reader', 'READER_INIT', `Reader initialized (${info.engine || 'Reflowable'} · ${info.format || 'book'}) in ${ms} ms`, {
+      durationMs: ms,
+      meta: { engine: info.engine || 'Reflowable', format: info.format || 'book', chapterCount: info.chapterCount || 0, totalPages: info.totalPages || 0 }
+    });
   }
 
   function recordResourceLoad(label, durationMs, ok = true) {
@@ -481,6 +495,7 @@
 
   global.HelixTelemetry = {
     APP_VERSION,
+    BUILD_META,
     SESSION_CORR_ID,
     DEFAULT_FLAGS,
     loadFlags,
