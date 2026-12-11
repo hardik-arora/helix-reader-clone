@@ -1013,9 +1013,9 @@
           <p style="font-size:0.83rem; color:var(--text3); text-align:center; margin-top:0.25rem;">Clone Firebase Authentication &amp; salted local profile</p>
           <div class="auth-connectivity-pill" id="auth-fb-connectivity-pill" aria-live="polite">Checking Firebase status...</div>
 
-          <div class="auth-tabs">
-            <div class="auth-tab-btn active" id="auth-tab-login" onclick="HelixAuth.switchAuthTab('login')">Sign In</div>
-            <div class="auth-tab-btn" id="auth-tab-register" onclick="HelixAuth.switchAuthTab('register')">Create Account</div>
+          <div class="auth-tabs" role="tablist" aria-label="Authentication Mode">
+            <button type="button" role="tab" class="auth-tab-btn active" id="auth-tab-login" onclick="HelixAuth.switchAuthTab('login')">Sign In</button>
+            <button type="button" role="tab" class="auth-tab-btn" id="auth-tab-register" onclick="HelixAuth.switchAuthTab('register')">Create Account</button>
           </div>
 
           <form id="auth-login-form" class="auth-form-wrap" onsubmit="HelixAuth.handleAuthSubmit(event, 'login')">

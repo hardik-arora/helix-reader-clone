@@ -46,7 +46,7 @@ This guide explains in plain language how **Developer Mode**, **Developer Settin
 ## 4. Operating Every Developer Studio Panel
 
 ### Developer Control Centre (`index.html#developer`)
-- **System Information:** Shows App Version (`3.0.0`), Build ID, Git branch/commit (`helix-v3-premium @ 16c65f3`), environment, browser/OS, uptime, and Service Worker registration scope.
+- **System Information:** Shows App Version (`3.0.0`), Build ID, Git branch/release (`helix-v3-premium (v3.0.0-rc1)`), environment, browser/OS, uptime, and Service Worker registration scope.
 - **Feature Flags:** Toggle `Debug Logging`, `Performance Monitoring`, `Reader Diagnostics HUD`, `Experimental Open Access Sources`, `Experimental Optical Kerning`, or `Offline Fetch Simulation`.
 - **Firebase Health & Auth Diagnostics:** Runs live round-trip latency probes to Firestore & Singapore RTDB, checks server custom claims, or allows connecting a local Firebase Emulator (`127.0.0.1:9099/8080/9000`).
 - **API Diagnostics:** Probes external book providers (`Open Library`, `Google Books`, `Gutendex`, `Wikisource`, `DOAB`, `Standard Ebooks`, etc.) and resets cooldown circuit breakers.

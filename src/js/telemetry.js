@@ -9,9 +9,9 @@
   const APP_VERSION = '3.0.0';
   const BUILD_META = Object.freeze({
     appVersion: APP_VERSION,
-    release: 'V3 Studio Observatory',
+    release: 'V3 Release Candidate',
     branch: 'helix-v3-premium',
-    commit: '16c65f3',
+    commit: 'v3.0.0-rc1',
     firebaseProject: 'helix-reader-v2'
   });
   const OBS_EVENTS_KEY = 'helix_v2_obs_events';

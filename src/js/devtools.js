@@ -8,8 +8,8 @@
   'use strict';
 
   const APP_VERSION = '3.0.0';
-  const BUILD_VERSION = '2026.12.11-v3-studio';
-  const GIT_COMMIT = 'helix-v3-premium @ 16c65f3';
+  const BUILD_VERSION = '2026.12.11-v3.0.0-rc1';
+  const GIT_COMMIT = 'helix-v3-premium (v3.0.0-rc1)';
 
   let logoClicks = 0;
   let logoResetTimer = null;

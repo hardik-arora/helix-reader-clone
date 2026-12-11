@@ -91,7 +91,7 @@ test.describe('Helix Reader V3 — Developer Studio, Real Auth UI & Live Observa
 
     await expect(page.locator('#developer-page')).toHaveClass(/active/);
     await expect(page.locator('#developer-page')).toContainText('3.0.0');
-    await expect(page.locator('#developer-page')).toContainText('helix-v3-premium @ 16c65f3');
+    await expect(page.locator('#developer-page')).toContainText('helix-v3-premium (v3.0.0-rc1)');
     await expect(page.locator('#dev-storage-inspector-details')).toBeVisible();
     await expect(page.locator('#dev-cache-inspector-details')).toBeVisible();
 

@@ -613,7 +613,7 @@
 
       function render() {
         if (!tel) return;
-        const buildMeta = tel.BUILD_META || { appVersion: tel.APP_VERSION || '3.0.0', branch: 'helix-v3-premium', commit: '16c65f3', firebaseProject: 'helix-reader-v2' };
+        const buildMeta = tel.BUILD_META || { appVersion: tel.APP_VERSION || '3.0.0', branch: 'helix-v3-premium', commit: 'v3.0.0-rc1', firebaseProject: 'helix-reader-v2' };
         const buildStrip = document.getElementById('mon-build-strip');
         if (buildStrip) {
           buildStrip.textContent = `HELIX DEVELOPER STUDIO · v${buildMeta.appVersion} · ${buildMeta.branch} (${buildMeta.commit}) · project: ${buildMeta.firebaseProject}`;
