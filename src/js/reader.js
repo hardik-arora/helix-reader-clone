@@ -51,6 +51,47 @@
   let lastRenderError = 'None';
   let renderErrorCount = 0;
   let autoHideTimer = null;
+  let lastTurnDirection = 'next';
+  let openingCurtainTimer = null;
+
+  function showOpeningCurtain(book) {
+    const curtain = document.getElementById('reader-opening-curtain');
+    if (!curtain || !book) return;
+    const reduced = global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      curtain.classList.remove('is-visible');
+      return;
+    }
+    clearTimeout(openingCurtainTimer);
+    const titleEl = document.getElementById('reader-curtain-title');
+    const authorEl = document.getElementById('reader-curtain-author');
+    const coverEl = document.getElementById('reader-curtain-cover');
+    if (titleEl) titleEl.textContent = book.title || 'Loading edition...';
+    if (authorEl) authorEl.textContent = book.author || '';
+    if (coverEl) {
+      const safeCover = sanitizeUrl(book.cover || '');
+      coverEl.src = safeCover || '';
+      coverEl.style.display = safeCover ? 'block' : 'none';
+    }
+    curtain.classList.add('is-visible');
+    openingCurtainTimer = setTimeout(hideOpeningCurtain, 900);
+  }
+
+  function hideOpeningCurtain() {
+    clearTimeout(openingCurtainTimer);
+    const curtain = document.getElementById('reader-opening-curtain');
+    if (curtain) curtain.classList.remove('is-visible');
+  }
+
+  function resetReaderPrefs() {
+    const st = getState();
+    const defaults = (global.HelixStorage && global.HelixStorage.defaultReaderPrefs) || {};
+    st.readerPrefs = { ...defaults };
+    applyReaderPreferences();
+    if (activePayload) renderActiveChapter(true);
+    getApp().saveCurrentState();
+    getApp().showNotification('Studio typography reset to editorial defaults.');
+  }
 
   // Web Audio Soundscape State
   let audioCtx = null;
@@ -594,6 +635,7 @@
     document.body.classList.add('in-reader');
     app.showReaderView(bookId);
     applyReaderPreferences();
+    showOpeningCurtain(book);
 
     document.getElementById('reader-book-title').textContent = book.title;
     document.getElementById('reader-display-title').textContent = book.title;
@@ -752,6 +794,11 @@
     if (zoomLabel) zoomLabel.textContent = `${Math.round(activePdfScale * 100)}%`;
 
     document.getElementById('reader-display-title').textContent = `${activeBook.title}`;
+    const folioLeftPdf = document.getElementById('reader-folio-left');
+    const folioRightPdf = document.getElementById('reader-folio-right');
+    if (folioLeftPdf) folioLeftPdf.textContent = `PERSONAL PDF STUDIO · ${(activeBook.title || '').toUpperCase().slice(0, 38)}`;
+    if (folioRightPdf) folioRightPdf.textContent = `PAGE ${activePdfPage} OF ${total}`;
+    hideOpeningCurtain();
     document.getElementById('reader-chapter-subtitle').innerHTML = `
       <span>${escapeHtml(activeBook.author)}</span>
       <span>PDF Page ${activePdfPage} of ${total}</span>
@@ -910,9 +957,10 @@
       }
 
       if (prefs.pageTurnAnim !== false) {
-        contentEl.classList.remove('page-turn-anim');
+        const dirCls = lastTurnDirection === 'prev' ? 'page-turn-prev' : 'page-turn-next';
+        contentEl.classList.remove('page-turn-anim', 'page-turn-next', 'page-turn-prev');
         void contentEl.offsetWidth;
-        contentEl.classList.add('page-turn-anim');
+        contentEl.classList.add('page-turn-anim', dirCls);
       }
     } else if (hasRichHtml) {
       chapterPages = [];
@@ -983,6 +1031,26 @@
       }
     }
 
+    const folioLeft = document.getElementById('reader-folio-left');
+    const folioRight = document.getElementById('reader-folio-right');
+    if (folioLeft) {
+      const shortBook = (activeBook.title || 'Folio').slice(0, 36).toUpperCase();
+      folioLeft.textContent = `CH. ${activeChapterIdx + 1}/${totalChapters} · ${shortBook}`;
+    }
+    if (folioRight) {
+      if (prefs.easyMode) {
+        folioRight.textContent = `FOCUS SEGMENT ${easyActiveIdx + 1}/${Math.max(1, blocks.length)}`;
+      } else if (isDoubleSpreadActive(prefs) && chapterPages.length > 0) {
+        const end = Math.min(chapterPages.length, activePageIdx + 2);
+        folioRight.textContent = `SPREAD ${activePageIdx + 1}–${end} OF ${chapterPages.length} (REFLOWABLE)`;
+      } else if (prefs.mode === 'paginated' && chapterPages.length > 0) {
+        folioRight.textContent = `DISPLAY PAGE ${activePageIdx + 1} OF ${chapterPages.length} (REFLOWABLE)`;
+      } else {
+        folioRight.textContent = `CONTINUOUS FLOW · ${blocks.length} PASSAGES`;
+      }
+    }
+    hideOpeningCurtain();
+
     updateProgressPct(remStats);
     renderTocDrawer();
     updateBookmarkButton();
@@ -1043,6 +1111,7 @@
       markChapterCompleted(activeBook.id, activeChapterIdx);
     }
     stopAudio();
+    lastTurnDirection = idx < activeChapterIdx ? 'prev' : 'next';
     activeChapterIdx = idx;
     activePageIdx = 0;
     activeAnchorBlockIdx = 0;
@@ -1053,6 +1122,7 @@
 
   async function nextStep() {
     if (!activePayload) return;
+    lastTurnDirection = 'next';
     if (activePdfDoc) {
       if (activePdfPage < activePdfDoc.numPages) {
         activePdfPage++;
@@ -1089,6 +1159,7 @@
 
   async function prevStep() {
     if (!activePayload) return;
+    lastTurnDirection = 'prev';
     if (activePdfDoc) {
       if (activePdfPage > 1) {
         activePdfPage--;
@@ -1159,6 +1230,7 @@
   }
 
   function closeReader() {
+    hideOpeningCurtain();
     clearTimeout(scrollPersistTimer);
     updateProgressPct(null, false);
     stopAudio();
@@ -1740,8 +1812,14 @@
     const range = sel.getRangeAt(0);
     const rect = range.getBoundingClientRect();
     toolbar.style.display = 'flex';
-    toolbar.style.left = `${Math.max(12, Math.min(window.innerWidth - 260, rect.left + rect.width / 2 - 110))}px`;
-    toolbar.style.top = `${Math.max(66, rect.top - 48)}px`;
+    const tbW = Math.min(window.innerWidth - 24, toolbar.offsetWidth || 310);
+    const leftPos = Math.max(12, Math.min(window.innerWidth - tbW - 12, rect.left + rect.width / 2 - tbW / 2));
+    const placeBelow = rect.top < 118;
+    const topPos = placeBelow
+      ? Math.min(window.innerHeight - 62, rect.bottom + 10)
+      : Math.max(66, rect.top - 52);
+    toolbar.style.left = `${leftPos}px`;
+    toolbar.style.top = `${topPos}px`;
   }
 
   function applyHighlight(color) {
@@ -1968,7 +2046,8 @@
   }
 
   function setFontSize(val) {
-    return updateLayoutPrefWithAnchor(() => { getPrefs().fontSize = Number(val); });
+    const clamped = Math.max(14, Math.min(30, Number(val) || 19));
+    return updateLayoutPrefWithAnchor(() => { getPrefs().fontSize = clamped; });
   }
 
   function setLineHeight(val) {
@@ -2367,7 +2446,7 @@
     const readerPage = document.getElementById('reader-page');
     if (!readerPage || !readerPage.classList.contains('active')) return;
     markReaderActivity();
-    if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+    if (e.target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.target.isContentEditable)) return;
 
     const prefs = getPrefs();
     const isPaged = prefs.mode === 'paginated' || prefs.mode === 'double';
@@ -2384,6 +2463,15 @@
       goToChapter(0);
     } else if (e.key === 'f' || e.key === 'F') {
       toggleFullscreen();
+    } else if ((e.key === 'b' || e.key === 'B') && !e.metaKey && !e.ctrlKey) {
+      toggleBionic();
+    } else if ((e.key === 't' || e.key === 'T') && !e.metaKey && !e.ctrlKey) {
+      toggleDrawer('reader-toc-drawer');
+    } else if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey) {
+      toggleBookmark();
+    } else if (e.key === '[' || e.key === ']') {
+      const curSize = Number(prefs.fontSize) || 19;
+      setFontSize(Math.max(14, Math.min(30, curSize + (e.key === '[' ? -1 : 1))));
     } else if (e.key === 'Escape') {
       closeAllDrawers();
     }
@@ -2511,6 +2599,7 @@
     savePopupVocab,
     speakPopupWord,
     toggleFontConfig,
+    resetReaderPrefs,
     toggleFullscreen,
     zoomPdf,
     resetPdfZoom,
@@ -2562,7 +2651,11 @@
       isFullText: Boolean(activePayload && activePayload.isFullText),
       direction: resolveDirection(),
       prefs: { ...getPrefs() },
-      chapterWords: (activePayload && activePayload.chapters[activeChapterIdx] && (activePayload.chapters[activeChapterIdx].paragraphs || []).join(' ').split(/\s+/).filter(Boolean).length) || 0
+      chapterWords: (activePayload && activePayload.chapters[activeChapterIdx] && (activePayload.chapters[activeChapterIdx].paragraphs || []).join(' ').split(/\s+/).filter(Boolean).length) || 0,
+      lastRenderDurationMs,
+      lastCacheStatus,
+      lastRenderError,
+      renderErrorCount
     })
   };
 })(window);

@@ -320,11 +320,15 @@
     const title = (book.title || '').toLowerCase();
     const author = (book.author || '').toLowerCase();
     const isbn = (book.isbn || '').toLowerCase();
+    const isbnClean = isbn.replace(/[^0-9x]/g, '');
+    const qIsbnClean = q.replace(/[^0-9x]/g, '');
     const publisher = (book.publisher || '').toLowerCase();
     const keywords = Array.isArray(book.keywords) ? book.keywords.join(' ').toLowerCase() : '';
     let score = 0;
 
-    if (isbn && (isbn === q || isbn.includes(q))) score += 140;
+    if (isbn && (isbn === q || isbn.includes(q) || (qIsbnClean.length >= 10 && isbnClean && (isbnClean === qIsbnClean || isbnClean.includes(qIsbnClean))))) {
+      score += (isbnClean === qIsbnClean ? 220 : 150);
+    }
     if (title === q) score += 120;
     else if (title.startsWith(q)) score += 90;
     else if (title.includes(q)) score += 65;
@@ -1469,8 +1473,11 @@
     }
 
     // 3. Static verified repository bundle (GitHub Pages compatible, zero CORS)
-    if (book.public_domain) {
-      const bundled = await fetchBundledFullText(book);
+    const matchedLocal = (global.HelixApp && Array.isArray(global.HelixApp.masterBooks))
+      ? findMatchingLocalCompleteBook(book, global.HelixApp.masterBooks)
+      : null;
+    if (book.public_domain || matchedLocal) {
+      const bundled = await fetchBundledFullText(matchedLocal || book);
       if (bundled && bundled.chapters.length > 0) {
         sessionBookTextCache.set(book.id, bundled);
         return bundled;
@@ -1739,6 +1746,90 @@
     return results;
   }
 
+  function findMatchingLocalCompleteBook(book, localCatalog = []) {
+    if (!book || !Array.isArray(localCatalog) || !localCatalog.length) return null;
+    if (book.resolvedLocalBookId) {
+      const exactId = localCatalog.find((m) => m.id === book.resolvedLocalBookId && (m.verifiedComplete || m.bundledChapters));
+      if (exactId) return exactId;
+    }
+    const normIsbn = String(book.isbn || '').replace(/[^0-9Xx]/g, '').toLowerCase();
+    const normTitle = String(book.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const normAuthor = String(book.author || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    return localCatalog.find((m) => {
+      if (!(m.verifiedComplete || m.bundledChapters)) return false;
+      const mIsbn = String(m.isbn || '').replace(/[^0-9Xx]/g, '').toLowerCase();
+      if (normIsbn && mIsbn && normIsbn === mIsbn) return true;
+      const mTitle = String(m.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+      const mAuthor = String(m.author || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+      return Boolean(normTitle && mTitle && normTitle === mTitle && (!normAuthor || !mAuthor || normAuthor.includes(mAuthor) || mAuthor.includes(normAuthor)));
+    }) || null;
+  }
+
+  /**
+   * Universal Book Access Resolver:
+   * Evaluates offline storage, verified bundled complete texts, live Wikisource / Internet Archive,
+   * Open Access URLs, controlled lending, previews, and purchase records without circumventing DRM.
+   */
+  async function resolveUniversalAccess(book, localCatalog = []) {
+    if (!book) return { status: 'unavailable', label: 'Metadata Only', canReadInApp: false, source: 'Catalog' };
+    if (book.isCustom || (Array.isArray(book.chapters) && book.chapters.length > 0)) {
+      return { status: 'imported', label: 'Personal Import', canReadInApp: true, source: 'Local IndexedDB' };
+    }
+    try {
+      const cached = await global.HelixStorage.getBookText(book.id);
+      if (cached && Array.isArray(cached.chapters) && cached.chapters.length > 0) {
+        return { status: 'full_text', label: 'Complete Book Available', canReadInApp: true, source: 'Offline IndexedDB Cache' };
+      }
+    } catch (_) {}
+
+    const localMatch = findMatchingLocalCompleteBook(book, localCatalog);
+    if (localMatch) {
+      book.resolvedLocalBookId = localMatch.id;
+      return {
+        status: 'full_text',
+        label: 'Complete Book Available',
+        canReadInApp: true,
+        resolvedLocalBookId: localMatch.id,
+        source: 'Verified Bundled Edition'
+      };
+    }
+
+    const isLikelyPd = Boolean(book.public_domain || book.gutenberg_id || book.wikisource_title || (book.year && Number(book.year) < 1928));
+    if (isLikelyPd) {
+      if (book.gutenberg_id || book.wikisource_title || book.verifiedComplete) {
+        return { status: 'full_text', label: 'Complete Book Available', canReadInApp: true, source: book.contentSource || 'Public Domain' };
+      }
+      try {
+        const ws = await resolveWikisourceTitle(book);
+        if (ws && ws.title) {
+          book.wikisource_title = ws.title;
+          book.wikisourceLang = ws.lang;
+          book.public_domain = true;
+          book.availabilityStatus = 'full_text';
+          book.fullTextAvailable = true;
+          return { status: 'full_text', label: 'Public Domain', canReadInApp: true, source: `Wikisource (${ws.lang})` };
+        }
+      } catch (_) {}
+      if (book.archive_id) {
+        return { status: 'public_domain', label: 'Public Domain', canReadInApp: true, source: 'Internet Archive' };
+      }
+    }
+
+    if (book.openAccessUrl) {
+      return { status: 'open_access', label: 'Open Access', canReadInApp: false, externalUrl: book.openAccessUrl, source: book.contentSource || 'Open Access' };
+    }
+    if (book.archive_id) {
+      return { status: 'externally_borrowable', label: 'Borrowable', canReadInApp: false, externalUrl: `https://archive.org/details/${encodeURIComponent(book.archive_id)}`, source: 'Internet Archive Lending' };
+    }
+    if (book.googleInfoUrl || book.previewLink || book.excerpt) {
+      return { status: 'preview_only', label: 'Authorized Preview', canReadInApp: false, externalUrl: book.googleInfoUrl || book.previewLink || '', source: book.contentSource || 'Google Books' };
+    }
+    if (book.purchaseUrl) {
+      return { status: 'purchase_available', label: 'Purchase Available', canReadInApp: false, externalUrl: book.purchaseUrl, source: book.contentSource || 'Storefront' };
+    }
+    return { status: 'unavailable', label: 'Metadata Only', canReadInApp: false, externalUrl: book.doiUrl || book.ol_work_url || '', source: book.contentSource || 'Bibliographic Record' };
+  }
+
   global.HelixAPI = {
     resolveCoverUrl,
     onCoverLoad,
@@ -1755,6 +1846,7 @@
     runProviderConnectivityChecks,
     parseChaptersFromPlainText,
     fetchLegalFullText,
+    resolveUniversalAccess,
     downloadBookOffline,
     ensureChapterLoaded,
     buildLegalLinks,
