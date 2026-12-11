@@ -169,14 +169,15 @@
     </header>
 
     <!-- ════════════════════════════════════════
-         HOME PAGE
+         HOME PAGE (6-Chapter Literary Composition)
          ════════════════════════════════════════ -->
     <main id="home-page" class="page active">
-      <div class="page-container">
-        <section class="v3-editorial-hero" id="v3-editorial-hero" aria-label="Editorial Welcome and Featured Literature">
+      <div class="page-container home-editorial-flow">
+        <!-- SECTION 1: CINEMATIC HERO -->
+        <section class="v3-editorial-hero" id="v3-editorial-hero" aria-label="Cinematic Observatory Hero and Interactive 3D Volume">
           <div id="home-welcome-target" class="v3-hero-editorial"></div>
 
-          <section class="featured-carousel v3-hero-stage" id="home-hero-stage" aria-label="Featured Books">
+          <section class="featured-carousel v3-hero-stage" id="home-hero-stage" aria-label="Featured 3D Hardcover Showcase">
             <div class="hero-artwork-layer" aria-hidden="true"></div>
             <div id="featured-slides-target"></div>
             <button class="slider-arrow prev" onclick="HelixApp.navigateSlide(-1)" aria-label="Previous featured book">‹</button>
@@ -185,96 +186,151 @@
           </section>
         </section>
 
-        <div class="home-top-grid" id="home-top-grid"></div>
-
-        <section class="shelf-section" id="home-section-classics">
-          <div class="section-header">
-            <div>
-              <h2 class="section-heading">Timeless Masterpieces</h2>
-              <p class="v3-section-sub">Verified unabridged public-domain volumes ready for instant chapter reading</p>
-            </div>
-            <div class="section-controls">
-              <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-classics', -1)" aria-label="Scroll Timeless Masterpieces left">‹</button>
-              <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-classics', 1)" aria-label="Scroll Timeless Masterpieces right">›</button>
-              <button class="section-link" onclick="HelixApp.activeSearchAvailability='full_text'; HelixApp.navigate('browse');">View all →</button>
-            </div>
-          </div>
-          <div class="shelf-row" id="home-shelf-classics"></div>
+        <!-- SECTION 2: CONTINUE YOUR STORY -->
+        <section class="home-chapter home-chapter-continue" id="home-continue-band" aria-label="Continue Your Story">
+          <div class="home-chapter-eyebrow">Chapter I · Continue Your Story</div>
+          <div class="home-top-grid" id="home-top-grid"></div>
         </section>
 
-        <div id="home-editorial-mood-target"></div>
-
-        <section class="shelf-section" id="home-section-recent-added">
-          <div class="section-header">
+        <!-- SECTION 3: ENTER ANOTHER WORLD (8 Picture-Based Genre Portals) -->
+        <section class="home-chapter home-portals-section" id="home-portals-section" aria-label="Enter Another World Genre Portals">
+          <div class="home-chapter-header">
             <div>
-              <h2 class="section-heading">Discover Something New</h2>
-              <p class="v3-section-sub">Fresh catalogue editions, international translations &amp; personal imports</p>
+              <div class="home-chapter-eyebrow">Chapter II · Curated Realms</div>
+              <h2 class="home-chapter-heading">Enter Another World</h2>
+              <p class="v3-section-sub">Eight painted doorways into world literature — each portal opens curated volumes and live discovery editions.</p>
             </div>
-            <div class="section-controls">
-              <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-recent-added', -1)" aria-label="Scroll Discover Something New left">‹</button>
-              <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-recent-added', 1)" aria-label="Scroll Discover Something New right">›</button>
-              <button class="section-link" onclick="HelixApp.activeSearchSort='newest'; HelixApp.navigate('browse');">Browse →</button>
-            </div>
+            <button class="section-link" onclick="HelixApp.navigate('discover')">Open Discovery Studio →</button>
           </div>
-          <div class="shelf-row" id="home-shelf-recent-added"></div>
+          <div class="genre-portal-grid" id="home-genre-grid"></div>
         </section>
 
-        <div id="home-showcase-shelves"></div>
-
-        <section class="shelf-section" id="home-section-hidden-gems">
-          <div class="section-header">
+        <!-- SECTION 4: THE HELIX COLLECTION (Interactive Perspective Hardcovers & Wing Explorer) -->
+        <section class="home-chapter home-collection-section" id="home-section-classics" aria-label="The Helix Collection">
+          <div class="home-chapter-header">
             <div>
-              <h2 class="section-heading">Hidden Gems</h2>
-              <p class="v3-section-sub">Overlooked essays, regional classics &amp; luminous shorter works worth discovering</p>
+              <div class="home-chapter-eyebrow">Chapter III · Archival Folios</div>
+              <h2 class="home-chapter-heading">The Helix Collection</h2>
+              <p class="v3-section-sub">Collector unabridged volumes styled with cloth bindings, gilded spines, and instant chapter study.</p>
             </div>
             <div class="section-controls">
-              <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-hidden-gems', -1)" aria-label="Scroll Hidden Gems left">‹</button>
-              <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-hidden-gems', 1)" aria-label="Scroll Hidden Gems right">›</button>
-              <button class="section-link" onclick="HelixApp.navigate('discover');">Explore →</button>
+              <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-classics', -1)" aria-label="Scroll Helix Collection left">‹</button>
+              <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-classics', 1)" aria-label="Scroll Helix Collection right">›</button>
+              <button class="section-link" onclick="HelixApp.activeSearchAvailability='full_text'; HelixApp.navigate('browse');">Browse All Editions →</button>
             </div>
           </div>
-          <div class="shelf-row" id="home-shelf-hidden-gems"></div>
-        </section>
 
-        <section class="shelf-section" id="home-section-short-reads">
-          <div class="section-header">
-            <div>
-              <h2 class="section-heading">Short Reads</h2>
-              <p class="v3-section-sub">Focused volumes under 220 pages for an evening reading session</p>
-            </div>
-            <div class="section-controls">
-              <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-short-reads', -1)" aria-label="Scroll Short Reads left">‹</button>
-              <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-short-reads', 1)" aria-label="Scroll Short Reads right">›</button>
-              <button class="section-link" onclick="HelixApp.navigate('discover'); setTimeout(()=>{ const el=document.getElementById('disc-length-select'); if(el){ el.value='short'; HelixApp.renderDiscoverPage(); } }, 50);">See short →</button>
-            </div>
-          </div>
-          <div class="shelf-row" id="home-shelf-short-reads"></div>
-        </section>
+          <!-- Interactive Perspective Hardcover Gallery -->
+          <div class="shelf-row helix-hardcover-gallery" id="home-shelf-classics"></div>
 
-        <section class="shelf-section" id="home-section-academic">
-          <div class="section-header">
-            <div>
-              <h2 class="section-heading">Academic &amp; Educational Books</h2>
-              <p class="v3-section-sub">Foundational works in philosophy, science, history, economics &amp; education</p>
-            </div>
-            <div class="section-controls">
-              <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-academic', -1)" aria-label="Scroll Academic Books left">‹</button>
-              <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-academic', 1)" aria-label="Scroll Academic Books right">›</button>
-              <button class="section-link" onclick="HelixApp.browseByGenre('Science')">Explore Open Science →</button>
-            </div>
-          </div>
-          <div class="shelf-row" id="home-shelf-academic"></div>
-        </section>
+          <!-- Mood Salon + Curated Folio -->
+          <div id="home-editorial-mood-target"></div>
 
-        <section class="shelf-section">
-          <div class="section-header" style="flex-wrap:wrap;">
-            <div>
-              <h2 class="section-heading">Recommended For You</h2>
-              <p class="v3-section-sub">Explainable picks shaped by your selected subjects, languages &amp; reading progress</p>
+          <!-- Compact Wing Switcher replacing repetitive vertical carousel walls -->
+          <div class="home-wings-wrap" id="home-collection-wings">
+            <div class="home-wings-bar" role="tablist" aria-label="Curated Collection Wings">
+              <button type="button" class="filter-chip home-wing-tab active" role="tab" aria-selected="true" data-wing="recent" onclick="HelixApp.setCollectionWing('recent')">Fresh &amp; Imported</button>
+              <button type="button" class="filter-chip home-wing-tab" role="tab" aria-selected="false" data-wing="showcases" onclick="HelixApp.setCollectionWing('showcases')">World, Philosophy &amp; Science</button>
+              <button type="button" class="filter-chip home-wing-tab" role="tab" aria-selected="false" data-wing="hidden" onclick="HelixApp.setCollectionWing('hidden')">Hidden Gems</button>
+              <button type="button" class="filter-chip home-wing-tab" role="tab" aria-selected="false" data-wing="short" onclick="HelixApp.setCollectionWing('short')">Short &amp; Academic</button>
+              <button type="button" class="filter-chip home-wing-tab" role="tab" aria-selected="false" data-wing="recommended" onclick="HelixApp.setCollectionWing('recommended')">Recommended For You</button>
+              <button type="button" class="filter-chip home-wing-tab" role="tab" aria-selected="false" data-wing="authors" onclick="HelixApp.setCollectionWing('authors')">Notable Authors</button>
             </div>
-            <div class="filters-row" id="home-interests-pills" style="margin-top:0;"></div>
+
+            <div class="home-wing-panel active" data-wing-panel="recent">
+              <section class="shelf-section" id="home-section-recent-added">
+                <div class="section-header">
+                  <div>
+                    <h3 class="section-heading">Discover Something New</h3>
+                    <p class="v3-section-sub">Fresh catalogue editions, international translations &amp; personal imports</p>
+                  </div>
+                  <div class="section-controls">
+                    <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-recent-added', -1)" aria-label="Scroll Discover Something New left">‹</button>
+                    <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-recent-added', 1)" aria-label="Scroll Discover Something New right">›</button>
+                    <button class="section-link" onclick="HelixApp.activeSearchSort='newest'; HelixApp.navigate('browse');">Browse →</button>
+                  </div>
+                </div>
+                <div class="shelf-row" id="home-shelf-recent-added"></div>
+              </section>
+            </div>
+
+            <div class="home-wing-panel" data-wing-panel="showcases">
+              <div id="home-showcase-shelves"></div>
+            </div>
+
+            <div class="home-wing-panel" data-wing-panel="hidden">
+              <section class="shelf-section" id="home-section-hidden-gems">
+                <div class="section-header">
+                  <div>
+                    <h3 class="section-heading">Hidden Gems</h3>
+                    <p class="v3-section-sub">Overlooked essays, regional classics &amp; luminous shorter works worth discovering</p>
+                  </div>
+                  <div class="section-controls">
+                    <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-hidden-gems', -1)" aria-label="Scroll Hidden Gems left">‹</button>
+                    <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-hidden-gems', 1)" aria-label="Scroll Hidden Gems right">›</button>
+                    <button class="section-link" onclick="HelixApp.navigate('discover');">Explore →</button>
+                  </div>
+                </div>
+                <div class="shelf-row" id="home-shelf-hidden-gems"></div>
+              </section>
+            </div>
+
+            <div class="home-wing-panel" data-wing-panel="short">
+              <section class="shelf-section" id="home-section-short-reads">
+                <div class="section-header">
+                  <div>
+                    <h3 class="section-heading">Short Reads</h3>
+                    <p class="v3-section-sub">Focused volumes under 220 pages for an evening reading session</p>
+                  </div>
+                  <div class="section-controls">
+                    <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-short-reads', -1)" aria-label="Scroll Short Reads left">‹</button>
+                    <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-short-reads', 1)" aria-label="Scroll Short Reads right">›</button>
+                    <button class="section-link" onclick="HelixApp.navigate('discover'); setTimeout(()=>{ const el=document.getElementById('disc-length-select'); if(el){ el.value='short'; HelixApp.renderDiscoverPage(); } }, 50);">See short →</button>
+                  </div>
+                </div>
+                <div class="shelf-row" id="home-shelf-short-reads"></div>
+              </section>
+              <section class="shelf-section" id="home-section-academic" style="margin-top:1.5rem;">
+                <div class="section-header">
+                  <div>
+                    <h3 class="section-heading">Academic &amp; Educational Books</h3>
+                    <p class="v3-section-sub">Foundational works in philosophy, science, history, economics &amp; education</p>
+                  </div>
+                  <div class="section-controls">
+                    <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-academic', -1)" aria-label="Scroll Academic Books left">‹</button>
+                    <button class="shelf-nav-btn" onclick="HelixApp.scrollShelf('home-shelf-academic', 1)" aria-label="Scroll Academic Books right">›</button>
+                    <button class="section-link" onclick="HelixApp.browseByGenre('Science')">Explore Open Science →</button>
+                  </div>
+                </div>
+                <div class="shelf-row" id="home-shelf-academic"></div>
+              </section>
+            </div>
+
+            <div class="home-wing-panel" data-wing-panel="recommended">
+              <section class="shelf-section">
+                <div class="section-header" style="flex-wrap:wrap;">
+                  <div>
+                    <h3 class="section-heading">Recommended For You</h3>
+                    <p class="v3-section-sub">Explainable picks shaped by your selected subjects, languages &amp; reading progress</p>
+                  </div>
+                  <div class="filters-row" id="home-interests-pills" style="margin-top:0;"></div>
+                </div>
+                <div class="shelf-row" id="home-shelf-recommended"></div>
+              </section>
+            </div>
+
+            <div class="home-wing-panel" data-wing-panel="authors">
+              <section class="shelf-section">
+                <div class="section-header">
+                  <div>
+                    <h3 class="section-heading">Explore Authors</h3>
+                    <p class="v3-section-sub">Step into biographies, eras, and complete works</p>
+                  </div>
+                </div>
+                <div class="shelf-row" id="home-author-shelf"></div>
+              </section>
+            </div>
           </div>
-          <div class="shelf-row" id="home-shelf-recommended"></div>
         </section>
 
         <section class="shelf-section" id="home-recent-opened-section" style="display:none;">
@@ -284,26 +340,11 @@
           <div class="shelf-row" id="home-shelf-recent-opened"></div>
         </section>
 
-        <section class="shelf-section">
-          <div class="section-header">
-            <div>
-              <h2 class="section-heading">Explore by Genre</h2>
-              <p class="v3-section-sub">Browse curated categories with verified edition counts</p>
-            </div>
-            <button class="section-link" onclick="HelixApp.navigate('discover')">Discover more →</button>
-          </div>
-          <div class="genre-grid" id="home-genre-grid"></div>
-        </section>
+        <!-- SECTION 5: THE UNIVERSE OF KNOWLEDGE -->
+        <section class="home-chapter home-universe-showcase" id="home-universe-spotlight" aria-label="The Universe of Knowledge"></section>
 
-        <section class="shelf-section">
-          <div class="section-header">
-            <div>
-              <h2 class="section-heading">Explore Authors</h2>
-              <p class="v3-section-sub">Step into biographies, eras, and complete works</p>
-            </div>
-          </div>
-          <div class="shelf-row" id="home-author-shelf"></div>
-        </section>
+        <!-- SECTION 6: YOUR PERSONAL LIBRARY -->
+        <section class="home-chapter home-library-showcase" id="home-library-sanctuary" aria-label="Your Personal Library"></section>
       </div>
     </main>
 

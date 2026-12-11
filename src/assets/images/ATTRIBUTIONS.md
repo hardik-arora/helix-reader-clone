@@ -1,0 +1,17 @@
+# Helix Reader Visual Assets — Licensed & Public Domain Attributions
+
+All raster assets under `src/assets/images/` are either originally generated during Helix Reader development or imported from verified **Public Domain / CC0** collections via Wikimedia Commons:
+
+- `hero-observatory.jpg` — Original bespoke dark observatory & botanical hall illustration generated for Helix Reader V3.
+- `login-sanctuary.jpg` — Original bespoke nocturnal scholar's study illustration generated for Helix Reader V3.
+- `world-cartography.jpg` — Original bespoke double-hemisphere world cartography illustration generated for Helix Reader V3.
+- `library-cathedral.jpg` — George Peabody Library, Baltimore interior (Public Domain, via Wikimedia Commons).
+- `universe-celestial.jpg` — Andreas Cellarius, *Harmonia Macrocosmica* (1660), Southern Celestial Hemisphere Scenographic Chart (Public Domain, via Wikimedia Commons).
+- `genre-fantasy.jpg` — Thomas Cole, *The Architect's Dream* (1840), oil on canvas (Public Domain, via Wikimedia Commons).
+- `genre-mystery.jpg` — John Atkinson Grimshaw, *Liverpool Quay by Moonlight* (1887), Tate (Public Domain, via Wikimedia Commons).
+- `genre-romance.jpg` — John William Waterhouse, *The Lady of Shalott* (1888), Tate (Public Domain, via Wikimedia Commons).
+- `genre-scifi.jpg` — NASA / ESA / CSA / STScI, *"Cosmic Cliffs" in the Carina Nebula* (James Webb Space Telescope, Public Domain, via Wikimedia Commons).
+- `genre-history.jpg` — Giovanni Paolo Panini, *Interior of the Pantheon, Rome* (c. 1734), National Gallery of Art (Public Domain, via Wikimedia Commons).
+- `genre-horror.jpg` — Caspar David Friedrich, *The Abbey in the Oakwood* (1809–1810), Alte Nationalgalerie Berlin (Public Domain, via Wikimedia Commons).
+- `genre-philosophy.jpg` — Joseph Wright of Derby, *A Philosopher Giving a Lecture on the Orrery* (c. 1766), Derby Museum and Art Gallery (Public Domain, via Wikimedia Commons).
+- `genre-adventure.jpg` — Caspar David Friedrich, *Wanderer above the Sea of Fog* (c. 1818), Hamburger Kunsthalle (Public Domain, via Wikimedia Commons).

@@ -20,11 +20,46 @@ test.describe('Helix Reader — HELIX BEYOND THE PAGE Visual & 3D Asset Verifica
 
     // Verify Hero 3D Tome WebGL Canvas mounted and painted first frame
     await page.waitForSelector('#home-hero-3d-tome canvas.helix-3d-canvas[data-ready="1"]', { timeout: 10000 });
-    await page.waitForTimeout(350);
+    await page.waitForTimeout(450);
     const hero3dBox = await page.locator('#home-hero-3d-tome canvas.helix-3d-canvas').boundingBox();
     expect(hero3dBox.width).toBeGreaterThan(100);
     expect(hero3dBox.height).toBeGreaterThan(100);
     await page.screenshot({ path: 'docs/screenshots/v3_beyond_home_desktop.png' });
+    await page.screenshot({ path: 'docs/screenshots/v3_home_recomposed_viewport_1440x900.png', fullPage: false });
+    await page.screenshot({ path: 'docs/screenshots/v3_home_recomposed_full.png', fullPage: true });
+
+    // Verify all 8 Enter Another World picture portals loaded with real local imagery and route to discovery
+    const portalAudit = await page.evaluate(() => {
+      const cards = Array.from(document.querySelectorAll('#home-genre-grid .genre-portal-card'));
+      const names = cards.map((c) => c.dataset.genre);
+      const loadedImgs = cards.filter((c) => {
+        const img = c.querySelector('img.genre-portal-img');
+        return img && img.complete && img.naturalWidth > 100;
+      }).length;
+      return { names, loadedImgs, total: cards.length };
+    });
+    expect(portalAudit.total).toBe(8);
+    expect(portalAudit.loadedImgs).toBe(8);
+    expect(portalAudit.names).toEqual(['Fantasy', 'Mystery', 'Romance', 'Science Fiction', 'History', 'Horror', 'Philosophy', 'Adventure']);
+
+    // Verify Collection Wing Switcher & Section 5/6 Intro Banners
+    await page.locator('.home-wing-tab[data-wing="hidden"]').click();
+    await expect(page.locator('.home-wing-panel[data-wing-panel="hidden"].active')).toBeVisible();
+    await page.locator('.home-wing-tab[data-wing="recent"]').click();
+    await expect(page.locator('#home-universe-spotlight')).toContainText('The Universe of Knowledge');
+    await expect(page.locator('#home-library-sanctuary')).toContainText('Your Personal Library');
+
+    // Verify Genre Portal opens corresponding discovery results (test Philosophy & Science Fiction portals)
+    await page.locator('#home-genre-grid .genre-portal-card[data-genre="Philosophy"]').click();
+    await page.waitForSelector('#browse-page.active');
+    await expect(page.locator('#browse-results-grid')).toContainText('Meditations');
+    await page.locator('#sb-home').click();
+    await page.waitForSelector('#home-page.active');
+    await page.locator('#home-genre-grid .genre-portal-card[data-genre="Science Fiction"]').click();
+    await page.waitForSelector('#browse-page.active');
+    await expect(page.locator('#browse-results-grid')).toContainText(/Time Machine|War of the Worlds|Frankenstein/);
+    await page.locator('#sb-home').click();
+    await page.waitForSelector('#home-page.active');
 
     // Book Details 3D Edition Viewer
     await page.evaluate(() => window.HelixApp.openBookDetails('RES-FIC-0020'));

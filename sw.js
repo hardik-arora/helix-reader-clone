@@ -5,7 +5,7 @@
    ========================================================================== */
 'use strict';
 
-const CACHE_NAME = 'helix-reader-clone-shell-v16';
+const CACHE_NAME = 'helix-reader-clone-shell-v17';
 
 const CORE_ASSETS = [
   './',
@@ -19,6 +19,16 @@ const CORE_ASSETS = [
   './src/assets/images/world-cartography.jpg',
   './src/assets/images/library-reading-room.jpg',
   './src/assets/images/discover-atelier.jpg',
+  './src/assets/images/library-cathedral.jpg',
+  './src/assets/images/universe-celestial.jpg',
+  './src/assets/images/genre-fantasy.jpg',
+  './src/assets/images/genre-mystery.jpg',
+  './src/assets/images/genre-romance.jpg',
+  './src/assets/images/genre-scifi.jpg',
+  './src/assets/images/genre-history.jpg',
+  './src/assets/images/genre-horror.jpg',
+  './src/assets/images/genre-philosophy.jpg',
+  './src/assets/images/genre-adventure.jpg',
   './src/assets/models/helix_tome.glb',
   './src/assets/models/celestial_globe.glb',
   './src/assets/textures/earth-emerald-atlas.png',

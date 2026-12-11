@@ -188,18 +188,18 @@ async function mountBookShowcase(containerEl, opts = {}) {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(34, (containerEl.clientWidth || 300) / (containerEl.clientHeight || 300), 0.1, 40);
-  camera.position.set(0, 0.15, 5.1);
+  camera.position.set(0, opts.hero ? 0.08 : 0.15, opts.hero ? 4.82 : 5.0);
 
-  scene.add(new THREE.AmbientLight(0xd9eee3, 0.95));
-  const keyLight = new THREE.DirectionalLight(0xffe1a6, 2.3);
-  keyLight.position.set(3.2, 4.2, 4.5);
+  scene.add(new THREE.AmbientLight(0xd9eee3, 1.05));
+  const keyLight = new THREE.DirectionalLight(0xffe1a6, 2.55);
+  keyLight.position.set(3.2, 4.2, 4.8);
   scene.add(keyLight);
 
-  const rimLight = new THREE.PointLight(0x45b887, 7.5, 14);
+  const rimLight = new THREE.PointLight(0x45b887, 8.5, 14);
   rimLight.position.set(-3.2, 1.5, -2.5);
   scene.add(rimLight);
 
-  const goldUnder = new THREE.PointLight(0xc6a464, 5.0, 10);
+  const goldUnder = new THREE.PointLight(0xc6a464, 5.5, 10);
   goldUnder.position.set(1.2, -2.5, 2.2);
   scene.add(goldUnder);
 
@@ -221,7 +221,15 @@ async function mountBookShowcase(containerEl, opts = {}) {
   const fallbackArtTex = makeEngravedCoverTexture(opts.title, opts.author);
   try {
     tomeRoot = await loadGlb('src/assets/models/helix_tome.glb');
-    const leatherTex = await loadLocalTexture('src/assets/textures/emerald-morocco.png', true);
+    const [leatherTex, pageTex] = await Promise.all([
+      loadLocalTexture('src/assets/textures/emerald-morocco.png', true),
+      loadLocalTexture('src/assets/textures/vellum-grain.png', true)
+    ]);
+    if (pageTex) {
+      pageTex.wrapS = THREE.RepeatWrapping;
+      pageTex.wrapT = THREE.RepeatWrapping;
+      pageTex.repeat.set(3, 5);
+    }
 
     tomeRoot.traverse((child) => {
       if (!child.isMesh) return;
@@ -229,8 +237,15 @@ async function mountBookShowcase(containerEl, opts = {}) {
         coverMesh = child;
         child.material = new THREE.MeshStandardMaterial({
           map: fallbackArtTex,
-          roughness: 0.42,
+          roughness: 0.4,
           metalness: 0.08
+        });
+      } else if (child.name === 'PageBlock') {
+        child.material = new THREE.MeshStandardMaterial({
+          color: 0xf4ebd8,
+          map: pageTex || null,
+          roughness: 0.85,
+          metalness: 0.02
         });
       } else if (child.name === 'FrontBoard' || child.name === 'SpineMesh') {
         if (leatherTex && child.material) {
@@ -240,7 +255,8 @@ async function mountBookShowcase(containerEl, opts = {}) {
         }
       }
     });
-    tomeRoot.rotation.set(0.08, -0.34, 0.03);
+    const initRotY = opts.hero ? -0.46 : -0.34;
+    tomeRoot.rotation.set(0.08, initRotY, 0.03);
     scene.add(tomeRoot);
     renderer.render(scene, camera);
     renderer.domElement.dataset.ready = '1';
@@ -258,7 +274,7 @@ async function mountBookShowcase(containerEl, opts = {}) {
     return null;
   }
 
-  let targetRotY = -0.34;
+  let targetRotY = opts.hero ? -0.46 : -0.34;
   let targetRotX = 0.08;
   let dragging = false;
   let prevX = 0;
