@@ -1,0 +1,15 @@
+{
+  "name": "helix-reader-clone",
+  "version": "3.0.0-alpha.1",
+  "private": true,
+  "type": "module",
+  "description": "Helix Reader V3 — Offline-ready digital library & reading studio (static build + Playwright QA)",
+  "scripts": {
+    "test:playwright": "playwright test",
+    "test:rules": "node tests/firebase_rules_test.mjs",
+    "test:python": "python3 verify_flow.py"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
+  }
+}

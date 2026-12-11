@@ -1,8 +1,8 @@
-# AGENTS.md — Persistent Development Instructions for Helix Reader v2
+# AGENTS.md — Persistent Development Instructions for Helix Reader
 
 ## Repository & Deployment Boundaries
 - **Authorised Repository ONLY**: `https://github.com/hardik-arora/helix-reader-clone`
-- **Active Development Branch**: `helix-v2`
+- **Active Development Branches**: `helix-v3-premium` (V3 redesign branched from `helix-v2` at `49d77fc` / tag `v2-recovery-checkpoint`) & `helix-v2`
 - **Authorised Clone Firebase Project ONLY**: `helix-reader-v2` (`https://helix-reader-v2-default-rtdb.asia-southeast1.firebasedatabase.app`, free Spark plan ONLY)
 - **Strictly Forbidden**:
   - NEVER modify, commit, push, deploy, or alter configuration for `hardik-arora/helix-reader` (the original upstream repository).

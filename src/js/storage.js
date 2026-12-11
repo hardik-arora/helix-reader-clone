@@ -208,6 +208,9 @@
       bookmarks: {},
       highlights: [],
       notes: [],
+      readingInsights: [],
+      vaultConnections: [],
+      universeConnections: [],
       characterNotes: {},
       readingStats: createEmptyReadingStats(),
       vocab: [],
@@ -236,7 +239,10 @@
         : [],
       notes: Array.isArray(parsed.notes)
         ? parsed.notes.map((n) => ({ ...n, tags: Array.isArray(n.tags) ? n.tags : [] }))
-        : []
+        : [],
+      universeConnections: Array.isArray(parsed.universeConnections) ? parsed.universeConnections : [],
+      readingInsights: Array.isArray(parsed.readingInsights) ? parsed.readingInsights : [],
+      vaultConnections: Array.isArray(parsed.vaultConnections) ? parsed.vaultConnections : []
     };
     return migrated;
   }

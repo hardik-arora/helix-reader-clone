@@ -1,26 +1,26 @@
-# Helix Reader V2 — International Digital Reading Studio & Observability Platform
+# Helix Reader V3 — Editorial Digital Reading Platform & Live Observability Studio
 
 > **A thousand worlds await.**
 
-Helix Reader V2 is an editorial, modular, static-hostable digital reading platform inspired by Kindle, Apple Books, and Kobo. It combines verified full-text public-domain literature, multi-provider federated global book search, a distraction-free Studio Reader, a private local-first ebook importer, clone-isolated Firebase Authentication & Cloud Synchronization, and a privacy-safe cross-tab & Firebase RTDB observability suite.
+Helix Reader V3 is a modular, static-hostable digital reading platform inspired by Apple Books, Kindle, and international bookshops. Built on pure browser-native HTML, CSS, and JavaScript for zero-build GitHub Pages hosting, it pairs **40 verified unabridged classics** (`data/books/RES-*.json`) and **live federated global catalogue search** with a flagship **Studio Reader**, five signature literary tools (**Helix Universe**, **Knowledge Vault**, **Reading Passport**, **Reading Wrapped**, and **Smart Bookshelf**), clone-isolated **Firebase Authentication & Cloud Sync**, and a **server-enforced Developer Studio & Live Telemetry Console (`monitor.html`)**.
 
-- **Deployed Clone URL**: **[https://hardik-arora.github.io/helix-reader-clone/](https://hardik-arora.github.io/helix-reader-clone/)**
-- **Authorized Repository Only**: `https://github.com/hardik-arora/helix-reader-clone`
-- **Development Branch**: `helix-v2` (releases merge cleanly to `main`)
+- **Authorized Clone Repository Only**: `https://github.com/hardik-arora/helix-reader-clone`
+- **V3 Development & Release Candidate Branch**: `helix-v3-premium` (`v3.0.0-rc1` · PR pending approval before merging to `main`)
 - **Authorized Clone Firebase Project**: `helix-reader-v2` (Free Spark Plan · Asia Southeast RTDB)
 
 ---
 
-## Screenshots
+## Screenshots (V3 Before -> After & Core Workspaces)
 
-### Editorial Desktop Workspace (Warm Ivory)
-![Helix Reader Desktop Home](docs/screenshots/home-desktop.png)
+### V3 Editorial Desktop Homepage (Atelier Ivory — Warm Paper, Forest & Antique Gold)
+![Helix Reader V3 Desktop Home](docs/screenshots/v3_after_home_desktop.png)
 
-### Distraction-Free Reading Studio (Warm Sepia Double Spread)
-![Helix Reader Two-Page Spread](docs/screenshots/reader-studio.png)
+### Studio Reader (Double-Page Spread, Bionic Text & Ergonomics Drawer)
+![Helix Reader V3 Two-Page Spread](docs/screenshots/v3_reader_desktop_double.png)
 
-### Responsive Mobile Library & Shelves (Deep Charcoal)
-![Helix Reader Mobile Dark Library](docs/screenshots/mobile-library-dark.png)
+### Signature Workspaces: Helix Universe Knowledge Graph & Live Observability Console
+![Helix Universe Knowledge Graph](docs/screenshots/v3_universe_desktop.png)
+![Developer Studio Live Telemetry Console](docs/screenshots/v3_monitor_desktop.png)
 
 ---
 
@@ -116,11 +116,22 @@ See **[docs/DATA_SOURCES.md](docs/DATA_SOURCES.md)** and **[docs/BOOK_PROVIDERS.
 
 ---
 
-## Testing Instructions
+## Signature V3 Capabilities
+
+- **Helix Universe (`src/js/universe.js`)**: Interactive HiDPI force-directed Literary Knowledge Graph + Accessible List View separating verified factual metadata from contextual inferred similarity and private user connections.
+- **Knowledge Vault (`src/js/vault.js`)**: Unified Personal Knowledge workspace linking Highlights, Margin Notes, Bookmarks, Vocabulary, and Custom Insights across books with Visual Graph navigation and copyright-guarded `.md`/`.json` export.
+- **Reading Passport (`src/js/passport.js`)**: 22-pin World Literature SVG Atlas strictly separating Author Nationality, Publication Origin, and Fictional Setting alongside real activity milestones.
+- **Reading Wrapped (`src/js/wrapped.js`)**: Monthly & Annual summaries calculated strictly from recorded reading activity with HiDPI Canvas share posters (3 themes, private notes excluded).
+- **Smart Bookshelf (`src/js/bookshelf.js`)**: Visual drag-and-drop shelves, accessible `Move ▾` controls, custom collections, offline downloads, and local private imports.
+- **Universal Search & Access Resolver (`src/js/api.js`, `⌘K` Palette)**: Grid/List switch, inline edition switcher, honest `#browse-coverage-strip` separating curated books (`67`) & unabridged bundles (`40`) from live external providers, and 8-state access classification.
+
+---
+
+## Testing & Verification Instructions
 
 ```bash
-# 1. JS & Service Worker syntax verification
-for f in src/js/*.js sw.js scripts/set_admin_claim.mjs tests/*.mjs; do node --check "$f" || exit 1; done
+# 1. JS, Module, SW & CI syntax checks
+for f in src/js/*.js sw.js scripts/*.mjs tests/*.mjs; do node --check "$f" || exit 1; done
 
 # 2. Firebase Security Rules, Clone Isolation & RBAC Policy Matrix
 node tests/firebase_rules_test.mjs
@@ -128,14 +139,21 @@ node tests/firebase_rules_test.mjs
 # 3. Python SQLite catalog & NLP reading support verification
 python3 verify_flow.py
 
-# 4. Full Headless Chrome QA, Security Contexts, Reader Engine, and 100+ Discovery Suites
-node tests/qa_suite.mjs
+# 4. Playwright Full E2E Regression (25 specs), Control Reachability & CDP Performance Audit
+npx playwright test --reporter=list
+node tests/audit_controls_v3.mjs
+node tests/perf_audit_runner.mjs
+
+# 5. Live 3-Context Firebase Security, Reader Engine & Federated Discovery Suites
 node tests/security_contexts_test.mjs
-node tests/reader_features_test.mjs
-node tests/discovery_100_test.mjs
+CHROME_BIN="<path-to-chromium>" node tests/reader_features_test.mjs
+CHROME_BIN="<path-to-chromium>" node tests/discovery_100_test.mjs
 ```
 
-Detailed reports: [docs/FINAL_ACCEPTANCE_REPORT.md](docs/FINAL_ACCEPTANCE_REPORT.md) | [docs/QA_REPORT.md](docs/QA_REPORT.md) | [docs/FEATURE_INVENTORY.md](docs/FEATURE_INVENTORY.md) | [docs/PROGRESS.md](docs/PROGRESS.md)
+Key Documentation & Release Audits:
+- **[User & Operator Manual](docs/USER_GUIDE.md)** | **[Developer Studio Guide](docs/DEVELOPER_STUDIO_GUIDE.md)**
+- **[Independent Product & Release Audit](docs/INDEPENDENT_RELEASE_AUDIT.md)** | **[Performance & CI Report](docs/PERFORMANCE_TESTING_REPORT.md)**
+- **[Hackathon Readiness & Demo Playbook](docs/HACKATHON_PITCH.md)** | **[Catalogue Verification](docs/BOOK_CATALOGUE_VERIFICATION.md)** | **[Progress Log](docs/PROGRESS.md)**
 
 ---
 

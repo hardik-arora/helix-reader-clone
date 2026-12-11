@@ -11,30 +11,44 @@
    ========================================================================== */
 import { createRequire } from 'node:module';
 
-const uid = process.argv[2];
+const targetArg = process.argv[2];
 const grantArg = process.argv[3] !== 'false';
 
-if (!uid) {
-  console.error('Usage: GOOGLE_APPLICATION_CREDENTIALS=/path/key.json node scripts/set_admin_claim.mjs <UID> [true|false]');
+if (!targetArg) {
+  console.error('Usage: GOOGLE_APPLICATION_CREDENTIALS=/path/key.json node scripts/set_admin_claim.mjs <UID_OR_EMAIL> [true|false]');
   process.exit(1);
 }
 
 const require = createRequire(import.meta.url);
-let admin;
+let initializeApp;
+let getApps;
+let applicationDefault;
+let getAuth;
 try {
-  admin = require('firebase-admin');
+  ({ initializeApp, getApps, applicationDefault } = require('firebase-admin/app'));
+  ({ getAuth } = require('firebase-admin/auth'));
 } catch (_) {
-  console.error('firebase-admin is not installed. Run: npm install firebase-admin --no-save');
-  process.exit(1);
+  try {
+    const admin = require('firebase-admin');
+    initializeApp = admin.initializeApp?.bind(admin);
+    getApps = () => admin.apps || [];
+    applicationDefault = admin.credential?.applicationDefault?.bind(admin.credential);
+    getAuth = () => admin.auth();
+  } catch (__) {
+    console.error('firebase-admin is not installed. Run in /tmp/helix-admin: npm install --no-save firebase-admin');
+    process.exit(1);
+  }
 }
 
-if (!admin.apps.length) {
-  admin.initializeApp({
-    credential: admin.credential.applicationDefault()
+if (!getApps().length) {
+  initializeApp({
+    credential: applicationDefault()
   });
 }
 
-const existing = (await admin.auth().getUser(uid)).customClaims || {};
-await admin.auth().setCustomUserClaims(uid, { ...existing, admin: grantArg, developer: grantArg });
-const updated = await admin.auth().getUser(uid);
+const auth = getAuth();
+const targetUser = targetArg.includes('@') ? await auth.getUserByEmail(targetArg) : await auth.getUser(targetArg);
+const existing = targetUser.customClaims || {};
+await auth.setCustomUserClaims(targetUser.uid, { ...existing, admin: grantArg, developer: grantArg });
+const updated = await auth.getUser(targetUser.uid);
 console.log(`Updated custom claims for ${updated.uid} (${updated.email || 'no-email'}):`, updated.customClaims);

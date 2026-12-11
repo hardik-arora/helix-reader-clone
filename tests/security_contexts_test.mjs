@@ -14,10 +14,13 @@ import os from 'node:os';
 import assert from 'node:assert/strict';
 import { spawn, execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { chromium } from '@playwright/test';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
-const CHROME_BIN = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME_BIN = fs.existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
+  ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+  : chromium.executablePath();
 const RTDB_BASE = 'https://helix-reader-v2-default-rtdb.asia-southeast1.firebasedatabase.app';
 
 const MIME = {

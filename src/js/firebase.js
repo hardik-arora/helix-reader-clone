@@ -978,6 +978,15 @@
       highlights: notesConsent ? dedupeBy(local.highlights, remote.highlights, (h) => `${h.bookId}:${h.chapterIdx}:${h.text}`) : (local.highlights || []),
       notes: notesConsent ? dedupeBy(local.notes, remote.notes, (n) => `${n.bookId}:${n.chapterIdx}:${n.note}`) : (local.notes || []),
       vocab: notesConsent ? dedupeBy(local.vocab, remote.vocab, (v) => String(v.word || '').toLowerCase()) : (local.vocab || []),
+      universeConnections: notesConsent
+        ? dedupeBy(local.universeConnections, remote.universeConnections, (u) => `${u.sourceId}:${u.targetId}:${u.relationLabel}`)
+        : (local.universeConnections || []),
+      readingInsights: notesConsent
+        ? dedupeBy(local.readingInsights, remote.readingInsights, (r) => `${r.id || r.title}:${r.body}`)
+        : (local.readingInsights || []),
+      vaultConnections: notesConsent
+        ? dedupeBy(local.vaultConnections, remote.vaultConnections, (v) => `${v.sourceUid}:${v.targetUid}:${v.label}`)
+        : (local.vaultConnections || []),
       characterNotes: mergedCharNotes,
       updatedAt: new Date().toISOString()
     });
@@ -1081,7 +1090,12 @@
           bookmarks: appState.bookmarks || {},
           vocab: appState.vocab || [],
           characterNotes: appState.characterNotes || {},
-          tags: appState.tags || {},
+          tags: {
+            ...(appState.tags || {}),
+            _universeConnections: Array.isArray(appState.universeConnections) ? appState.universeConnections : [],
+            _vaultInsights: Array.isArray(appState.readingInsights) ? appState.readingInsights : [],
+            _vaultLinks: Array.isArray(appState.vaultConnections) ? appState.vaultConnections : []
+          },
           updatedAt: nowIso
         }, { merge: true });
       }
@@ -1125,6 +1139,15 @@
         const annSnap = await dbInst.collection('users').doc(uid).collection('annotations').doc('default').get();
         if (annSnap.exists) {
           Object.assign(data, annSnap.data() || {});
+          if (data.tags && Array.isArray(data.tags._universeConnections)) {
+            data.universeConnections = data.tags._universeConnections;
+          }
+          if (data.tags && Array.isArray(data.tags._vaultInsights)) {
+            data.readingInsights = data.tags._vaultInsights;
+          }
+          if (data.tags && Array.isArray(data.tags._vaultLinks)) {
+            data.vaultConnections = data.tags._vaultLinks;
+          }
         }
       }
       return data;
@@ -1149,6 +1172,16 @@
     if (rateWindowCount >= MAX_EVENTS_PER_MIN) return false;
     rateWindowCount++;
 
+    const cleanMeta = {};
+    if (ev.meta && typeof ev.meta === 'object') {
+      const ALLOW_META = new Set(['cacheHit', 'ok', 'provider', 'providerCount', 'resultCount', 'tokenCount', 'engine', 'format', 'chapterCount', 'totalPages', 'flag', 'enabled']);
+      for (const [mk, mv] of Object.entries(ev.meta)) {
+        if (ALLOW_META.has(mk) && (typeof mv === 'string' || typeof mv === 'number' || typeof mv === 'boolean')) {
+          cleanMeta[mk] = typeof mv === 'string' ? mv.slice(0, 60) : mv;
+        }
+      }
+    }
+
     telemetryQueue.push({
       id: ev.id,
       uid: currentUser.uid,
@@ -1160,6 +1193,7 @@
       provider: ev.provider || '',
       durationMs: ev.durationMs ?? null,
       appVersion: ev.appVersion || '',
+      meta: cleanMeta,
       clientTimestamp: ev.timestamp,
       serverTimestamp: global.firebase.database.ServerValue.TIMESTAMP
     });

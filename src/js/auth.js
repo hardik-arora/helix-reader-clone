@@ -144,13 +144,13 @@
     app.navigate('home');
   }
 
-  async function continueAsGuest() {
-    if (global.HelixFirebase && global.HelixFirebase.getStatus().configured) {
-      await global.HelixFirebase.signInAsGuest();
-    }
+  function continueAsGuest() {
     setActiveSession('Guest Reader', 'Guest');
     global.HelixApp.showNotification('Signed in as Guest Reader (all data saved locally).');
     global.HelixApp.navigate('home');
+    if (global.HelixFirebase && global.HelixFirebase.getStatus().configured) {
+      Promise.resolve(global.HelixFirebase.signInAsGuest()).catch(() => {});
+    }
   }
 
   function setActiveSession(username, method) {

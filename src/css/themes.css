@@ -3,6 +3,25 @@
    Warm Ivory (Light) · Deep Charcoal (Dark) · Forest Green & Muted Gold
    ========================================================================== */
 
+/* Metric-adjusted local font fallbacks to prevent layout shift (CLS) on webfont load */
+@font-face {
+  font-family: 'Cormorant Fallback';
+  src: local('Georgia');
+  size-adjust: 94%;
+  ascent-override: 96%;
+  descent-override: 27%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Plus Jakarta Fallback';
+  src: local('Helvetica Neue'), local('Arial'), local('-apple-system');
+  size-adjust: 101%;
+  ascent-override: 96%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+}
+
 :root,
 body.ivory-theme,
 body.old-money-theme,
@@ -44,8 +63,8 @@ body.light-theme {
   --gold: #9a7438;
   --coral: #b5413b;
 
-  --heading-font: 'Cormorant Garamond', 'EB Garamond', Georgia, serif;
-  --body-font: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --heading-font: 'Cormorant Garamond', 'Cormorant Fallback', 'EB Garamond', Georgia, serif;
+  --body-font: 'Plus Jakarta Sans', 'Plus Jakarta Fallback', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --reader-font: 'Lora', Georgia, serif;
   --mono-font: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
@@ -55,6 +74,8 @@ body.light-theme {
   --shadow-sm: 0 2px 10px rgba(28, 25, 21, 0.04);
   --shadow: 0 10px 28px rgba(28, 25, 21, 0.07);
   --shadow-lg: 0 22px 52px rgba(28, 25, 21, 0.14);
+  --plinth-shadow: 0 28px 64px -18px rgba(19, 33, 27, 0.28);
+  --hero-glow: rgba(198, 164, 100, 0.16);
   --transition: 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 

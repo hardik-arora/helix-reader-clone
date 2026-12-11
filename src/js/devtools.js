@@ -7,9 +7,9 @@
 (function (global) {
   'use strict';
 
-  const APP_VERSION = '2.4.0';
-  const BUILD_VERSION = '2026.12.05-helix-v2';
-  const GIT_COMMIT = 'helix-v2 (helix-reader-v2)';
+  const APP_VERSION = '3.0.0';
+  const BUILD_VERSION = '2026.12.11-v3.0.0-rc1';
+  const GIT_COMMIT = 'helix-v3-premium (v3.0.0-rc1)';
 
   let logoClicks = 0;
   let logoResetTimer = null;
@@ -205,30 +205,53 @@
     return bytes;
   }
 
+  function inspectLocalStorageKeys() {
+    const items = [];
+    const SENSITIVE_LS_RE = /(user|state|profile|auth|token|pass|secret|email|note|highlight|telemetry|recent|search)/i;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i) || '';
+        const val = localStorage.getItem(key) || '';
+        const bytes = (key.length + val.length) * 2;
+        const redacted = SENSITIVE_LS_RE.test(key)
+          ? `[REDACTED · ${bytes} bytes]`
+          : (global.HelixTelemetry?.redactString ? global.HelixTelemetry.redactString(val.slice(0, 90)) : val.slice(0, 90));
+        items.push({ key, bytes, preview: redacted });
+      }
+    } catch (_) {}
+    return items.sort((a, b) => b.bytes - a.bytes);
+  }
+
   async function measureCacheStorageStats() {
-    if (!('caches' in window)) return { names: [], totalBytes: 0, entryCount: 0 };
+    if (!('caches' in window)) return { names: [], totalBytes: 0, entryCount: 0, entries: [] };
     try {
       const names = await caches.keys();
       let totalBytes = 0;
       let entryCount = 0;
+      const entries = [];
       for (const n of names) {
         const cache = await caches.open(n);
         const reqs = await cache.keys();
         entryCount += reqs.length;
-        for (const req of reqs.slice(0, 60)) {
+        for (const req of reqs.slice(0, 80)) {
           const resp = await cache.match(req);
+          let itemBytes = 0;
           if (resp) {
             const cl = parseInt(resp.headers.get('content-length') || '0', 10);
-            if (cl > 0) totalBytes += cl;
+            if (cl > 0) itemBytes = cl;
             else {
-              try { totalBytes += (await resp.clone().arrayBuffer()).byteLength; } catch (_) {}
+              try { itemBytes = (await resp.clone().arrayBuffer()).byteLength; } catch (_) {}
             }
           }
+          totalBytes += itemBytes;
+          let shortPath = req.url;
+          try { shortPath = new URL(req.url).pathname; } catch (_) {}
+          entries.push({ cache: n, path: shortPath, bytes: itemBytes });
         }
       }
-      return { names, totalBytes, entryCount };
+      return { names, totalBytes, entryCount, entries };
     } catch (_) {
-      return { names: [], totalBytes: 0, entryCount: 0 };
+      return { names: [], totalBytes: 0, entryCount: 0, entries: [] };
     }
   }
 
@@ -486,20 +509,35 @@
 
       <div class="dev-grid-2" style="margin-bottom:1.25rem;">
         <div class="editorial-card">
-          <h3 class="section-heading" style="margin-bottom:0.75rem;">4. Storage Management</h3>
+          <h3 class="section-heading" style="margin-bottom:0.75rem;">4. Storage &amp; Cache Inspector</h3>
           <div class="dev-kv-grid" style="margin-bottom:1rem;">
-            <div><span class="meta-cell-label">localStorage Usage</span><div class="dev-mono">${(lsBytes / 1024).toFixed(1)} KB</div></div>
+            <div><span class="meta-cell-label">localStorage Usage</span><div class="dev-mono">${(lsBytes / 1024).toFixed(1)} KB (${inspectLocalStorageKeys().length} keys)</div></div>
             <div><span class="meta-cell-label">IndexedDB Offline Texts</span><div class="dev-mono">${(idbStats.bytesUsed / 1024).toFixed(1)} KB (${idbStats.records.length} books)</div></div>
             <div><span class="meta-cell-label">Cache Storage API</span><div class="dev-mono">${(cacheStats.totalBytes / 1024).toFixed(1)} KB (${cacheStats.entryCount} items)</div></div>
             <div><span class="meta-cell-label">Reading Progress Records</span><div class="dev-mono">${Object.keys((global.HelixApp.state && global.HelixApp.state.readingLocations) || {}).length} book anchors</div></div>
           </div>
-          <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">
+          <div style="display:flex; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.85rem;">
             <button class="btn-secondary btn-sm" onclick="HelixApp.navigate('library'); HelixApp.switchLibTab('downloaded');">Manage Offline Downloads</button>
             <button class="btn-secondary btn-sm" onclick="HelixDevTools.exportNonSensitiveDiagnostics()">Export Diagnostics (.json)</button>
             <button class="btn-secondary btn-sm" onclick="HelixDevTools.clearCacheStorage()">Clear Cache Storage</button>
             <button class="btn-secondary btn-sm" style="color:var(--coral);" onclick="HelixDevTools.clearObservabilityLogs()">Clear Telemetry Logs</button>
             <button class="btn-secondary btn-sm" style="color:var(--coral);" onclick="HelixDevTools.resetDeveloperPreferences()">Reset Dev Mode Prefs</button>
           </div>
+          <details id="dev-storage-inspector-details" style="border:1px solid var(--border); border-radius:var(--radius-sm); padding:0.55rem 0.75rem; background:var(--bg2); margin-bottom:0.55rem;">
+            <summary style="cursor:pointer; font-size:0.8rem; font-weight:700;">Inspect Sanitized localStorage &amp; IndexedDB (${inspectLocalStorageKeys().length} keys · ${idbStats.records.length} offline)</summary>
+            <div class="dev-mono" style="max-height:175px; overflow:auto; margin-top:0.5rem; font-size:0.72rem; line-height:1.5;">
+              ${inspectLocalStorageKeys().map((it) => `<div><strong>${escapeHtml(it.key)}</strong> (${(it.bytes / 1024).toFixed(2)} KB): ${escapeHtml(it.preview)}</div>`).join('') || '<div>No localStorage entries.</div>'}
+              ${idbStats.records.length ? `<div style="margin-top:0.45rem; border-top:1px solid var(--border); padding-top:0.35rem;"><strong>IndexedDB Records:</strong> ${idbStats.records.map((r) => `${escapeHtml(r.id)} (${Math.round((r.bytes || 0) / 1024)} KB)`).join(', ')}</div>` : ''}
+            </div>
+          </details>
+          <details id="dev-cache-inspector-details" style="border:1px solid var(--border); border-radius:var(--radius-sm); padding:0.55rem 0.75rem; background:var(--bg2);">
+            <summary style="cursor:pointer; font-size:0.8rem; font-weight:700;">Inspect Cache Storage Buckets (${cacheStats.names.length} buckets · ${cacheStats.entryCount} assets)</summary>
+            <div class="dev-mono" style="max-height:175px; overflow:auto; margin-top:0.5rem; font-size:0.72rem; line-height:1.5;">
+              ${cacheStats.entries.length
+                ? cacheStats.entries.slice(0, 35).map((e) => `<div>[${escapeHtml(e.cache)}] ${escapeHtml(e.path)} (${(e.bytes / 1024).toFixed(1)} KB)</div>`).join('')
+                : '<div>No cached assets stored yet (SW caches assets cleanly on live HTTP/GitHub Pages).</div>'}
+            </div>
+          </details>
         </div>
 
         <div class="editorial-card">
@@ -734,6 +772,8 @@
     clearCacheStorage,
     clearObservabilityLogs,
     resetDeveloperPreferences,
+    inspectLocalStorageKeys,
+    measureCacheStorageStats,
     exportNonSensitiveDiagnostics,
     generateDiagnosticReport,
     testAllApis,
