@@ -197,6 +197,14 @@
     const contentEl = document.getElementById('reader-content-text');
     if (!shell || !contentEl) return;
 
+    if (!document.getElementById('helix-reader-fonts-link')) {
+      const link = document.createElement('link');
+      link.id = 'helix-reader-fonts-link';
+      link.rel = 'stylesheet';
+      link.href = 'https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=EB+Garamond:ital,wght@0,400..700;1,400..700&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,600;0,700;1,400&display=swap';
+      document.head.appendChild(link);
+    }
+
     shell.classList.remove(
       'reader-surface-paper',
       'reader-surface-ivory',

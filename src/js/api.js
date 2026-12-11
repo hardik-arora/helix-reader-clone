@@ -259,23 +259,28 @@
       public_domain: imgEl.dataset.pd === 'true'
     };
 
+    const fallbackSvg = global.HelixSecurity.getFallbackCoverSvg(bookStub.title, bookStub.author, bookStub.genre);
+
     if (imgEl.dataset.resolvedOnce === 'true') {
       imgEl.onerror = null;
-      imgEl.src = global.HelixSecurity.getFallbackCoverSvg(bookStub.title, bookStub.author, bookStub.genre);
+      imgEl.src = fallbackSvg;
       imgEl.classList.add('loaded');
       return;
     }
     imgEl.dataset.resolvedOnce = 'true';
 
+    // Immediately render deterministic SVG artwork so naturalWidth is never 0 during async retry
+    imgEl.src = fallbackSvg;
+    imgEl.classList.add('loaded');
+
     if (global.HelixCoverResolver) {
       global.HelixCoverResolver.resolveBookCoverAsync(bookStub, imgEl.dataset.size || 'M').then((desc) => {
-        imgEl.src = desc.url;
-        imgEl.classList.add('loaded');
-      });
+        if (desc && desc.url && !desc.isFallback && !String(desc.url).startsWith('data:image/svg')) {
+          imgEl.src = desc.url;
+        }
+      }).catch(() => {});
     } else {
       imgEl.onerror = null;
-      imgEl.src = global.HelixSecurity.getFallbackCoverSvg(bookStub.title, bookStub.author, bookStub.genre);
-      imgEl.classList.add('loaded');
     }
   }
 

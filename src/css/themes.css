@@ -3,6 +3,25 @@
    Warm Ivory (Light) · Deep Charcoal (Dark) · Forest Green & Muted Gold
    ========================================================================== */
 
+/* Metric-adjusted local font fallbacks to prevent layout shift (CLS) on webfont load */
+@font-face {
+  font-family: 'Cormorant Fallback';
+  src: local('Georgia');
+  size-adjust: 94%;
+  ascent-override: 96%;
+  descent-override: 27%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Plus Jakarta Fallback';
+  src: local('Helvetica Neue'), local('Arial'), local('-apple-system');
+  size-adjust: 101%;
+  ascent-override: 96%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+}
+
 :root,
 body.ivory-theme,
 body.old-money-theme,
@@ -44,8 +63,8 @@ body.light-theme {
   --gold: #9a7438;
   --coral: #b5413b;
 
-  --heading-font: 'Cormorant Garamond', 'EB Garamond', Georgia, serif;
-  --body-font: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --heading-font: 'Cormorant Garamond', 'Cormorant Fallback', 'EB Garamond', Georgia, serif;
+  --body-font: 'Plus Jakarta Sans', 'Plus Jakarta Fallback', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --reader-font: 'Lora', Georgia, serif;
   --mono-font: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 

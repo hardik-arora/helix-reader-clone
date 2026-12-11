@@ -1,0 +1,86 @@
+name: Helix Reader Quality & Security CI
+
+on:
+  push:
+    branches: ["main", "helix-v3-premium", "helix-v2"]
+  pull_request:
+    branches: ["main", "helix-v3-premium"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint_unit_security:
+    if: github.repository == 'hardik-arora/helix-reader-clone'
+    name: Syntax, Data, Python & Firebase Security Rules
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: JS module syntax & SW lint
+        run: |
+          for f in src/js/*.js sw.js scripts/*.mjs tests/*.mjs; do
+            node --check "$f"
+          done
+
+      - name: Validate JSON catalogs & manifests
+        run: |
+          node -e "
+            const fs = require('node:fs');
+            for (const p of ['books.json', 'data/public_domain_catalog.json', 'data/books/manifest.json', 'database.rules.json', 'package.json']) {
+              JSON.parse(fs.readFileSync(p, 'utf8'));
+            }
+            console.log('ALL_JSON_VALID');
+          "
+
+      - name: Firebase security rules & RBAC isolation tests
+        run: node tests/firebase_rules_test.mjs
+
+      - name: Python catalog & reading support tests
+        run: python3 verify_flow.py
+
+      - name: Verify clean static production bundle assembly
+        run: |
+          mkdir -p _site
+          cp .nojekyll index.html 404.html sw.js monitor.html books.json digital_library_starter.csv _site/
+          cp -r src data docs _site/
+          test -f _site/index.html && test -f _site/monitor.html && test -f _site/src/js/app.js
+
+  playwright_browser_smoke:
+    if: github.repository == 'hardik-arora/helix-reader-clone'
+    name: Playwright Browser Smoke & Security Gates
+    needs: lint_unit_security
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install Playwright & Chromium
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run core E2E, accessibility & Developer Studio gates
+        run: |
+          npx playwright test tests/playwright/helix.spec.mjs tests/playwright/a11y_perf.spec.mjs tests/playwright/developer_studio_v3.spec.mjs --reporter=list

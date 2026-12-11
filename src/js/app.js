@@ -1073,7 +1073,7 @@
         <article class="author-card" role="button" tabindex="0" data-author="${escapeHtml(aut.name)}" onclick="HelixApp.openAuthorProfile(this.dataset.author)"
           onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault(); HelixApp.openAuthorProfile(this.dataset.author);}">
           <div class="author-avatar" style="background:${aut.color};">
-            <img src="${sanitizeUrl(aut.image)}" alt="${escapeHtml(aut.name)}" onerror="this.style.display='none'" />
+            ${aut.image ? `<img src="${sanitizeUrl(aut.image)}" alt="${escapeHtml(aut.name)}" width="64" height="64" loading="lazy" decoding="async" onerror="this.remove()" />` : ''}
             <span class="author-initials">${escapeHtml(aut.initials)}</span>
           </div>
           <div style="font-weight:700; font-size:0.88rem;">${escapeHtml(aut.name)}</div>
@@ -1151,7 +1151,7 @@
         return `
         <div class="featured-slide ${idx === 0 ? 'active' : ''}">
           <div class="featured-cover" role="button" tabindex="0" aria-label="Open details for ${escapeHtml(book.title)}" onclick="HelixApp.openBookDetails('${escapeJsAttr(book.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();HelixApp.openBookDetails('${escapeJsAttr(book.id)}');}" style="background-image:url('${fallbackBg}'); cursor:pointer;">
-            <img src="${cover}" alt="Cover of ${escapeHtml(book.title)}" data-book-id="${escapeHtml(book.id)}" data-size="L" data-isbn="${escapeHtml(book.isbn || '')}" data-title="${escapeHtml(book.title)}" data-author="${escapeHtml(book.author)}" data-topic="${escapeHtml(book.topic)}" onload="HelixAPI.onCoverLoad(this)" onerror="HelixAPI.onCoverError(this)" />
+            <img src="${cover}" width="180" height="270" ${idx === 0 ? 'fetchpriority="high" decoding="sync" loading="eager"' : 'loading="lazy" decoding="async"'} alt="Cover of ${escapeHtml(book.title)}" data-book-id="${escapeHtml(book.id)}" data-size="L" data-isbn="${escapeHtml(book.isbn || '')}" data-title="${escapeHtml(book.title)}" data-author="${escapeHtml(book.author)}" data-topic="${escapeHtml(book.topic)}" onload="HelixAPI.onCoverLoad(this)" onerror="HelixAPI.onCoverError(this)" />
           </div>
           <div style="flex:1; min-width:0;">
             <span class="featured-eyebrow">${isFull ? 'Verified Complete Edition' : 'Preview Edition'} · ${escapeHtml(book.topic)}${escapeHtml(chCount)}</span>
