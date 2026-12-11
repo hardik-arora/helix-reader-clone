@@ -200,8 +200,9 @@
     ];
 
     host.innerHTML = `
-      <div class="universe-stage-banner bs-hero-banner" style="margin-bottom:1.15rem;">
-        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:1rem;">
+      <div class="universe-stage-banner bs-hero-banner bs-reading-room-banner" style="margin-bottom:1.15rem;">
+        <div class="bs-salon-art" aria-hidden="true"></div>
+        <div style="position:relative; z-index:2; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:1rem;">
           <div>
             <div class="featured-eyebrow">Smart Bookshelf · Visual Library &amp; Cloud Sync</div>
             <h2 class="section-heading-lg" style="color:var(--stage-text);">Curate Your Reading Room</h2>

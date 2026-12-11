@@ -308,13 +308,15 @@
       canvas.height = Math.round(rect.height * dpr);
     }
 
-    const isDark = document.body.classList.contains('dark-theme');
-    const bgColor = isDark ? '#121512' : '#fcf8ef';
-    const textColor = isDark ? '#ebe5d9' : '#1e1b18';
+    const isDark = true;
+    const textColor = '#f4eee1';
 
     ctx.save();
     ctx.scale(dpr, dpr);
-    ctx.fillStyle = bgColor;
+    const vg = ctx.createRadialGradient(rect.width / 2, rect.height / 2, 30, rect.width / 2, rect.height / 2, Math.max(rect.width, rect.height) * 0.72);
+    vg.addColorStop(0, '#112a20');
+    vg.addColorStop(1, '#07140f');
+    ctx.fillStyle = vg;
     ctx.fillRect(0, 0, rect.width, rect.height);
 
     const cx = rect.width / 2 + UI.panX;

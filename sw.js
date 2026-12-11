@@ -5,7 +5,7 @@
    ========================================================================== */
 'use strict';
 
-const CACHE_NAME = 'helix-reader-clone-shell-v15';
+const CACHE_NAME = 'helix-reader-clone-shell-v16';
 
 const CORE_ASSETS = [
   './',
@@ -14,6 +14,22 @@ const CORE_ASSETS = [
   './404.html',
   './src/css/themes.css',
   './src/css/styles.css',
+  './src/assets/images/hero-observatory.jpg',
+  './src/assets/images/login-sanctuary.jpg',
+  './src/assets/images/world-cartography.jpg',
+  './src/assets/images/library-reading-room.jpg',
+  './src/assets/images/discover-atelier.jpg',
+  './src/assets/models/helix_tome.glb',
+  './src/assets/models/celestial_globe.glb',
+  './src/assets/textures/earth-emerald-atlas.png',
+  './src/assets/textures/emerald-morocco.png',
+  './src/assets/textures/vellum-grain.png',
+  './src/vendor/three/three.module.js',
+  './src/vendor/three/three.core.js',
+  './src/vendor/three/GLTFLoader.js',
+  './src/vendor/utils/BufferGeometryUtils.js',
+  './src/vendor/utils/SkeletonUtils.js',
+  './src/js/three_stage.js',
   './src/js/security.js',
   './src/js/telemetry.js',
   './src/js/firebase-config.js',

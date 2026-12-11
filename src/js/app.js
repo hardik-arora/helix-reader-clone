@@ -1140,7 +1140,7 @@
     const dotsEl = document.getElementById('slider-dots-target');
     if (!slidesEl || !dotsEl || books.length === 0) return;
 
-    slidesEl.innerHTML = books
+    slidesEl.innerHTML = `<div class="hero-3d-showcase-wrap"><div id="home-hero-3d-tome" class="hero-3d-tome" title="Drag to rotate 3D collector binding"></div><span class="hero-3d-caption">3D Collector Binding · Drag to Inspect</span></div>` + books
       .map((book, idx) => {
         const cover = global.HelixAPI.resolveCoverUrl(book, 'L');
         const fallbackBg = global.HelixSecurity.getFallbackCoverSvg(book.title, book.author, book.topic);
@@ -1175,6 +1175,22 @@
       .map((_, idx) => `<button type="button" class="slider-dot ${idx === 0 ? 'active' : ''}" aria-label="Featured book ${idx + 1}" onclick="HelixApp.goToSlide(${idx})"></button>`)
       .join('');
 
+    const mountHero3D = () => {
+      const box = document.getElementById('home-hero-3d-tome');
+      const b0 = App.featuredBooks && App.featuredBooks[App.slideIdx || 0];
+      if (!box || !b0 || !global.Helix3D) return;
+      const cUrl = global.HelixAPI.resolveCoverUrl(b0, 'L');
+      global.Helix3D.mountBookShowcase(box, { key: 'hero-tome', coverUrl: cUrl, title: b0.title, author: b0.author }).then((h) => {
+        App._hero3dHandle = h;
+        const curr = App.featuredBooks && App.featuredBooks[App.slideIdx || 0];
+        if (h && curr && curr.id !== b0.id && typeof h.updateBook === 'function') {
+          h.updateBook(global.HelixAPI.resolveCoverUrl(curr, 'L'), curr.title, curr.author);
+        }
+      });
+    };
+    if (global.Helix3D) mountHero3D();
+    else window.addEventListener('helix-3d-ready', mountHero3D, { once: true });
+
     App.slideTimer = setInterval(() => App.navigateSlide(1), 7000);
   };
 
@@ -1185,6 +1201,10 @@
     App.slideIdx = ((idx % slides.length) + slides.length) % slides.length;
     slides.forEach((s, i) => s.classList.toggle('active', i === App.slideIdx));
     dots.forEach((d, i) => d.classList.toggle('active', i === App.slideIdx));
+    const b = App.featuredBooks && App.featuredBooks[App.slideIdx];
+    if (b && App._hero3dHandle && typeof App._hero3dHandle.updateBook === 'function') {
+      App._hero3dHandle.updateBook(global.HelixAPI.resolveCoverUrl(b, 'L'), b.title, b.author);
+    }
   };
 
   App.navigateSlide = function (dir) {
@@ -1842,10 +1862,12 @@
       <button class="btn-secondary btn-sm" onclick="HelixApp.navigate('home')" style="margin-bottom:1.25rem;">← Back to Home</button>
 
       <div class="detail-hero-card">
+        <div class="detail-atelier-aura" style="background-image:url('${fallbackBg}');" aria-hidden="true"></div>
         <div class="detail-cover-col">
           <div class="detail-cover-frame" style="background-image:url('${fallbackBg}');">
             <img id="detail-cover-img" src="${cover}" alt="Cover of ${escapeHtml(book.title)}" data-book-id="${escapeHtml(book.id)}" data-size="L" data-isbn="${escapeHtml(book.isbn || '')}" data-title="${escapeHtml(book.title)}" data-author="${escapeHtml(book.author)}" data-topic="${escapeHtml(book.topic)}" onload="HelixAPI.onCoverLoad(this)" onerror="HelixAPI.onCoverError(this)" />
           </div>
+          <div id="detail-3d-tome" class="detail-3d-tome" title="Drag to orbit 3D hardcover edition"></div>
           <span class="status-tag ${book.public_domain || book.isCustom ? '' : 'preview'}" style="font-size:0.75rem; padding:0.25rem 0.65rem;">
             ${escapeHtml(copyrightInfo)}
           </span>
@@ -2029,6 +2051,20 @@
         }
       }).catch(() => {});
     }
+
+    // Mount interactive 3D bound edition viewer on Book Details
+    const mountDetail3D = () => {
+      const box = document.getElementById('detail-3d-tome');
+      if (!box || !global.Helix3D) return;
+      global.Helix3D.mountBookShowcase(box, {
+        key: 'detail-tome',
+        coverUrl: cover,
+        title: book.title,
+        author: book.author
+      });
+    };
+    if (global.Helix3D) mountDetail3D();
+    else window.addEventListener('helix-3d-ready', mountDetail3D, { once: true });
   };
 
   App._offlineAbortMap = new Map();

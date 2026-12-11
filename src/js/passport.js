@@ -324,8 +324,9 @@
       : '';
 
     host.innerHTML = `
-      <div class="universe-stage-banner">
-        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:1rem;">
+      <div class="universe-stage-banner passport-atlas-banner">
+        <div class="passport-atlas-art" aria-hidden="true"></div>
+        <div style="position:relative; z-index:2; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:1rem;">
           <div>
             <div class="featured-eyebrow">Reading Passport · Verified Literary Geography</div>
             <h1 class="section-heading-lg" style="color:var(--stage-text);">World Literature Map &amp; Passport</h1>
@@ -352,8 +353,18 @@
       </div>
 
       <div class="universe-studio-grid">
-        <div class="universe-canvas-card" style="padding:1rem;">
-          ${renderWorldMapSvg(allBooks, stats)}
+        <div class="universe-canvas-card passport-atlas-card" style="padding:1rem;">
+          <div class="passport-visual-dual">
+            <div class="passport-globe-col">
+              <div class="passport-globe-head">
+                <span class="welcome-eyebrow" style="margin:0;">3D Celestial Atlas · Drag &amp; Click Pins</span>
+              </div>
+              <div id="passport-globe-stage" class="passport-globe-stage" aria-label="Interactive 3D Earth Atlas"></div>
+            </div>
+            <div class="passport-svg-col">
+              ${renderWorldMapSvg(allBooks, stats)}
+            </div>
+          </div>
           <div class="filters-row" style="margin-top:0.75rem;">
             ${WORLD_LOCATIONS.filter((l) => allBooks.some((b) => bookMatchesCountryAndLens(b, l.id, 'all')) || ['LATAM', 'AU'].includes(l.id)).map((loc) => `
               <button type="button" class="filter-chip ${UI.selectedCountryId === loc.id ? 'active' : ''}" data-pcountry="${escapeHtml(loc.id)}" onclick="HelixPassport.selectCountry('${escapeHtml(loc.id)}')">
@@ -470,6 +481,25 @@
 
       ${liveHitsHtml}
     `;
+
+    const mountGlobe = () => {
+      const globeEl = document.getElementById('passport-globe-stage');
+      if (!globeEl || !global.Helix3D) return;
+      const pinData = WORLD_LOCATIONS.map((loc) => ({
+        code: loc.id,
+        name: loc.label,
+        lon: (loc.x / 960) * 360 - 180,
+        lat: 90 - (loc.y / 440) * 180,
+        stamped: stats.stampedCountries.has(loc.id)
+      }));
+      global.Helix3D.mountPassportGlobe(globeEl, pinData, {
+        selectedCountry: UI.selectedCountryId,
+        lens: UI.originLens,
+        onSelectPin: (code) => selectCountry(code)
+      });
+    };
+    if (global.Helix3D) mountGlobe();
+    else window.addEventListener('helix-3d-ready', mountGlobe, { once: true });
   }
 
   function selectCountry(cid) {

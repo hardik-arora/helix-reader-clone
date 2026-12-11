@@ -476,18 +476,16 @@
     }
 
     const styles = getComputedStyle(document.documentElement);
-    const isDark = document.body.classList.contains('dark-theme');
-    const bgColor = isDark ? '#121512' : '#fcf8ef';
-    const textColor = styles.getPropertyValue('--text').trim() || (isDark ? '#ebe5d9' : '#1e1b18');
+    const isDark = true;
+    const textColor = styles.getPropertyValue('--text').trim() || '#f4eee1';
     const qLower = UI.searchQuery.trim().toLowerCase();
 
     ctx.save();
     ctx.scale(dpr, dpr);
-    ctx.fillStyle = bgColor;
-    ctx.fillRect(0, 0, rect.width, rect.height);
+    ctx.clearRect(0, 0, rect.width, rect.height);
 
-    // Subtle radial coordinate grid
-    ctx.strokeStyle = isDark ? 'rgba(198,164,100,0.06)' : 'rgba(22,60,48,0.05)';
+    // Subtle radial coordinate grid over celestial 3D nebula
+    ctx.strokeStyle = 'rgba(214, 177, 106, 0.14)';
     ctx.lineWidth = 1;
     const cx = rect.width / 2 + UI.panX;
     const cy = rect.height / 2 + UI.panY;
@@ -958,6 +956,7 @@
         <div class="universe-canvas-card">
           ${UI.viewMode === 'canvas' ? `
             <div class="universe-canvas-wrap">
+              <div id="universe-3d-backdrop" class="universe-3d-backdrop" aria-hidden="true"></div>
               <canvas id="universe-graph-canvas" role="img" aria-label="Interactive Literary Knowledge Graph visualization"></canvas>
               <div class="universe-canvas-controls">
                 <button type="button" class="btn-secondary btn-sm" onclick="HelixUniverse.setZoom(null, 1.2)" aria-label="Zoom in graph">+</button>
@@ -984,6 +983,12 @@
     if (UI.viewMode === 'canvas') {
       bindCanvasEvents();
       requestAnimationFrame(() => drawCanvas());
+      const mountNebula = () => {
+        const bgEl = document.getElementById('universe-3d-backdrop');
+        if (bgEl && global.Helix3D) global.Helix3D.mountUniverseBackdrop(bgEl);
+      };
+      if (global.Helix3D) mountNebula();
+      else window.addEventListener('helix-3d-ready', mountNebula, { once: true });
     }
     const app = getApp();
     if (app && typeof app.observeLazyCardCovers === 'function') app.observeLazyCardCovers();

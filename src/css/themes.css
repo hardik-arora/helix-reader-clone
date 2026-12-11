@@ -26,42 +26,42 @@
 body.ivory-theme,
 body.old-money-theme,
 body.light-theme {
-  /* Warm Ivory Editorial Palette (Default Light Mode) */
-  --bg: #faf6ee;
-  --bg2: #f2ece0;
-  --bg3: #e7dfd0;
-  --surface: #fffdf9;
-  --surface2: #f7f2e8;
-  --card: var(--surface);
-  --modal-bg: #fffdf9;
-  --sidebar-bg: #f4eee2;
+  /* HELIX — BEYOND THE PAGE: Cinematic Dark Forest-Green Discovery Palette */
+  --bg: #07140f;
+  --bg2: #0b1c15;
+  --bg3: #10271e;
+  --surface: #0d2119;
+  --surface2: #122b21;
+  --card: rgba(14, 34, 26, 0.88);
+  --modal-bg: #0c1d16;
+  --sidebar-bg: #06100b;
 
-  --border: #e3dacb;
-  --border2: #cfc2ad;
+  --border: rgba(198, 164, 100, 0.18);
+  --border2: rgba(198, 164, 100, 0.34);
 
-  /* Forest Green Primary & Restrained Antique Gold Accents */
-  --accent: #163c30;
-  --accent-hover: #0f2c23;
-  --accent2: #a27d42;
-  --accent-soft: rgba(22, 60, 48, 0.08);
-  --gold-soft: rgba(162, 125, 66, 0.12);
-  --gold-line: rgba(162, 125, 66, 0.34);
+  /* Illuminated Forest Emerald & Antique Gold Accents */
+  --accent: #3d9b72;
+  --accent-hover: #4db488;
+  --accent2: #d6b16a;
+  --accent-soft: rgba(61, 155, 114, 0.15);
+  --gold-soft: rgba(214, 177, 106, 0.14);
+  --gold-line: rgba(214, 177, 106, 0.36);
 
-  /* Cinematic Exhibition Stage (Deep Forest-Obsidian Book Gallery) */
-  --stage-bg: #13211b;
-  --stage-surface: #192b24;
-  --stage-border: rgba(198, 164, 100, 0.28);
+  /* Deep Observatory Stage Tokens */
+  --stage-bg: #081611;
+  --stage-surface: #0f251c;
+  --stage-border: rgba(214, 177, 106, 0.3);
   --stage-text: #f6f1e6;
   --stage-muted: #c8c1b4;
 
-  --text: #1c1915;
+  --text: #f5efe2;
   --text1: var(--text);
-  --text2: #524a42;
-  --text3: #655d53;
+  --text2: #cec5b1;
+  --text3: #99907f;
 
-  --green: #1e6b4c;
-  --gold: #9a7438;
-  --coral: #b5413b;
+  --green: #3d9b72;
+  --gold: #d6b16a;
+  --coral: #e06c65;
 
   --heading-font: 'Cormorant Garamond', 'Cormorant Fallback', 'EB Garamond', Georgia, serif;
   --body-font: 'Plus Jakarta Sans', 'Plus Jakarta Fallback', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -70,13 +70,13 @@ body.light-theme {
 
   --radius-sm: 6px;
   --radius: 10px;
-  --radius-lg: 14px;
-  --shadow-sm: 0 2px 10px rgba(28, 25, 21, 0.04);
-  --shadow: 0 10px 28px rgba(28, 25, 21, 0.07);
-  --shadow-lg: 0 22px 52px rgba(28, 25, 21, 0.14);
-  --plinth-shadow: 0 28px 64px -18px rgba(19, 33, 27, 0.28);
-  --hero-glow: rgba(198, 164, 100, 0.16);
-  --transition: 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  --radius-lg: 16px;
+  --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.28);
+  --shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+  --shadow-lg: 0 28px 64px rgba(0, 0, 0, 0.62);
+  --plinth-shadow: 0 30px 72px -16px rgba(0, 0, 0, 0.68);
+  --hero-glow: rgba(214, 177, 106, 0.22);
+  --transition: 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Deep Charcoal Editorial Dark Mode */
@@ -224,4 +224,58 @@ body.sepia-theme {
   --r-muted: #8a847b;
   --r-border: #22201d;
   --r-accent: #4c9178;
+}
+
+/* Studio Reader Paper Sanctuary Isolation:
+   Keep Reading Environments Warm Ivory even while Discovery UI uses Dark Forest-Green */
+body.ivory-theme .reader-shell:not(.reader-surface-midnight):not(.reader-surface-charcoal):not(.reader-surface-forest):not(.reader-surface-sage):not(.reader-surface-highcontrast):not(.reader-surface-oled):not(.reader-surface-sepia):not(.reader-surface-grey):not(.reader-surface-paper),
+.reader-surface-ivory,
+.reader-surface-paper {
+  --r-bg: #f6efe0;
+  --r-page: #fdfaf2;
+  --r-text: #1c1915;
+  --r-muted: #5a5247;
+  --r-border: #dfd4be;
+  --r-accent: #163c30;
+  --bg: var(--r-bg);
+  --bg2: #efe5cf;
+  --surface: var(--r-page);
+  --surface2: #f2ead8;
+  --card: var(--r-page);
+  --modal-bg: var(--r-page);
+  --text: var(--r-text);
+  --text1: var(--r-text);
+  --text2: #4c4338;
+  --text3: var(--r-muted);
+  --border: var(--r-border);
+  --border2: #c9b99c;
+  --accent: #163c30;
+  --accent-hover: #0f2c23;
+  --accent2: #9a7438;
+}
+
+.reader-surface-sepia {
+  --bg: var(--r-bg);
+  --bg2: #e7dbc1;
+  --surface: var(--r-page);
+  --surface2: #efe3c9;
+  --card: var(--r-page);
+  --text: var(--r-text);
+  --text2: #5b492e;
+  --text3: var(--r-muted);
+  --border: var(--r-border);
+  --accent: #8c6632;
+}
+
+.reader-surface-grey {
+  --bg: var(--r-bg);
+  --bg2: #dce0e5;
+  --surface: var(--r-page);
+  --surface2: #e9ecf0;
+  --card: var(--r-page);
+  --text: var(--r-text);
+  --text2: #424a53;
+  --text3: var(--r-muted);
+  --border: var(--r-border);
+  --accent: #1b4d3e;
 }
