@@ -29,6 +29,7 @@
   <script src="src/js/devtools.js" defer></script>
   <script src="src/js/universe.js" defer></script>
   <script src="src/js/vault.js" defer></script>
+  <script src="src/js/passport.js" defer></script>
   <script src="src/js/app.js" defer></script>
 </head>
 <body class="ivory-theme">
@@ -86,6 +87,9 @@
       </button>
 
       <div class="sidebar-section-label">Workspace</div>
+      <button class="sidebar-item" id="sb-passport" onclick="HelixApp.navigate('passport')">
+        <span class="sidebar-item-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m14.5 9.5-5 2 2 5 5-2-2-5Z"/></svg></span><span>Reading Passport</span>
+      </button>
       <button class="sidebar-item" id="sb-activity" onclick="HelixApp.navigate('activity')">
         <span class="sidebar-item-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg></span><span>Reading Activity</span>
       </button>
@@ -644,6 +648,10 @@
     <!-- ════════════════════════════════════════
          STUDY TOOLS PAGE
          ════════════════════════════════════════ -->
+    <section id="passport-page" class="page" aria-label="Reading Passport World Map">
+      <div class="page-container" id="passport-page-body"></div>
+    </section>
+
     <section id="vault-page" class="page" aria-label="Private Knowledge Vault">
       <div class="page-container" id="vault-page-body"></div>
     </section>
@@ -1097,6 +1105,7 @@
       <button class="btn-secondary" onclick="HelixApp.navigate('favorites')">♡ Favorites</button>
       <button class="btn-secondary" onclick="HelixApp.navigate('collections')">🗂️ Collections</button>
       <button class="btn-secondary" onclick="HelixApp.navigate('activity')">📊 Reading Activity</button>
+      <button class="btn-secondary" onclick="HelixApp.navigate('passport')">🧭 Reading Passport</button>
       <button class="btn-secondary" onclick="HelixApp.navigate('importer')">📥 Import Books</button>
       <button class="btn-secondary" onclick="HelixApp.navigate('vault')">🗄️ Knowledge Vault</button>
       <button class="btn-secondary" onclick="HelixApp.navigate('tools')">🪶 Study Tools</button>

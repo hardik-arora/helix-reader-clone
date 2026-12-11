@@ -1076,6 +1076,15 @@ textarea:focus-visible,
   border-color: #d9bc82;
   color: #121512;
 }
+.universe-stage-banner .editorial-select {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--stage-text);
+  border-color: rgba(198, 164, 100, 0.42);
+}
+.universe-stage-banner .editorial-select option {
+  background: #14221c;
+  color: #f5efe2;
+}
 
 /* ── V3 Universal Search Header, Coverage Strip & List View ── */
 .browse-header-top {
@@ -3056,6 +3065,116 @@ mark.helix-hl-pink   { background: rgba(236, 72, 153, 0.3); }
   max-height: 160px;
   overflow-y: auto;
 }
+
+/* ── Feature 3: Reading Passport (World Literature Map) ── */
+.passport-world-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.passport-ocean-bg {
+  fill: var(--bg2);
+}
+.passport-landmasses path {
+  fill: var(--bg3);
+  stroke: var(--border2);
+  stroke-width: 1.2;
+  cursor: pointer;
+  transition: fill 0.18s ease;
+}
+.passport-landmasses path:hover {
+  fill: var(--gold-soft);
+}
+.passport-pin {
+  cursor: pointer;
+  outline: none;
+}
+.passport-pin:focus-visible circle {
+  stroke: var(--accent2);
+  stroke-width: 3;
+}
+.passport-pin-lbl {
+  font-family: var(--ui-font);
+  font-size: 9px;
+  font-weight: 700;
+  fill: var(--text2);
+  pointer-events: none;
+}
+.passport-stamps-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 0.75rem;
+}
+.passport-stamp-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px dashed var(--accent2);
+  border-radius: var(--radius);
+  background: var(--gold-soft);
+}
+.passport-stamp-seal {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--surface);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mono-font);
+  font-weight: 700;
+  font-size: 0.78rem;
+  flex-shrink: 0;
+}
+.passport-books-geo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 1rem;
+}
+.passport-book-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.95rem 1rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: var(--shadow);
+}
+.passport-book-top {
+  display: flex;
+  gap: 0.85rem;
+  align-items: flex-start;
+}
+.passport-book-cover {
+  width: 66px;
+  aspect-ratio: 2 / 3;
+  border-radius: 5px;
+  overflow: hidden;
+  background-size: cover;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.passport-book-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.passport-geo-meta {
+  margin-top: 0.45rem;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--text2);
+}
+@media (max-width: 600px) {
+  .passport-books-geo-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 
 
 
