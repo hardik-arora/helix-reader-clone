@@ -31,6 +31,7 @@
   <script src="src/js/vault.js" defer></script>
   <script src="src/js/passport.js" defer></script>
   <script src="src/js/wrapped.js" defer></script>
+  <script src="src/js/bookshelf.js" defer></script>
   <script src="src/js/app.js" defer></script>
 </head>
 <body class="ivory-theme">
@@ -486,7 +487,8 @@
         </div>
 
         <div class="filters-row" role="tablist" aria-label="Personal Library Sections" style="margin-bottom:1.5rem; padding-bottom:0.85rem; border-bottom:1px solid var(--border);">
-          <button class="filter-chip active" id="lib-tab-reading" onclick="HelixApp.switchLibTab('reading')">Currently Reading</button>
+          <button class="filter-chip active" id="lib-tab-overview" onclick="HelixApp.switchLibTab('overview')">Visual Bookshelves</button>
+          <button class="filter-chip" id="lib-tab-reading" onclick="HelixApp.switchLibTab('reading')">Currently Reading</button>
           <button class="filter-chip" id="lib-tab-want" onclick="HelixApp.switchLibTab('want')">Want to Read</button>
           <button class="filter-chip" id="lib-tab-completed" onclick="HelixApp.switchLibTab('completed')">Completed</button>
           <button class="filter-chip" id="lib-tab-favorites" onclick="HelixApp.switchLibTab('favorites')">Favorites</button>
@@ -498,7 +500,8 @@
           <button class="filter-chip" id="lib-tab-badges" onclick="HelixApp.switchLibTab('badges')">Achievements</button>
         </div>
 
-        <div class="lib-content-section" id="lib-section-reading"></div>
+        <div class="lib-content-section" id="lib-section-overview"></div>
+        <div class="lib-content-section" id="lib-section-reading" style="display:none;"></div>
         <div class="lib-content-section" id="lib-section-want" style="display:none;"></div>
         <div class="lib-content-section" id="lib-section-completed" style="display:none;"></div>
         <div class="lib-content-section" id="lib-section-favorites" style="display:none;"></div>

@@ -47,7 +47,7 @@
     browsePageSize: 24,
     globalSearchPage: 1,
     hasMoreGlobalPages: true,
-    activeLibTab: 'reading',
+    activeLibTab: 'overview',
 
     // Carousel & timers
     slideIdx: 0,
@@ -2425,6 +2425,11 @@
     const customBadge = document.getElementById('custom-count-badge');
     if (customBadge) customBadge.textContent = App.customBooks.length;
 
+    const overviewEl = document.getElementById('lib-section-overview');
+    if (overviewEl && global.HelixBookshelf) {
+      global.HelixBookshelf.renderOverview(overviewEl);
+    }
+
     const readingEl = document.getElementById('lib-section-reading');
     if (readingEl) {
       const ids = Array.from(new Set([...(App.state.reading || []), ...(App.state.libraryBooks || [])]));
@@ -2808,7 +2813,12 @@
   App.handleCollectionDrop = function (ev, colId) {
     ev.preventDefault();
     if (ev.currentTarget) ev.currentTarget.classList.remove('dragover');
-    const bookId = ev.dataTransfer ? ev.dataTransfer.getData('text/plain') : '';
+    const raw = ev.dataTransfer ? ev.dataTransfer.getData('text/plain') : '';
+    let bookId = raw;
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.bookId) bookId = parsed.bookId;
+    } catch (_) {}
     if (bookId) {
       App.addBookToCollection(colId, bookId);
       App.renderCollectionsPage();
