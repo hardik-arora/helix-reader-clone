@@ -244,7 +244,7 @@
 
   const HASH_ROUTES = new Set([
     'home', 'discover', 'universe', 'browse', 'library', 'continue',
-    'favorites', 'collections', 'activity', 'importer', 'tools', 'settings', 'developer', 'auth'
+    'favorites', 'collections', 'activity', 'importer', 'vault', 'tools', 'settings', 'developer', 'auth'
   ]);
 
   // ── Navigation Router ──
@@ -288,6 +288,7 @@
     if (pageId === 'favorites') App.renderFavoritesPage();
     if (pageId === 'collections') App.renderCollectionsPage();
     if (pageId === 'activity') App.renderActivityPage();
+    if (pageId === 'vault' && global.HelixVault) global.HelixVault.render();
     if (pageId === 'settings') App.renderSettingsPage();
     if (pageId === 'auth' && global.HelixAuth && typeof global.HelixAuth.renderAuthConnectivityStatus === 'function') {
       global.HelixAuth.renderAuthConnectivityStatus();
@@ -2255,6 +2256,7 @@
         { label: 'Browse Books & Global Search', tag: 'Page', run: () => App.openGlobalSearch() },
         { label: 'My Library & Personal Shelves', tag: 'Page', run: () => App.navigate('library') },
         { label: 'Reading Activity & Streaks', tag: 'Page', run: () => App.navigate('activity') },
+        { label: 'Knowledge Vault · Private Notes & Graph', tag: 'Page', run: () => App.navigate('vault') },
         { label: 'Import Personal EPUB / PDF / TXT', tag: 'Action', run: () => App.navigate('importer') },
         { label: 'Settings & Account Preferences', tag: 'Page', run: () => App.navigate('settings') }
       ];

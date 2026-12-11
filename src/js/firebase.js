@@ -981,6 +981,12 @@
       universeConnections: notesConsent
         ? dedupeBy(local.universeConnections, remote.universeConnections, (u) => `${u.sourceId}:${u.targetId}:${u.relationLabel}`)
         : (local.universeConnections || []),
+      readingInsights: notesConsent
+        ? dedupeBy(local.readingInsights, remote.readingInsights, (r) => `${r.id || r.title}:${r.body}`)
+        : (local.readingInsights || []),
+      vaultConnections: notesConsent
+        ? dedupeBy(local.vaultConnections, remote.vaultConnections, (v) => `${v.sourceUid}:${v.targetUid}:${v.label}`)
+        : (local.vaultConnections || []),
       characterNotes: mergedCharNotes,
       updatedAt: new Date().toISOString()
     });
@@ -1086,7 +1092,9 @@
           characterNotes: appState.characterNotes || {},
           tags: {
             ...(appState.tags || {}),
-            _universeConnections: Array.isArray(appState.universeConnections) ? appState.universeConnections : []
+            _universeConnections: Array.isArray(appState.universeConnections) ? appState.universeConnections : [],
+            _vaultInsights: Array.isArray(appState.readingInsights) ? appState.readingInsights : [],
+            _vaultLinks: Array.isArray(appState.vaultConnections) ? appState.vaultConnections : []
           },
           updatedAt: nowIso
         }, { merge: true });
@@ -1133,6 +1141,12 @@
           Object.assign(data, annSnap.data() || {});
           if (data.tags && Array.isArray(data.tags._universeConnections)) {
             data.universeConnections = data.tags._universeConnections;
+          }
+          if (data.tags && Array.isArray(data.tags._vaultInsights)) {
+            data.readingInsights = data.tags._vaultInsights;
+          }
+          if (data.tags && Array.isArray(data.tags._vaultLinks)) {
+            data.vaultConnections = data.tags._vaultLinks;
           }
         }
       }

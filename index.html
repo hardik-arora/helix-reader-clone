@@ -28,6 +28,7 @@
   <script src="src/js/auth.js" defer></script>
   <script src="src/js/devtools.js" defer></script>
   <script src="src/js/universe.js" defer></script>
+  <script src="src/js/vault.js" defer></script>
   <script src="src/js/app.js" defer></script>
 </head>
 <body class="ivory-theme">
@@ -90,6 +91,9 @@
       </button>
       <button class="sidebar-item" id="sb-importer" onclick="HelixApp.navigate('importer')">
         <span class="sidebar-item-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg></span><span>Import Books</span>
+      </button>
+      <button class="sidebar-item" id="sb-vault" onclick="HelixApp.navigate('vault')">
+        <span class="sidebar-item-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5Z"/><circle cx="11" cy="14" r="2.2"/><path d="M12.6 15.6 15 18"/></svg></span><span>Knowledge Vault</span>
       </button>
       <button class="sidebar-item" id="sb-tools" onclick="HelixApp.navigate('tools')">
         <span class="sidebar-item-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3Z"/></svg></span><span>Study Tools</span>
@@ -640,6 +644,10 @@
     <!-- ════════════════════════════════════════
          STUDY TOOLS PAGE
          ════════════════════════════════════════ -->
+    <section id="vault-page" class="page" aria-label="Private Knowledge Vault">
+      <div class="page-container" id="vault-page-body"></div>
+    </section>
+
     <section id="tools-page" class="page">
       <div class="page-container">
         <div class="welcome-banner">
@@ -1090,6 +1098,7 @@
       <button class="btn-secondary" onclick="HelixApp.navigate('collections')">🗂️ Collections</button>
       <button class="btn-secondary" onclick="HelixApp.navigate('activity')">📊 Reading Activity</button>
       <button class="btn-secondary" onclick="HelixApp.navigate('importer')">📥 Import Books</button>
+      <button class="btn-secondary" onclick="HelixApp.navigate('vault')">🗄️ Knowledge Vault</button>
       <button class="btn-secondary" onclick="HelixApp.navigate('tools')">🪶 Study Tools</button>
       <button class="btn-secondary" onclick="HelixApp.navigate('settings')">⚙️ Settings</button>
       <button class="btn-secondary" id="mb-more-developer" style="display:none;" onclick="HelixApp.navigate('developer')">🛠️ Developer</button>
