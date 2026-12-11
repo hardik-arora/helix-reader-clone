@@ -208,6 +208,7 @@
       bookmarks: {},
       highlights: [],
       notes: [],
+      universeConnections: [],
       characterNotes: {},
       readingStats: createEmptyReadingStats(),
       vocab: [],
@@ -236,7 +237,8 @@
         : [],
       notes: Array.isArray(parsed.notes)
         ? parsed.notes.map((n) => ({ ...n, tags: Array.isArray(n.tags) ? n.tags : [] }))
-        : []
+        : [],
+      universeConnections: Array.isArray(parsed.universeConnections) ? parsed.universeConnections : []
     };
     return migrated;
   }

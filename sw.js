@@ -5,7 +5,7 @@
    ========================================================================== */
 'use strict';
 
-const CACHE_NAME = 'helix-reader-clone-shell-v8';
+const CACHE_NAME = 'helix-reader-clone-shell-v9';
 
 const CORE_ASSETS = [
   './',
@@ -28,6 +28,7 @@ const CORE_ASSETS = [
   './src/js/copilot.js',
   './src/js/auth.js',
   './src/js/devtools.js',
+  './src/js/universe.js',
   './src/js/app.js',
   './src/js/search_worker.js',
   './data/books/manifest.json'

@@ -978,6 +978,9 @@
       highlights: notesConsent ? dedupeBy(local.highlights, remote.highlights, (h) => `${h.bookId}:${h.chapterIdx}:${h.text}`) : (local.highlights || []),
       notes: notesConsent ? dedupeBy(local.notes, remote.notes, (n) => `${n.bookId}:${n.chapterIdx}:${n.note}`) : (local.notes || []),
       vocab: notesConsent ? dedupeBy(local.vocab, remote.vocab, (v) => String(v.word || '').toLowerCase()) : (local.vocab || []),
+      universeConnections: notesConsent
+        ? dedupeBy(local.universeConnections, remote.universeConnections, (u) => `${u.sourceId}:${u.targetId}:${u.relationLabel}`)
+        : (local.universeConnections || []),
       characterNotes: mergedCharNotes,
       updatedAt: new Date().toISOString()
     });
@@ -1081,7 +1084,10 @@
           bookmarks: appState.bookmarks || {},
           vocab: appState.vocab || [],
           characterNotes: appState.characterNotes || {},
-          tags: appState.tags || {},
+          tags: {
+            ...(appState.tags || {}),
+            _universeConnections: Array.isArray(appState.universeConnections) ? appState.universeConnections : []
+          },
           updatedAt: nowIso
         }, { merge: true });
       }
@@ -1125,6 +1131,9 @@
         const annSnap = await dbInst.collection('users').doc(uid).collection('annotations').doc('default').get();
         if (annSnap.exists) {
           Object.assign(data, annSnap.data() || {});
+          if (data.tags && Array.isArray(data.tags._universeConnections)) {
+            data.universeConnections = data.tags._universeConnections;
+          }
         }
       }
       return data;

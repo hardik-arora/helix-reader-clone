@@ -1909,6 +1909,7 @@
                 (legalLinks[0] ? `<a class="btn-secondary" href="${escapeHtml(sanitizeUrl(legalLinks[0].url))}" target="_blank" rel="noopener noreferrer">↗ ${escapeHtml(legalLinks[0].label)}</a>` : '');
             })()}
             <button class="btn-secondary" data-book-id="${escapeHtml(book.id)}" onclick="HelixApp.toggleLibraryMembership(this.dataset.bookId)">${inLibrary ? '✓ In My Library' : '+ Add to Library'}</button>
+            <button class="btn-secondary" data-book-id="${escapeHtml(book.id)}" onclick="HelixApp.openUniverseForBook(this.dataset.bookId)">🌌 Explore in Universe</button>
             <button class="btn-secondary" data-book-id="${escapeHtml(book.id)}" onclick="HelixApp.toggleWantToRead(this.dataset.bookId)">${inWant ? '✓ Want to Read' : '+ Want to Read'}</button>
             ${
               book.public_domain || book.isCustom
@@ -2195,61 +2196,30 @@
     if (App.currentPage === 'library') App.renderLibraryPage();
   };
 
-  // ── HELIX UNIVERSE (World Literature Constellations & Literary Atlas) ──
+  // ── HELIX UNIVERSE (Interactive Literary Knowledge Graph & Atlas) ──
   App.activeUniverseContinent = 'All';
   App.activeUniverseEra = 'All';
+  App.activeUniverseFocusId = '';
+
+  App.openUniverseForBook = function (bookId) {
+    App.activeUniverseFocusId = bookId || '';
+    App.navigate('universe');
+  };
 
   App.renderUniversePage = function (continent, era) {
     if (continent !== undefined) App.activeUniverseContinent = continent;
     if (era !== undefined) App.activeUniverseEra = era;
     const host = document.getElementById('universe-page-body');
     if (!host) return;
-
-    const allBooks = [...App.masterBooks, ...App.customBooks];
-    const continents = ['All', 'Africa', 'Asia', 'Europe', 'North America', 'South America', 'Global'];
-    const eras = [
-      { id: 'All', label: 'All Eras' },
-      { id: 'ancient', label: 'Ancient & Early (<1800)', fn: (y) => y < 1800 },
-      { id: '19c', label: '19th Century (1800–1899)', fn: (y) => y >= 1800 && y <= 1899 },
-      { id: 'modern', label: '20th Century+ (1900+)', fn: (y) => y >= 1900 }
-    ];
-    const eraDef = eras.find((e) => e.id === App.activeUniverseEra) || eras[0];
-
-    const matching = allBooks.filter((b) => {
-      if (App.activeUniverseContinent !== 'All' && (b.continent || 'Global') !== App.activeUniverseContinent) return false;
-      if (eraDef.fn && !eraDef.fn(Number(b.year || 1900))) return false;
-      return true;
-    });
-
-    const fullTextCount = matching.filter((b) => b.public_domain || b.verifiedComplete || b.isCustom).length;
-
-    host.innerHTML = `
-      <div class="universe-stage-banner">
-        <div class="featured-eyebrow">Helix Universe · Literary Constellations</div>
-        <h1 class="section-heading-lg" style="color:var(--stage-text);">World Literature Atlas</h1>
-        <p class="welcome-sub" style="margin-top:0.45rem;">Trace ideas across continents, centuries, and philosophical movements — showing ${matching.length} authentic catalog titles (${fullTextCount} complete open volumes).</p>
-        <div class="filters-row" style="margin-top:1.15rem;">
-          ${continents.map((c) => `<button type="button" class="filter-chip ${App.activeUniverseContinent === c ? 'active' : ''}" data-cont="${escapeHtml(c)}" onclick="HelixApp.renderUniversePage(this.dataset.cont, undefined)">${escapeHtml(c === 'All' ? 'All Regions' : c)}</button>`).join('')}
-        </div>
-        <div class="filters-row" style="margin-top:0.55rem;">
-          ${eras.map((e) => `<button type="button" class="filter-chip ${App.activeUniverseEra === e.id ? 'active' : ''}" data-era="${escapeHtml(e.id)}" onclick="HelixApp.renderUniversePage(undefined, this.dataset.era)">${escapeHtml(e.label)}</button>`).join('')}
-        </div>
-      </div>
-
-      <section class="shelf-section">
-        <div class="section-header">
-          <div>
-            <h2 class="section-heading">${escapeHtml(App.activeUniverseContinent === 'All' ? 'All Regions' : App.activeUniverseContinent)} · ${escapeHtml(eraDef.label)}</h2>
-            <p class="v3-section-sub">${matching.length} matching edition${matching.length === 1 ? '' : 's'} in verified catalogue</p>
-          </div>
-          <button type="button" class="section-link" onclick="HelixApp.openGlobalSearch()">Search Worldwide Libraries →</button>
-        </div>
-        <div class="books-grid">
-          ${matching.length ? matching.map(App.renderBookCard).join('') : '<div class="editorial-card" style="grid-column:1/-1;">No catalog works match this continent and era combination yet. Try another region or query Global Search.</div>'}
-        </div>
-      </section>
-    `;
-    App.observeLazyCardCovers();
+    if (global.HelixUniverse && typeof global.HelixUniverse.render === 'function') {
+      const focusId = App.activeUniverseFocusId || '';
+      App.activeUniverseFocusId = '';
+      global.HelixUniverse.render(host, {
+        continent: App.activeUniverseContinent,
+        era: App.activeUniverseEra,
+        focusBookId: focusId || undefined
+      });
+    }
   };
 
   // ── ⌘K COMMAND PALETTE (Accessible Keyboard Navigation) ──
