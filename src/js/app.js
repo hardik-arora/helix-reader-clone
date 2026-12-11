@@ -244,7 +244,7 @@
 
   const HASH_ROUTES = new Set([
     'home', 'discover', 'universe', 'browse', 'library', 'continue',
-    'favorites', 'collections', 'activity', 'passport', 'importer', 'vault', 'tools', 'settings', 'developer', 'auth'
+    'favorites', 'collections', 'activity', 'wrapped', 'passport', 'importer', 'vault', 'tools', 'settings', 'developer', 'auth'
   ]);
 
   // ── Navigation Router ──
@@ -288,6 +288,7 @@
     if (pageId === 'favorites') App.renderFavoritesPage();
     if (pageId === 'collections') App.renderCollectionsPage();
     if (pageId === 'activity') App.renderActivityPage();
+    if (pageId === 'wrapped' && global.HelixWrapped) global.HelixWrapped.render();
     if (pageId === 'passport' && global.HelixPassport) global.HelixPassport.render();
     if (pageId === 'vault' && global.HelixVault) global.HelixVault.render();
     if (pageId === 'settings') App.renderSettingsPage();
@@ -2257,6 +2258,7 @@
         { label: 'Browse Books & Global Search', tag: 'Page', run: () => App.openGlobalSearch() },
         { label: 'My Library & Personal Shelves', tag: 'Page', run: () => App.navigate('library') },
         { label: 'Reading Activity & Streaks', tag: 'Page', run: () => App.navigate('activity') },
+        { label: 'Reading Wrapped · Monthly & Annual Summary', tag: 'Page', run: () => App.navigate('wrapped') },
         { label: 'Reading Passport · World Literature Map', tag: 'Page', run: () => App.navigate('passport') },
         { label: 'Knowledge Vault · Private Notes & Graph', tag: 'Page', run: () => App.navigate('vault') },
         { label: 'Import Personal EPUB / PDF / TXT', tag: 'Action', run: () => App.navigate('importer') },
