@@ -266,6 +266,15 @@ test.describe('Helix Reader — HELIX BEYOND THE PAGE Visual & 3D Asset Verifica
       await page.screenshot({ path: shot });
     }
 
+    // Mobile 390x844 Book Details 3D showcase check
+    await page.evaluate(() => window.HelixApp.openBookDetails('RES-FIC-0020'));
+    await page.waitForSelector('#book-page.active');
+    await page.waitForSelector('#detail-3d-tome canvas.helix-3d-canvas[data-cover-loaded="1"]', { timeout: 12000 });
+    await page.waitForTimeout(350);
+    const detailMobOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(detailMobOverflow, 'Mobile overflow on book details').toBe(false);
+    await page.screenshot({ path: 'docs/screenshots/v3_beyond_book_details_mobile.png', fullPage: true });
+
     expect(errors).toEqual([]);
   });
 });

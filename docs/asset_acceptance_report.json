@@ -1,5 +1,5 @@
 {
-  "testedAt": "2026-12-17T20:12:00.091Z",
+  "testedAt": "2026-12-17T20:24:11.491Z",
   "subpathBaseUrl": "http://127.0.0.1:4173/helix-reader-clone/",
   "subpathFetchResults": [
     {
@@ -630,76 +630,6 @@
   ],
   "cdpLocalFailures": [],
   "externalCorsBlocked": [
-    {
-      "url": "https://archive.org/download/m_covers_0011/m_covers_0011_51.zip/0011510587-M.jpg",
-      "errorText": "net::ERR_NETWORK_CHANGED",
-      "type": "Image"
-    },
-    {
-      "url": "https://archive.org/download/m_covers_0008/m_covers_0008_27.zip/0008272336-M.jpg",
-      "errorText": "net::ERR_NETWORK_CHANGED",
-      "type": "Image"
-    },
-    {
-      "url": "https://archive.org/download/m_covers_0012/m_covers_0012_47.zip/0012474938-M.jpg",
-      "errorText": "net::ERR_NETWORK_CHANGED",
-      "type": "Image"
-    },
-    {
-      "url": "https://archive.org/download/m_covers_0010/m_covers_0010_54.zip/0010544254-M.jpg",
-      "errorText": "net::ERR_NETWORK_CHANGED",
-      "type": "Image"
-    },
-    {
-      "url": "https://archive.org/download/m_covers_0010/m_covers_0010_69.zip/0010691217-M.jpg",
-      "errorText": "net::ERR_NETWORK_CHANGED",
-      "type": "Image"
-    },
-    {
-      "url": "https://archive.org/download/m_covers_0015/m_covers_0015_22.zip/0015220283-M.jpg",
-      "errorText": "net::ERR_NETWORK_CHANGED",
-      "type": "Image"
-    },
-    {
-      "url": "https://archive.org/download/m_covers_0013/m_covers_0013_02.zip/0013028138-M.jpg",
-      "errorText": "net::ERR_NETWORK_CHANGED",
-      "type": "Image"
-    },
-    {
-      "url": "https://archive.org/download/m_covers_0012/m_covers_0012_07.zip/0012076195-M.jpg",
-      "errorText": "net::ERR_NETWORK_CHANGED",
-      "type": "Image"
-    },
-    {
-      "url": "https://archive.org/download/m_covers_0013/m_covers_0013_32.zip/0013322313-M.jpg",
-      "errorText": "net::ERR_NETWORK_CHANGED",
-      "type": "Image"
-    },
-    {
-      "url": "https://archive.org/download/m_covers_0008/m_covers_0008_77.zip/0008775559-M.jpg",
-      "errorText": "net::ERR_NETWORK_CHANGED",
-      "type": "Image"
-    },
-    {
-      "url": "https://ia600505.us.archive.org/view_archive.php?archive=/10/items/m_covers_0011/m_covers_0011_24.zip&file=0011248037-M.jpg",
-      "errorText": "net::ERR_NETWORK_CHANGED",
-      "type": "Image"
-    },
-    {
-      "url": "https://ia601601.us.archive.org/view_archive.php?archive=/25/items/m_covers_0014/m_covers_0014_37.zip&file=0014377522-M.jpg",
-      "errorText": "net::ERR_NETWORK_CHANGED",
-      "type": "Image"
-    },
-    {
-      "url": "https://ia800505.us.archive.org/view_archive.php?archive=/5/items/m_covers_0012/m_covers_0012_72.zip&file=0012726168-M.jpg",
-      "errorText": "net::ERR_NETWORK_CHANGED",
-      "type": "Image"
-    },
-    {
-      "url": "https://ia800505.us.archive.org/view_archive.php?archive=/35/items/l_covers_0014/l_covers_0014_34.zip&file=0014348537-L.jpg",
-      "errorText": "net::ERR_NETWORK_CHANGED",
-      "type": "Fetch"
-    },
     {
       "url": "https://directory.doabooks.org/rest/search?query=zzznonexistentbook999&expand=metadata",
       "errorText": "net::ERR_FAILED",

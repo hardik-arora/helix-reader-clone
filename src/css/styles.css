@@ -1943,6 +1943,20 @@ mark.helix-hl-pink   { background: rgba(236, 72, 153, 0.3); }
   color: var(--text2);
 }
 .btn-group-btn.active, .btn-group-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.reader-shell .btn-group-btn.active {
+  background: var(--accent);
+  color: var(--r-page, #fdfaf2);
+  border-color: var(--accent);
+}
+.reader-shell.reader-surface-midnight .btn-group-btn.active,
+.reader-shell.reader-surface-charcoal .btn-group-btn.active,
+.reader-shell.reader-surface-forest .btn-group-btn.active,
+.reader-shell.reader-surface-sage .btn-group-btn.active,
+.reader-shell.reader-surface-oled .btn-group-btn.active,
+.reader-shell.reader-surface-highcontrast .btn-group-btn.active {
+  color: #08120d;
+}
+.font-config-panel-head { color: var(--text); }
 
 .reader-theme-swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; margin-top: 0.3rem; }
 .reader-theme-swatch { padding: 0.42rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border); font-size: 0.74rem; font-weight: 700; }
@@ -4673,10 +4687,17 @@ body:not(.reader-open) .status-tag.preview {
 .detail-secondary-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem;
+  align-items: center;
+  gap: 0.38rem;
   margin-top: 0.85rem;
   padding-top: 0.85rem;
   border-top: 1px solid rgba(214, 177, 106, 0.16);
+}
+.detail-secondary-actions .btn-sm,
+.detail-secondary-actions .editorial-select {
+  padding: 0.34rem 0.66rem;
+  font-size: 0.76rem;
+  line-height: 1.2;
 }
 .detail-tech-accordion {
   margin-top: 1.15rem;
