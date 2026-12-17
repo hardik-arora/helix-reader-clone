@@ -2005,7 +2005,12 @@
         <div class="detail-cover-col">
           <img id="detail-cover-img" style="display:none;" src="${cover}" alt="Cover of ${escapeHtml(book.title)}" data-book-id="${escapeHtml(book.id)}" data-size="L" data-isbn="${escapeHtml(book.isbn || '')}" data-title="${escapeHtml(book.title)}" data-author="${escapeHtml(book.author)}" data-topic="${escapeHtml(book.topic)}" onload="HelixAPI.onCoverLoad(this)" onerror="HelixAPI.onCoverError(this)" />
           <div id="detail-3d-tome" class="detail-3d-tome detail-3d-showcase" title="Drag to orbit 3D hardcover edition"></div>
-          <div class="detail-3d-hint">Interactive 3D Edition · Drag to Rotate Spine &amp; Edges</div>
+          <div class="detail-3d-controls" role="group" aria-label="Rotate 3D hardcover inspection angle">
+            <button type="button" class="filter-chip detail-angle-btn active" onclick="HelixApp.setDetail3DAngle(-0.42, 0.08, this)">Front Cover</button>
+            <button type="button" class="filter-chip detail-angle-btn" onclick="HelixApp.setDetail3DAngle(1.18, 0.06, this)">Spine Craft</button>
+            <button type="button" class="filter-chip detail-angle-btn" onclick="HelixApp.setDetail3DAngle(-1.22, 0.06, this)">Paper Edges</button>
+          </div>
+          <div class="detail-3d-hint">Drag anywhere on the tome to rotate 360°</div>
           <span class="status-tag ${book.public_domain || book.isCustom ? '' : 'preview'}" style="font-size:0.74rem; padding:0.25rem 0.7rem;">
             ${escapeHtml(copyrightInfo)}
           </span>
@@ -2228,10 +2233,21 @@
         coverUrl: cover,
         title: book.title,
         author: book.author
+      }).then((h) => {
+        App._detail3dHandle = h;
       });
     };
     if (global.Helix3D) mountDetail3D();
     else window.addEventListener('helix-3d-ready', mountDetail3D, { once: true });
+  };
+
+  App.setDetail3DAngle = function (ry, rx, btnEl) {
+    if (App._detail3dHandle && typeof App._detail3dHandle.setAngle === 'function') {
+      App._detail3dHandle.setAngle(ry, rx);
+    }
+    if (btnEl && btnEl.parentElement) {
+      btnEl.parentElement.querySelectorAll('.detail-angle-btn').forEach((b) => b.classList.toggle('active', b === btnEl));
+    }
   };
 
   App.launchBookWithTransition = function (bookId) {

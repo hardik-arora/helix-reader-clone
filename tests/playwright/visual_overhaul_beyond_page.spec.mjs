@@ -64,8 +64,12 @@ test.describe('Helix Reader — HELIX BEYOND THE PAGE Visual & 3D Asset Verifica
     // Book Details 3D Edition Viewer Showcase
     await page.evaluate(() => window.HelixApp.openBookDetails('RES-FIC-0020'));
     await page.waitForSelector('#book-page.active');
-    await page.waitForSelector('#detail-3d-tome canvas.helix-3d-canvas[data-ready="1"]', { timeout: 10000 });
-    await page.waitForTimeout(450);
+    await page.waitForSelector('#detail-3d-tome canvas.helix-3d-canvas[data-cover-loaded="1"]', { timeout: 12000 });
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: 'docs/screenshots/v3_beyond_book_details_desktop.png', fullPage: true });
+    // Test rotating 3D edition between Cover / Spine / Paper Edges
+    await page.locator('#book-detail-target button:has-text("Spine Craft")').click();
+    await page.locator('#book-detail-target button:has-text("Front Cover")').click();
     const detailCheck = await page.evaluate(() => {
       const box = document.querySelector('#detail-3d-tome canvas.helix-3d-canvas')?.getBoundingClientRect();
       const auraBg = getComputedStyle(document.querySelector('#book-detail-target .detail-atelier-aura')).backgroundImage;
@@ -87,7 +91,6 @@ test.describe('Helix Reader — HELIX BEYOND THE PAGE Visual & 3D Asset Verifica
     expect(detailCheck.accordionClosedByDefault).toBe(true);
     expect(detailCheck.hasFolioSheet).toBe(true);
     expect(detailCheck.quizBadges).toBeGreaterThanOrEqual(2);
-    await page.screenshot({ path: 'docs/screenshots/v3_beyond_book_details_desktop.png', fullPage: false });
 
     // Expand technical bibliography accordion cleanly and verify full metadata cells reveal
     await page.locator('#book-detail-target .detail-tech-summary').click();

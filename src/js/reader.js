@@ -333,6 +333,8 @@
     document.querySelectorAll('[data-reader-env]').forEach((el) => {
       el.classList.toggle('active', el.dataset.readerEnv === (prefs.environment || 'none'));
     });
+    const envSel = document.getElementById('reader-env-quick-select');
+    if (envSel) envSel.value = prefs.environment || 'none';
     document.querySelectorAll('[data-reader-font]').forEach((el) => {
       el.classList.toggle('active', el.dataset.readerFont === prefs.fontFamily);
     });

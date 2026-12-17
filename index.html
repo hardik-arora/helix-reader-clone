@@ -803,15 +803,38 @@
           </div>
 
           <div class="reader-controls">
-            <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-search-drawer')" title="Search in book" aria-label="Search inside book">🔍</button>
-            <button class="reader-btn" id="reader-bookmark-btn" onclick="HelixReader.toggleBookmark()" title="Bookmark chapter" aria-label="Bookmark current chapter">🔖</button>
-            <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-notes-drawer')" title="Bookmarks &amp; Notes" aria-label="Open bookmarks and notes">📝</button>
-            <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-assist-drawer')" title="Reading Companion (Summary, Vocab, Characters, Quiz)" aria-label="Open Study Companion">✨</button>
-            <button class="reader-btn" onclick="HelixReader.toggleAudioBar()" title="Narration &amp; Soundscapes" aria-label="Open narration and soundscapes">🔊</button>
+            <select id="reader-env-quick-select" class="reader-env-select" aria-label="Reading environment atmosphere" title="Switch Reading Environment" onchange="HelixReader.setEnvironment(this.value)">
+              <option value="none">Env: Clean Desk</option>
+              <option value="rainy-window">Env: Rainy Window</option>
+              <option value="fireplace-study">Env: Fireplace Study</option>
+              <option value="moonlit-room">Env: Moonlit Room</option>
+              <option value="distraction-free">Env: Distraction-Free</option>
+            </select>
+            <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-search-drawer')" title="Search in book" aria-label="Search inside book">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            </button>
+            <button class="reader-btn" id="reader-bookmark-btn" onclick="HelixReader.toggleBookmark()" title="Bookmark chapter" aria-label="Bookmark current chapter">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg>
+            </button>
+            <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-notes-drawer')" title="Bookmarks &amp; Notes" aria-label="Open bookmarks and notes">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </button>
+            <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-assist-drawer')" title="Reading Companion (Summary, Vocab, Characters, Quiz)" aria-label="Open Study Companion">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.9 4.5L18.5 9l-4.6 1.5L12 15l-1.9-4.5L5.5 9l4.6-1.5Z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9Z"/></svg>
+            </button>
+            <button class="reader-btn" onclick="HelixReader.toggleAudioBar()" title="Narration &amp; Soundscapes" aria-label="Open narration and soundscapes">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+            </button>
             <button class="reader-btn" onclick="HelixReader.toggleFontConfig()" title="Typography &amp; Surface" aria-label="Typography and reading theme settings">Aa</button>
-            <button class="reader-btn" onclick="HelixTools.openCitationModal()" title="Cite" aria-label="Academic citation generator">📜</button>
-            <button class="reader-btn" id="reader-easy-mode-btn" onclick="HelixReader.toggleEasyMode()" title="Focus Mode" aria-label="Toggle focus mode">👁️</button>
-            <button class="reader-btn" id="reader-fullscreen-btn" onclick="HelixReader.toggleFullscreen()" title="Fullscreen (F)" aria-label="Toggle fullscreen">⛶</button>
+            <button class="reader-btn" onclick="HelixTools.openCitationModal()" title="Cite" aria-label="Academic citation generator">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            </button>
+            <button class="reader-btn" id="reader-easy-mode-btn" onclick="HelixReader.toggleEasyMode()" title="Focus Mode" aria-label="Toggle focus mode">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+            <button class="reader-btn" id="reader-fullscreen-btn" onclick="HelixReader.toggleFullscreen()" title="Fullscreen (F)" aria-label="Toggle fullscreen">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+            </button>
           </div>
         </div>
 

@@ -4558,7 +4558,7 @@ body:not(.reader-open) .status-tag.preview {
 .detail-atelier-vignette {
   position: absolute;
   inset: 0;
-  background: linear-gradient(104deg, rgba(5, 14, 10, 0.92) 0%, rgba(6, 17, 12, 0.85) 56%, rgba(5, 14, 10, 0.72) 100%);
+  background: linear-gradient(100deg, rgba(5, 14, 10, 0.72) 0%, rgba(6, 17, 12, 0.88) 44%, rgba(6, 17, 12, 0.94) 100%);
   pointer-events: none;
   z-index: 1;
 }
@@ -4579,8 +4579,19 @@ body:not(.reader-open) .status-tag.preview {
   transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
 }
 .detail-3d-showcase.is-opening-book {
-  transform: scale(1.12) rotateY(-14deg);
-  opacity: 0.25;
+  transform: perspective(1000px) scale(1.12) rotateY(-22deg);
+  opacity: 0.22;
+}
+.detail-3d-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.38rem;
+  margin-top: -0.25rem;
+}
+.detail-angle-btn {
+  padding: 0.22rem 0.62rem;
+  font-size: 0.72rem;
 }
 .detail-3d-hint {
   font-size: 0.66rem;
@@ -4862,32 +4873,64 @@ body:not(.reader-open) .status-tag.preview {
 }
 
 /* Physical Codex Double Spread Curvature & Natural Center Spine Shadow */
+/* Book-Opening Curtain 3D Cover Swing */
+.reader-opening-curtain.is-visible .reader-opening-cover {
+  animation: curtainCoverOpen 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: left center;
+}
+@keyframes curtainCoverOpen {
+  0% { transform: perspective(900px) rotateY(0deg) scale(0.95); }
+  55% { transform: perspective(900px) rotateY(-28deg) scale(1.03); }
+  100% { transform: perspective(900px) rotateY(-56deg) scale(1.05); opacity: 0.45; }
+}
+
+.reader-env-select {
+  height: 32px;
+  padding: 0 0.55rem;
+  border-radius: 7px;
+  border: 1px solid var(--r-border, var(--border));
+  background: transparent;
+  color: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.reader-shell.reader-env-rainy-window .reader-env-select,
+.reader-shell.reader-env-fireplace-study .reader-env-select,
+.reader-shell.reader-env-moonlit-room .reader-env-select {
+  border-color: rgba(214, 177, 106, 0.35);
+  background: rgba(8, 18, 14, 0.65);
+  color: #f4eee1;
+}
+
 @media (min-width: 980px) {
   .reader-viewport.is-double-spread {
     background-image:
       linear-gradient(
         90deg,
-        rgba(0, 0, 0, 0.04) 0%,
-        rgba(255, 255, 255, 0.06) 22%,
+        rgba(0, 0, 0, 0.045) 0%,
+        rgba(255, 255, 255, 0.08) 22%,
         rgba(0, 0, 0, 0) 44%,
-        rgba(0, 0, 0, 0.09) 49.5%,
-        rgba(0, 0, 0, 0.16) 50%,
-        rgba(0, 0, 0, 0.09) 50.5%,
+        rgba(0, 0, 0, 0.095) 49.4%,
+        rgba(0, 0, 0, 0.2) 50%,
+        rgba(0, 0, 0, 0.095) 50.6%,
         rgba(0, 0, 0, 0) 56%,
-        rgba(255, 255, 255, 0.06) 78%,
-        rgba(0, 0, 0, 0.05) 100%
+        rgba(255, 255, 255, 0.08) 78%,
+        rgba(0, 0, 0, 0.055) 100%
       );
     box-shadow:
-      0 2px 0 rgba(215, 206, 188, 0.72),
-      0 5px 0 rgba(24, 19, 13, 0.14),
-      0 9px 0 rgba(195, 184, 164, 0.55),
-      0 30px 68px rgba(0, 0, 0, 0.28);
+      0 0 0 1px rgba(96, 72, 42, 0.32),
+      0 4px 0 rgba(218, 209, 190, 0.9),
+      0 7px 0 rgba(196, 185, 164, 0.8),
+      0 10px 0 #2b1d14,
+      0 11px 0 rgba(214, 177, 106, 0.45),
+      0 34px 72px rgba(0, 0, 0, 0.36);
   }
   .reader-viewport.is-double-spread .reader-double-columns::after {
-    width: 26px;
-    background: linear-gradient(90deg, transparent 0%, rgba(28, 22, 15, 0.12) 50%, transparent 100%);
-    border-left: 1px solid rgba(130, 102, 56, 0.22);
-    opacity: 0.9;
+    width: 30px;
+    background: linear-gradient(90deg, transparent 0%, rgba(28, 22, 15, 0.14) 50%, transparent 100%);
+    border-left: 1px solid rgba(130, 102, 56, 0.26);
+    opacity: 0.92;
   }
 }
 

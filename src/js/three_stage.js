@@ -121,12 +121,17 @@ function makeEngravedCoverTexture(title, author, accentHex = '#c6a464') {
   return tex;
 }
 
-function tryLoadCoverTexture(coverUrl, title, author) {
+const coverBitmapCache = new Map();
+
+async function tryLoadCoverTexture(coverUrl, title, author) {
   const fallback = makeEngravedCoverTexture(title, author);
   if (!coverUrl || String(coverUrl).startsWith('data:image/svg')) {
-    return Promise.resolve(fallback);
+    return fallback;
   }
-  return new Promise((resolve) => {
+  if (coverBitmapCache.has(coverUrl)) {
+    return coverBitmapCache.get(coverUrl);
+  }
+  const loadViaImg = () => new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
@@ -138,6 +143,7 @@ function tryLoadCoverTexture(coverUrl, title, author) {
         ctx.drawImage(img, 0, 0, 512, 768);
         const tex = new THREE.CanvasTexture(c);
         tex.colorSpace = THREE.SRGBColorSpace;
+        coverBitmapCache.set(coverUrl, tex);
         resolve(tex);
       } catch (_) {
         resolve(fallback);
@@ -146,6 +152,42 @@ function tryLoadCoverTexture(coverUrl, title, author) {
     img.onerror = () => resolve(fallback);
     img.src = coverUrl;
   });
+
+  try {
+    // Bypass any non-CORS HTTP image cache entries poisoned by card <img> tags
+    const res = await fetch(coverUrl, { mode: 'cors', cache: 'no-store' });
+    if (res.ok) {
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const tex = await new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 768;
+            const ctx = c.getContext('2d');
+            ctx.drawImage(img, 0, 0, 512, 768);
+            const t = new THREE.CanvasTexture(c);
+            t.colorSpace = THREE.SRGBColorSpace;
+            URL.revokeObjectURL(objUrl);
+            coverBitmapCache.set(coverUrl, t);
+            resolve(t);
+          } catch (_) {
+            URL.revokeObjectURL(objUrl);
+            resolve(fallback);
+          }
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(objUrl);
+          resolve(fallback);
+        };
+        img.src = objUrl;
+      });
+      return tex;
+    }
+  } catch (_) {}
+  return loadViaImg();
 }
 
 function createRenderer(container) {
@@ -268,7 +310,10 @@ async function mountBookShowcase(containerEl, opts = {}) {
         coverMesh.material.needsUpdate = true;
         renderer.render(scene, camera);
       }
-    }).catch(() => {});
+      if (!stopped) renderer.domElement.dataset.coverLoaded = '1';
+    }).catch(() => {
+      if (!stopped) renderer.domElement.dataset.coverLoaded = '1';
+    });
   } catch (_) {
     renderer.dispose();
     return null;
@@ -343,6 +388,10 @@ async function mountBookShowcase(containerEl, opts = {}) {
   tick();
 
   const handle = {
+    setAngle: (ry, rx = 0.08) => {
+      targetRotY = Number(ry);
+      targetRotX = Number(rx);
+    },
     updateBook: async (newUrl, newTitle, newAuthor) => {
       if (!coverMesh) return;
       const nextTex = await tryLoadCoverTexture(newUrl, newTitle, newAuthor);
