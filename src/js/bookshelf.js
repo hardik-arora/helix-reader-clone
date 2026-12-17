@@ -7,11 +7,14 @@
 (function (global) {
   'use strict';
 
-  const { escapeHtml } = global.HelixSecurity;
+  const { escapeHtml, sanitizeUrl } = global.HelixSecurity;
 
   const UI = {
     filterQuery: '',
     renamingColId: '',
+    selectedWoodBookId: '',
+    showWoodShelf: true,
+    _woodHandle: null,
     lastPayload: null,
     offlineCache: null
   };
@@ -123,6 +126,68 @@
     `;
   }
 
+  function renderIllustratedEmptySvg() {
+    return `
+      <svg class="bs-empty-svg" viewBox="0 0 120 56" width="84" height="40" aria-hidden="true">
+        <path d="M12 44 H108" stroke="rgba(214,177,106,0.45)" stroke-width="2" stroke-linecap="round"/>
+        <rect x="26" y="14" width="10" height="28" rx="1.5" fill="rgba(61,155,114,0.22)" stroke="rgba(214,177,106,0.45)" stroke-width="1"/>
+        <rect x="38" y="10" width="11" height="32" rx="1.5" fill="rgba(214,177,106,0.16)" stroke="rgba(214,177,106,0.55)" stroke-width="1"/>
+        <path d="M58 40 C65 36 74 36 80 40 L80 22 C74 18 65 18 58 22 Z" fill="rgba(245,239,226,0.08)" stroke="rgba(214,177,106,0.5)" stroke-width="1.2"/>
+        <path d="M80 40 C86 36 95 36 102 40 L102 22 C95 18 86 18 80 22 Z" fill="rgba(245,239,226,0.08)" stroke="rgba(214,177,106,0.5)" stroke-width="1.2"/>
+      </svg>
+    `;
+  }
+
+  function renderWoodSpotlightHtml(allUniqueBooks) {
+    const app = getApp();
+    if (!app) return '';
+    const book = allUniqueBooks.find((b) => b.id === UI.selectedWoodBookId) || allUniqueBooks[0];
+    if (!book) {
+      return `
+        <div class="bs-wood-empty-spotlight">
+          <div class="home-chapter-eyebrow">Empty Reading Room</div>
+          <h3 style="font-family:var(--heading-font); font-size:1.45rem; color:#f9f4e8;">Begin Your Walnut Shelf</h3>
+          <p style="font-size:0.84rem; color:var(--text2); margin:0.35rem 0 0.85rem;">Add curated editions from Discover or place a volume from the quick catalog selector below to populate your interactive 3D bookshelf.</p>
+          <button type="button" class="btn-primary btn-sm" onclick="HelixApp.navigate('discover')">Discover Literature →</button>
+        </div>
+      `;
+    }
+    const safeId = escapeHtml(book.id);
+    const pct = (app.state.progress && Number(app.state.progress[book.id])) || 0;
+    const cover = global.HelixAPI ? global.HelixAPI.resolveCoverUrl(book, 'M') : '';
+    const fb = global.HelixSecurity.getFallbackCoverSvg(book.title, book.author, book.genre || book.topic);
+    const cols = (app.state && app.state.collections) || [];
+    return `
+      <div class="bs-wood-spotlight-card" id="bs-wood-spotlight">
+        <div class="bs-wood-spot-cover" style="background-image:url('${fb}'); background-size:cover; background-position:center;">
+          ${cover && !String(cover).startsWith('data:image/svg')
+            ? `<img src="${sanitizeUrl(cover)}" alt="Cover of ${escapeHtml(book.title)}" style="width:100%; height:100%; object-fit:cover; display:block; border-radius:7px;" onload="if(!this.naturalWidth || this.naturalWidth<=12) this.style.display='none'" onerror="this.style.display='none'" />`
+            : ''}
+        </div>
+        <div style="flex:1; min-width:0;">
+          <div class="home-chapter-eyebrow" style="margin-bottom:0.15rem;">Selected Shelf Edition · ${pct}% Read</div>
+          <h3 style="font-family:var(--heading-font); font-size:1.38rem; line-height:1.15; color:#faf5ea;">${escapeHtml(book.title)}</h3>
+          <div style="font-size:0.82rem; color:var(--text2); margin-top:0.15rem;">by ${escapeHtml(book.author)}</div>
+          <div class="progress-track" style="height:4px; margin:0.55rem 0;"><div class="progress-fill" style="width:${pct}%"></div></div>
+          <div style="display:flex; flex-wrap:wrap; gap:0.45rem; margin-top:0.55rem;">
+            <button type="button" class="btn-primary btn-sm" onclick="HelixReader.openBook('${safeId}')">Read Now</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="HelixApp.openBookDetails('${safeId}')">Open Details</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="HelixApp.toggleCompleted('${safeId}'); HelixBookshelf.renderOverview();">Mark Done</button>
+            <select class="editorial-select bs-move-select" aria-label="Organize selected 3D shelf book"
+              onchange="HelixBookshelf.handleMoveSelect('${safeId}', this.value, '', ''); this.value='';">
+              <option value="">Move to Shelf ▾</option>
+              <option value="shelf:reading">→ Currently Reading</option>
+              <option value="shelf:want">→ Want to Read</option>
+              <option value="shelf:completed">→ Completed (100%)</option>
+              <option value="shelf:favorites">★ Add to Favorites</option>
+              ${cols.length ? cols.map((c) => `<option value="col:${escapeHtml(c.id)}">+ ${escapeHtml(c.name)}</option>`).join('') : ''}
+            </select>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   function renderShelfTierHtml({ id, title, subtitle, books, shelfKey, emptyText, isLocalOnly = false }) {
     const droppable = !['downloaded', 'custom'].includes(shelfKey);
     const dropAttrs = droppable
@@ -144,7 +209,7 @@
         </div>
         ${books.length
           ? `<div class="bs-books-rail">${books.map((b) => renderVisualShelfBookTile(b, { shelf: shelfKey })).join('')}</div>`
-          : `<div class="bs-empty-shelf">${escapeHtml(emptyText)}</div>`}
+          : `<div class="bs-empty-shelf bs-empty-illustrated">${renderIllustratedEmptySvg()}<span>${escapeHtml(emptyText)}</span></div>`}
         <div class="bs-shelf-ledge" aria-hidden="true"></div>
       </section>
     `;
@@ -190,6 +255,15 @@
     const collections = st.collections || [];
     const quickPool = app.masterBooks.slice(0, 12);
 
+    const uniqueWoodMap = new Map();
+    [...readingBooks, ...wantBooks, ...completedBooks, ...favBooks, ...downloadedBooks, ...customBooks].forEach((b) => {
+      if (b && b.id && !uniqueWoodMap.has(b.id)) uniqueWoodMap.set(b.id, b);
+    });
+    const allWoodBooks = Array.from(uniqueWoodMap.values());
+    if (allWoodBooks.length && (!UI.selectedWoodBookId || !uniqueWoodMap.has(UI.selectedWoodBookId))) {
+      UI.selectedWoodBookId = allWoodBooks[0].id;
+    }
+
     const shelfMatrix = [
       { key: 'reading', label: 'Currently Reading', count: readingBooks.length, sub: 'Drop to start reading', droppable: true },
       { key: 'want', label: 'Want to Read', count: wantBooks.length, sub: 'Drop to queue next', droppable: true },
@@ -200,16 +274,18 @@
     ];
 
     host.innerHTML = `
-      <div class="universe-stage-banner bs-hero-banner" style="margin-bottom:1.15rem;">
-        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:1rem;">
+      <div class="universe-stage-banner bs-hero-banner bs-reading-room-banner" style="margin-bottom:1.15rem;">
+        <div class="bs-salon-art" aria-hidden="true"></div>
+        <div style="position:relative; z-index:2; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:1rem;">
           <div>
-            <div class="featured-eyebrow">Smart Bookshelf · Visual Library &amp; Cloud Sync</div>
+            <div class="featured-eyebrow">Smart Bookshelf · 3D Reading Room &amp; Cloud Sync</div>
             <h2 class="section-heading-lg" style="color:var(--stage-text);">Curate Your Reading Room</h2>
             <p class="welcome-sub" style="margin-top:0.25rem;">
-              Drag book cards onto any shelf or custom collection, or use the Move menu for instant keyboard and touch organization.
+              Inspect your bound editions on a 3D walnut shelf, drag cards across reading tiers, or use Move menus on touch devices.
             </p>
           </div>
           <div style="display:flex; flex-wrap:wrap; gap:0.55rem; align-items:center;">
+            <button type="button" class="filter-chip ${UI.showWoodShelf ? 'active' : ''}" id="bs-toggle-wood-btn" onclick="HelixBookshelf.toggleWoodShelf()">${UI.showWoodShelf ? '🪵 3D Walnut Shelf: On' : '🪵 Show 3D Walnut Shelf'}</button>
             <span class="bs-sync-pill ${syncInfo.cls}" id="bs-sync-status">${escapeHtml(syncInfo.text)}</span>
             ${global.HelixFirebase?.getStatus?.()?.signedIn
               ? `<button type="button" class="btn-secondary btn-sm" id="bs-sync-now-btn" onclick="HelixBookshelf.syncNow()">↻ Sync Shelves</button>`
@@ -217,6 +293,26 @@
           </div>
         </div>
       </div>
+
+      ${UI.showWoodShelf ? `
+        <section class="bs-wooden-room-wrap editorial-card" id="bs-wooden-room-section" aria-label="Interactive 3D Walnut Reading Room Bookshelf">
+          <div class="bs-wooden-room-grid">
+            <div class="bs-wooden-canvas-col">
+              ${allWoodBooks.length
+                ? `<div id="bs-wooden-stage" class="bs-wooden-stage" title="Drag to pan · Click any book spine to pull volume forward"></div>
+                   <div class="bs-wooden-caption">Click any book spine on the walnut bookcase to draw it forward · Real saved books only (${allWoodBooks.length} shelved)</div>`
+                : `<div class="bs-wooden-empty-visual">
+                     <img src="src/assets/images/library-cathedral.jpg" alt="" class="bs-wooden-empty-img" loading="lazy" />
+                     <div class="bs-wooden-empty-scrim" aria-hidden="true"></div>
+                     <div class="bs-wooden-empty-label">No volumes placed in your personal reading room yet.</div>
+                   </div>`}
+            </div>
+            <div class="bs-wooden-inspector-col" id="bs-wood-spotlight-host">
+              ${renderWoodSpotlightHtml(allWoodBooks)}
+            </div>
+          </div>
+        </section>
+      ` : ''}
 
       <div class="editorial-card" style="margin-bottom:1.15rem; padding:0.9rem 1.15rem;">
         <div class="bs-toolbar-row" style="display:flex; flex-wrap:wrap; gap:0.65rem; align-items:center; justify-content:space-between;">
@@ -358,14 +454,44 @@
                     </div>
                     ${colBooks.length
                       ? `<div class="bs-col-mini-rail">${colBooks.map((b) => renderVisualShelfBookTile(b, { colId: col.id })).join('')}</div>`
-                      : '<div class="bs-empty-shelf" style="padding:0.9rem;">Drop any book card here to add to this collection.</div>'}
+                      : `<div class="bs-empty-shelf bs-empty-illustrated" style="padding:0.9rem;">${renderIllustratedEmptySvg()}<span>Drop any book card here to add to this collection.</span></div>`}
                   </div>
                 `;
               }).join('')
-            : '<div class="bs-empty-shelf">No custom collections yet. Enter a name above to create your first bookshelf.</div>'}
+            : `<div class="bs-empty-shelf bs-empty-illustrated">${renderIllustratedEmptySvg()}<span>No custom collections yet. Enter a name above to create your first bookshelf.</span></div>`}
         </div>
       </section>
     `;
+
+    if (UI.showWoodShelf && allWoodBooks.length) {
+      const mountWood = () => {
+        const stageEl = document.getElementById('bs-wooden-stage');
+        if (!stageEl || !global.Helix3D || typeof global.Helix3D.mountWoodenBookshelf !== 'function') return;
+        const mapped = allWoodBooks.map((b) => ({
+          id: b.id,
+          title: b.title,
+          author: b.author,
+          coverUrl: global.HelixAPI ? global.HelixAPI.resolveCoverUrl(b, 'M') : ''
+        }));
+        global.Helix3D.mountWoodenBookshelf(stageEl, mapped, {
+          selectedBookId: UI.selectedWoodBookId,
+          onSelectBook: (pickedId) => {
+            UI.selectedWoodBookId = pickedId || (allWoodBooks[0] && allWoodBooks[0].id) || '';
+            const spotHost = document.getElementById('bs-wood-spotlight-host');
+            if (spotHost) spotHost.innerHTML = renderWoodSpotlightHtml(allWoodBooks);
+          }
+        }).then((h) => {
+          UI._woodHandle = h;
+        });
+      };
+      if (global.Helix3D) mountWood();
+      else window.addEventListener('helix-3d-ready', mountWood, { once: true });
+    }
+  }
+
+  function toggleWoodShelf() {
+    UI.showWoodShelf = !UI.showWoodShelf;
+    renderOverview();
   }
 
   function AppVisibleOnOverview() {
@@ -604,6 +730,7 @@
     deleteCollection,
     syncNow,
     setFilter,
+    toggleWoodShelf,
     getSnapshot: () => {
       const app = getApp();
       const st = (app && app.state) || {};

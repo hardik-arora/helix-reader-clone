@@ -30,7 +30,9 @@
       --obs-coral: #f87171;
     }
     body.mon-obsidian {
-      background: var(--obs-bg);
+      background-color: var(--obs-bg);
+      background-image: radial-gradient(rgba(45, 212, 191, 0.055) 1px, transparent 1px);
+      background-size: 24px 24px;
       color: var(--obs-text);
       font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
     }
@@ -39,10 +41,10 @@
     body.mon-obsidian .mon-chart-card,
     body.mon-obsidian .mon-topbar-card,
     body.mon-obsidian .mon-modal-card {
-      background: var(--obs-card);
+      background: rgba(15, 24, 21, 0.94);
       border-color: var(--obs-border);
       color: var(--obs-text);
-      box-shadow: none;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
     }
     body.mon-obsidian .mon-log-stream {
       background: #0a0f0e;
@@ -112,10 +114,12 @@
       display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.8rem; margin-bottom: 1.15rem;
     }
     .mon-kpi-card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 0.85rem 1rem; min-width: 0;
+      background: var(--card); border: 1px solid var(--border); border-top: 2px solid rgba(45, 212, 191, 0.45);
+      border-radius: 12px; padding: 0.9rem 1.05rem; min-width: 0;
     }
     .mon-kpi-val {
-      font-family: 'JetBrains Mono', monospace; font-size: 1.45rem; font-weight: 700; line-height: 1.2; margin-top: 0.25rem;
+      font-family: 'JetBrains Mono', monospace; font-size: 1.48rem; font-weight: 700; line-height: 1.2; margin-top: 0.25rem;
+      font-variant-numeric: tabular-nums;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .mon-kpi-val.is-ok { color: var(--obs-emerald); }
@@ -123,12 +127,16 @@
     .mon-kpi-val.is-warn { color: var(--obs-amber); }
     .mon-kpi-val.is-err { color: var(--obs-coral); }
     body:not(.mon-obsidian) .mon-kpi-val.is-ok { color: #163c30; }
-    .mon-kpi-sub { font-size: 0.72rem; color: var(--text3); margin-top: 0.25rem; }
+    .mon-kpi-sub { font-size: 0.72rem; color: var(--text3); margin-top: 0.25rem; font-variant-numeric: tabular-nums; }
     .mon-charts-grid {
       display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.9rem; margin-bottom: 1.25rem;
     }
     .mon-chart-card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 0.95rem 1.05rem; min-width: 0;
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.1rem; min-width: 0;
+    }
+    .mon-auth-gate-card {
+      border-top: 3px solid var(--obs-gold) !important;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5) !important;
     }
     .mon-chart-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; }
     .mon-chart-title { font-size: 0.84rem; font-weight: 700; }
@@ -220,8 +228,8 @@
       </div>
     </header>
 
-    <section class="editorial-card" id="mon-auth-gate" style="max-width:540px; margin:2.5rem auto; padding:1.75rem; display:none;" aria-label="Observability Access Control">
-      <div class="mon-meta-strip">helix-reader-v2 · Privileged Access Gate</div>
+    <section class="editorial-card mon-auth-gate-card" id="mon-auth-gate" style="max-width:540px; margin:2.5rem auto; padding:1.85rem; display:none;" aria-label="Observability Access Control">
+      <div class="mon-meta-strip">ACCESS_CONTROL // helix-reader-v2 · Privileged Observatory Gate</div>
       <h2 class="section-heading" style="margin-bottom:0.45rem;">🔐 Developer Authorization Required</h2>
       <p class="mon-muted" style="font-size:0.85rem; line-height:1.6; margin-bottom:1rem;">
         Centralized telemetry streams and observability diagnostics are strictly restricted to server-authorized Firebase developer accounts assigned an <code>admin</code> or <code>developer</code> Custom Claim. Client storage flags never grant access.
@@ -497,14 +505,22 @@
         const maxV = Math.max(1, ...vals);
         const w = 300;
         const h = 96;
-        const bw = Math.max(4, (w / Math.max(6, vals.length)) - 3);
+        const slots = Math.max(12, vals.length);
+        const step = w / slots;
+        const bw = Math.max(7, Math.min(20, step - 5));
         const rects = vals.map((v, idx) => {
-          const bh = Math.max(4, (v / maxV) * (h - 16));
-          const x = idx * (w / Math.max(1, vals.length));
-          const y = h - bh - 4;
-          return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${barColor}" fill-opacity="0.85"><title>${v}</title></rect>`;
+          const bh = Math.max(4, (v / maxV) * (h - 18));
+          const x = idx * step + (step - bw) / 2;
+          const y = h - bh - 7;
+          return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${barColor}" fill-opacity="0.88"><title>${v}</title></rect>`;
         }).join('');
-        return `<svg class="mon-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${rects}</svg>`;
+        return `
+          <svg class="mon-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+            <line x1="0" y1="${Math.round(h * 0.28)}" x2="${w}" y2="${Math.round(h * 0.28)}" stroke="rgba(145,161,155,0.16)" stroke-dasharray="3 3" />
+            <line x1="0" y1="${Math.round(h * 0.62)}" x2="${w}" y2="${Math.round(h * 0.62)}" stroke="rgba(145,161,155,0.16)" stroke-dasharray="3 3" />
+            <line x1="0" y1="${h - 7}" x2="${w}" y2="${h - 7}" stroke="rgba(145,161,155,0.32)" stroke-width="1" />
+            ${rects}
+          </svg>`;
       }
 
       function renderCacheChart(hits, misses) {

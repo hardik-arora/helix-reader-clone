@@ -12,31 +12,63 @@
 
   const { escapeHtml, sanitizeUrl } = global.HelixSecurity;
 
-  // Map country pins on Equirectangular-proportioned SVG viewBox (960 x 440)
+  // Accurate Natural Earth geographical coordinates mapped onto Equirectangular SVG viewBox (960 x 440)
+  const geoXY = (lat, lon) => ({
+    lat,
+    lon,
+    x: Number(((lon + 180) / 360 * 960).toFixed(1)),
+    y: Number(((90 - lat) / 180 * 440).toFixed(1))
+  });
+
   const WORLD_LOCATIONS = [
-    { id: 'US', label: 'United States', continent: 'North America', x: 185, y: 156, languages: ['English'] },
-    { id: 'CA', label: 'Canada', continent: 'North America', x: 188, y: 105, languages: ['English', 'French'] },
-    { id: 'LATAM', label: 'Latin America', continent: 'South America', x: 268, y: 298, languages: ['Spanish', 'Portuguese'] },
-    { id: 'UK', label: 'United Kingdom', continent: 'Europe', x: 452, y: 108, languages: ['English'] },
-    { id: 'IE', label: 'Ireland', continent: 'Europe', x: 432, y: 112, languages: ['English'] },
-    { id: 'FR', label: 'France', continent: 'Europe', x: 468, y: 132, languages: ['French'] },
-    { id: 'ES', label: 'Spain', continent: 'Europe', x: 446, y: 152, languages: ['Spanish'] },
-    { id: 'DK', label: 'Denmark', continent: 'Europe', x: 492, y: 96, languages: ['Danish', 'English'] },
-    { id: 'CH', label: 'Switzerland', continent: 'Europe', x: 486, y: 134, languages: ['German', 'French'] },
-    { id: 'DE', label: 'Germany & Austria', continent: 'Europe', x: 504, y: 116, languages: ['German'] },
-    { id: 'NL', label: 'Netherlands', continent: 'Europe', x: 480, y: 112, languages: ['Dutch'] },
-    { id: 'IT', label: 'Italy / Rome', continent: 'Europe', x: 506, y: 154, languages: ['Italian', 'Latin'] },
-    { id: 'RO', label: 'Romania', continent: 'Europe', x: 540, y: 138, languages: ['Romanian', 'English'] },
-    { id: 'GR', label: 'Greece', continent: 'Europe', x: 536, y: 165, languages: ['Greek'] },
-    { id: 'RU', label: 'Russia', continent: 'Europe', x: 615, y: 96, languages: ['Russian'] },
-    { id: 'EG', label: 'Egypt', continent: 'Africa', x: 554, y: 196, languages: ['Greek', 'Arabic'] },
-    { id: 'ZA', label: 'South Africa', continent: 'Africa', x: 542, y: 344, languages: ['English'] },
-    { id: 'IL', label: 'Israel', continent: 'Asia', x: 576, y: 184, languages: ['Hebrew', 'English'] },
-    { id: 'IN', label: 'India', continent: 'Asia', x: 690, y: 204, languages: ['Bengali', 'Hindi', 'English'] },
-    { id: 'CN', label: 'China', continent: 'Asia', x: 758, y: 168, languages: ['Chinese'] },
-    { id: 'JP', label: 'Japan', continent: 'Asia', x: 838, y: 158, languages: ['Japanese'] },
-    { id: 'AU', label: 'Oceania', continent: 'Oceania', x: 822, y: 342, languages: ['English'] }
+    { id: 'US', label: 'United States', continent: 'North America', ...geoXY(39.8, -98.6), art: 'src/assets/images/genre-adventure.jpg', languages: ['English'] },
+    { id: 'CA', label: 'Canada', continent: 'North America', ...geoXY(56.1, -106.3), art: 'src/assets/images/genre-adventure.jpg', languages: ['English', 'French'] },
+    { id: 'LATAM', label: 'Latin America', continent: 'South America', ...geoXY(-14.2, -58.0), art: 'src/assets/images/world-cartography.jpg', languages: ['Spanish', 'Portuguese'] },
+    { id: 'UK', label: 'United Kingdom', continent: 'Europe', ...geoXY(54.0, -2.5), art: 'src/assets/images/genre-mystery.jpg', languages: ['English'] },
+    { id: 'IE', label: 'Ireland', continent: 'Europe', ...geoXY(53.1, -7.7), art: 'src/assets/images/genre-romance.jpg', languages: ['English'] },
+    { id: 'FR', label: 'France', continent: 'Europe', ...geoXY(46.2, 2.2), art: 'src/assets/images/library-cathedral.jpg', languages: ['French'] },
+    { id: 'ES', label: 'Spain', continent: 'Europe', ...geoXY(40.4, -3.7), art: 'src/assets/images/genre-fantasy.jpg', languages: ['Spanish'] },
+    { id: 'DK', label: 'Denmark', continent: 'Europe', ...geoXY(56.2, 9.5), art: 'src/assets/images/genre-horror.jpg', languages: ['Danish', 'English'] },
+    { id: 'CH', label: 'Switzerland', continent: 'Europe', ...geoXY(46.8, 8.2), art: 'src/assets/images/genre-adventure.jpg', languages: ['German', 'French'] },
+    { id: 'DE', label: 'Germany & Austria', continent: 'Europe', ...geoXY(51.1, 10.4), art: 'src/assets/images/genre-horror.jpg', languages: ['German'] },
+    { id: 'NL', label: 'Netherlands', continent: 'Europe', ...geoXY(52.1, 5.3), art: 'src/assets/images/login-sanctuary.jpg', languages: ['Dutch'] },
+    { id: 'IT', label: 'Italy / Rome', continent: 'Europe', ...geoXY(42.5, 12.6), art: 'src/assets/images/genre-history.jpg', languages: ['Italian', 'Latin'] },
+    { id: 'RO', label: 'Romania', continent: 'Europe', ...geoXY(45.9, 25.0), art: 'src/assets/images/genre-horror.jpg', languages: ['Romanian', 'English'] },
+    { id: 'GR', label: 'Greece', continent: 'Europe', ...geoXY(39.1, 21.8), art: 'src/assets/images/genre-history.jpg', languages: ['Greek'] },
+    { id: 'RU', label: 'Russia', continent: 'Europe', ...geoXY(59.9, 36.0), art: 'src/assets/images/env-moonlit-room.jpg', languages: ['Russian'] },
+    { id: 'EG', label: 'Egypt', continent: 'Africa', ...geoXY(26.8, 30.8), art: 'src/assets/images/world-cartography.jpg', languages: ['Greek', 'Arabic'] },
+    { id: 'ZA', label: 'South Africa', continent: 'Africa', ...geoXY(-30.5, 22.9), art: 'src/assets/images/genre-adventure.jpg', languages: ['English'] },
+    { id: 'IL', label: 'Israel', continent: 'Asia', ...geoXY(31.0, 34.8), art: 'src/assets/images/genre-history.jpg', languages: ['Hebrew', 'English'] },
+    { id: 'IN', label: 'India', continent: 'Asia', ...geoXY(21.1, 79.0), art: 'src/assets/images/genre-romance.jpg', languages: ['Bengali', 'Hindi', 'English'] },
+    { id: 'CN', label: 'China', continent: 'Asia', ...geoXY(35.8, 104.1), art: 'src/assets/images/genre-philosophy.jpg', languages: ['Chinese'] },
+    { id: 'JP', label: 'Japan', continent: 'Asia', ...geoXY(36.2, 138.2), art: 'src/assets/images/genre-romance.jpg', languages: ['Japanese'] },
+    { id: 'AU', label: 'Oceania', continent: 'Oceania', ...geoXY(-25.2, 133.7), art: 'src/assets/images/world-cartography.jpg', languages: ['English'] }
   ];
+
+  let cachedNaturalEarthPathD = '';
+  let naturalEarthLoading = false;
+
+  function ensureNaturalEarthSvgPaths() {
+    if (cachedNaturalEarthPathD || naturalEarthLoading || typeof fetch !== 'function') return;
+    naturalEarthLoading = true;
+    fetch('./data/world_land_paths.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (json && json.d) {
+          cachedNaturalEarthPathD = json.d;
+          const landG = document.querySelector('#passport-page .passport-landmasses');
+          if (landG) {
+            const nePath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            nePath.setAttribute('d', cachedNaturalEarthPathD);
+            landG.replaceChildren(nePath);
+          }
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        naturalEarthLoading = false;
+      });
+  }
 
   const LOC_BY_ID = new Map(WORLD_LOCATIONS.map((l) => [l.id, l]));
 
@@ -115,6 +147,7 @@
     selectedCountryId: 'All',
     originLens: 'all', // 'all' | 'author' | 'publication' | 'setting'
     languageFilter: 'All',
+    viewMode: 'atlas', // 'atlas' | 'list'
     liveCountryResults: [],
     isLoadingLive: false
   };
@@ -249,22 +282,16 @@
           <line x1="0" y1="325" x2="960" y2="325" />
           <line x1="480" y1="0" x2="480" y2="430" />
         </g>
-        <!-- Stylized Clean Continental Silhouettes -->
+        <!-- Accurate Natural Earth 110m Continental Geometry -->
         <g class="passport-landmasses">
-          <!-- North America -->
-          <path d="M72,58 L255,44 L298,86 L264,148 L224,205 L182,216 L154,188 L118,155 L74,104 Z" onclick="HelixPassport.selectCountry('US')" />
-          <!-- South America -->
-          <path d="M212,232 L286,238 L334,296 L300,382 L252,404 L232,340 L204,274 Z" onclick="HelixPassport.selectCountry('LATAM')" />
-          <!-- Europe -->
-          <path d="M412,72 L530,58 L645,66 L662,135 L580,174 L486,166 L432,158 L412,118 Z" onclick="HelixPassport.selectCountry('UK')" />
-          <!-- Africa -->
-          <path d="M438,184 L568,182 L606,246 L574,344 L530,374 L486,312 L442,248 Z" onclick="HelixPassport.selectCountry('ZA')" />
-          <!-- Asia & Middle East -->
-          <path d="M568,68 L835,72 L878,144 L832,226 L752,242 L680,248 L602,210 L568,176 Z" onclick="HelixPassport.selectCountry('IN')" />
-          <!-- Japan Arc -->
-          <path d="M824,132 L858,128 L866,178 L834,186 Z" onclick="HelixPassport.selectCountry('JP')" />
-          <!-- Oceania -->
-          <path d="M750,302 L862,296 L888,364 L818,386 L746,356 Z" onclick="HelixPassport.selectCountry('AU')" />
+          ${cachedNaturalEarthPathD
+            ? `<path d="${cachedNaturalEarthPathD}" />`
+            : `<path d="M72,58 L255,44 L298,86 L264,148 L224,205 L182,216 L154,188 L118,155 L74,104 Z" />
+               <path d="M212,232 L286,238 L334,296 L300,382 L252,404 L232,340 L204,274 Z" />
+               <path d="M412,72 L530,58 L645,66 L662,135 L580,174 L486,166 L432,158 L412,118 Z" />
+               <path d="M438,184 L568,182 L606,246 L574,344 L530,374 L486,312 L442,248 Z" />
+               <path d="M568,68 L835,72 L878,144 L832,226 L752,242 L680,248 L602,210 L568,176 Z" />
+               <path d="M750,302 L862,296 L888,364 L818,386 L746,356 Z" />`}
         </g>
         ${pinsHtml}
       </svg>
@@ -295,19 +322,53 @@
     const langPct = Math.min(100, Math.round((stats.stampedLanguages.size / Math.max(1, stats.languageTarget)) * 100));
 
     const stampsHtml = stats.completedBooks.length
-      ? Array.from(stats.stampedCountries.entries()).map(([cid, entries]) => {
+      ? Array.from(stats.stampedCountries.entries()).map(([cid, entries], idx) => {
           const loc = LOC_BY_ID.get(cid);
+          const tilt = ((idx % 5) - 2) * 1.4;
+          const primaryBook = entries[0]?.book;
+          const role = entries[0]?.role || 'Literary Edition';
           return `
-            <div class="passport-stamp-card">
-              <div class="passport-stamp-seal">${escapeHtml(cid)}</div>
-              <div>
-                <strong>${escapeHtml(loc ? loc.label : cid)}</strong>
-                <div style="font-size:0.75rem; color:var(--text3);">${entries.length} completed link${entries.length === 1 ? '' : 's'} (${entries.map((e) => `${e.book.title} [${e.role}]`).slice(0, 2).join(', ')})</div>
+            <article class="passport-stamp-card passport-visa-seal" style="--stamp-tilt:${tilt}deg;">
+              <svg class="passport-visa-ring" viewBox="0 0 88 88" aria-hidden="true">
+                <circle cx="44" cy="44" r="40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2" />
+                <circle cx="44" cy="44" r="33" fill="none" stroke="currentColor" stroke-width="1.2" />
+                <path d="M44 12 L46.5 19 L44 21 L41.5 19 Z M44 76 L46.5 69 L44 67 L41.5 69 Z M12 44 L19 41.5 L21 44 L19 46.5 Z M76 44 L69 41.5 L67 44 L69 46.5 Z" fill="currentColor" />
+                <text x="44" y="42" text-anchor="middle" font-size="16" font-weight="700" font-family="Georgia, serif" fill="currentColor">${escapeHtml(cid)}</text>
+                <text x="44" y="55" text-anchor="middle" font-size="7" font-weight="700" letter-spacing="1.2" fill="currentColor">VERIFIED</text>
+              </svg>
+              <div class="passport-visa-meta">
+                <div class="passport-visa-country">${escapeHtml(loc ? loc.label : cid)}</div>
+                <div class="passport-visa-role">${escapeHtml(role)} · ${entries.length} completion${entries.length === 1 ? '' : 's'}</div>
+                <div class="passport-visa-book">${escapeHtml(primaryBook ? primaryBook.title : '')}</div>
               </div>
-            </div>
+            </article>
           `;
         }).join('')
-      : '<p style="font-size:0.86rem; color:var(--text3);">No completed books yet. Mark any finished edition as Completed (or reach the end in Studio Reader) to earn authentic country stamps.</p>';
+      : '<p style="font-size:0.86rem; color:var(--text3);">No completed books yet. Mark any finished edition as Completed (or reach the end in Studio Reader) to earn authentic ink passport stamps.</p>';
+
+    const destinationBannerHtml = selectedLoc
+      ? `
+        <section class="editorial-card passport-destination-panel" aria-label="Selected Literary Destination">
+          <img src="${sanitizeUrl(selectedLoc.art || 'src/assets/images/world-cartography.jpg')}" alt="" class="passport-dest-art" loading="lazy" />
+          <div class="passport-dest-scrim" aria-hidden="true"></div>
+          <div class="passport-dest-body">
+            <div>
+              <div class="home-chapter-eyebrow">Destination Dossier · ${escapeHtml(selectedLoc.continent)}</div>
+              <h2 class="passport-dest-title">${escapeHtml(selectedLoc.label)}</h2>
+              <div class="passport-dest-coords">
+                ${Math.abs(selectedLoc.lat).toFixed(1)}°${selectedLoc.lat >= 0 ? 'N' : 'S'}, ${Math.abs(selectedLoc.lon).toFixed(1)}°${selectedLoc.lon >= 0 ? 'E' : 'W'}
+                · Languages: ${escapeHtml((selectedLoc.languages || []).join(', '))}
+                · ${matchingBooks.length} verified catalog edition${matchingBooks.length === 1 ? '' : 's'} (${escapeHtml(lensTitle)})
+              </div>
+            </div>
+            <div style="display:flex; gap:0.55rem; flex-wrap:wrap; align-items:center;">
+              <button type="button" class="btn-primary btn-sm" onclick="HelixPassport.discoverLiveForCountry('${escapeHtml(selectedLoc.id)}')" ${UI.isLoadingLive ? 'disabled' : ''}>🌐 Discover Worldwide Books</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="HelixPassport.selectCountry('All')">All Countries</button>
+            </div>
+          </div>
+        </section>
+      `
+      : '';
 
     const liveHitsHtml = UI.liveCountryResults.length
       ? `
@@ -324,8 +385,9 @@
       : '';
 
     host.innerHTML = `
-      <div class="universe-stage-banner">
-        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:1rem;">
+      <div class="universe-stage-banner passport-atlas-banner">
+        <div class="passport-atlas-art" aria-hidden="true"></div>
+        <div style="position:relative; z-index:2; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:1rem;">
           <div>
             <div class="featured-eyebrow">Reading Passport · Verified Literary Geography</div>
             <h1 class="section-heading-lg" style="color:var(--stage-text);">World Literature Map &amp; Passport</h1>
@@ -333,7 +395,9 @@
               ${stats.completedBooks.length} completed book${stats.completedBooks.length === 1 ? '' : 's'} · ${stats.stampedCountries.size} verified countries stamped · Strictly distinguishes Author Nationality, Publication Origin &amp; Narrative Setting.
             </p>
           </div>
-          <div style="display:flex; flex-wrap:wrap; gap:0.45rem;">
+          <div style="display:flex; flex-wrap:wrap; gap:0.45rem; align-items:center;">
+            <button type="button" class="filter-chip ${UI.viewMode === 'atlas' ? 'active' : ''}" id="passport-view-atlas-btn" onclick="HelixPassport.setViewMode('atlas')">🌍 3D Globe &amp; Atlas</button>
+            <button type="button" class="filter-chip ${UI.viewMode === 'list' ? 'active' : ''}" id="passport-view-list-btn" onclick="HelixPassport.setViewMode('list')">☷ Accessible Country List</button>
             <select id="passport-lang-select" class="editorial-select" aria-label="Filter world literature by language" onchange="HelixPassport.setLanguage(this.value)">
               <option value="All">All Original Languages (${langPool.length})</option>
               ${langPool.map((ln) => `<option value="${escapeHtml(ln)}" ${UI.languageFilter === ln ? 'selected' : ''}>${escapeHtml(ln)}</option>`).join('')}
@@ -352,15 +416,40 @@
       </div>
 
       <div class="universe-studio-grid">
-        <div class="universe-canvas-card" style="padding:1rem;">
-          ${renderWorldMapSvg(allBooks, stats)}
-          <div class="filters-row" style="margin-top:0.75rem;">
-            ${WORLD_LOCATIONS.filter((l) => allBooks.some((b) => bookMatchesCountryAndLens(b, l.id, 'all')) || ['LATAM', 'AU'].includes(l.id)).map((loc) => `
-              <button type="button" class="filter-chip ${UI.selectedCountryId === loc.id ? 'active' : ''}" data-pcountry="${escapeHtml(loc.id)}" onclick="HelixPassport.selectCountry('${escapeHtml(loc.id)}')">
-                ${stats.stampedCountries.has(loc.id) ? '✓ ' : ''}${escapeHtml(loc.label)}
-              </button>
-            `).join('')}
-          </div>
+        <div class="universe-canvas-card passport-atlas-card" style="padding:1rem;">
+          ${UI.viewMode === 'list' ? `
+            <div class="passport-accessible-list" id="passport-accessible-list">
+              ${WORLD_LOCATIONS.map((loc) => {
+                const cnt = allBooks.filter((b) => bookMatchesCountryAndLens(b, loc.id, UI.originLens)).length;
+                const isStamped = stats.stampedCountries.has(loc.id);
+                return `
+                  <button type="button" class="passport-list-row ${UI.selectedCountryId === loc.id ? 'active' : ''}" data-pcountry="${escapeHtml(loc.id)}" onclick="HelixPassport.selectCountry('${escapeHtml(loc.id)}')">
+                    <span><strong>${escapeHtml(loc.label)}</strong> · ${escapeHtml(loc.continent)}</span>
+                    <span>${cnt} edition${cnt === 1 ? '' : 's'} ${isStamped ? '· ✓ Stamped' : ''}</span>
+                  </button>`;
+              }).join('')}
+            </div>
+            <div style="display:none;" aria-hidden="true">${renderWorldMapSvg(allBooks, stats)}</div>
+          ` : `
+            <div class="passport-visual-dual">
+              <div class="passport-globe-col">
+                <div class="passport-globe-head">
+                  <span class="welcome-eyebrow" style="margin:0;">3D Natural Earth Atlas · Drag &amp; Click Pins</span>
+                </div>
+                <div id="passport-globe-stage" class="passport-globe-stage" aria-label="Interactive 3D Earth Atlas"></div>
+              </div>
+              <div class="passport-svg-col">
+                ${renderWorldMapSvg(allBooks, stats)}
+              </div>
+            </div>
+            <div class="filters-row" style="margin-top:0.75rem;">
+              ${WORLD_LOCATIONS.filter((l) => allBooks.some((b) => bookMatchesCountryAndLens(b, l.id, 'all')) || ['LATAM', 'AU'].includes(l.id)).map((loc) => `
+                <button type="button" class="filter-chip ${UI.selectedCountryId === loc.id ? 'active' : ''}" data-pcountry="${escapeHtml(loc.id)}" onclick="HelixPassport.selectCountry('${escapeHtml(loc.id)}')">
+                  ${stats.stampedCountries.has(loc.id) ? '✓ ' : ''}${escapeHtml(loc.label)}
+                </button>
+              `).join('')}
+            </div>
+          `}
         </div>
 
         <aside class="universe-inspector-col" id="passport-challenge-panel" aria-label="Passport Challenges and Progress">
@@ -416,6 +505,8 @@
         </aside>
       </div>
 
+      ${destinationBannerHtml}
+
       <section class="editorial-card" style="margin-top:1.35rem;">
         <div class="section-header" style="margin-bottom:0.85rem;">
           <div>
@@ -470,6 +561,34 @@
 
       ${liveHitsHtml}
     `;
+
+    ensureNaturalEarthSvgPaths();
+
+    const mountGlobe = () => {
+      const globeEl = document.getElementById('passport-globe-stage');
+      if (!globeEl || !global.Helix3D) return;
+      const pinData = WORLD_LOCATIONS.map((loc) => ({
+        code: loc.id,
+        name: loc.label,
+        lon: loc.lon,
+        lat: loc.lat,
+        stamped: stats.stampedCountries.has(loc.id)
+      }));
+      global.Helix3D.mountPassportGlobe(globeEl, pinData, {
+        selectedCountry: UI.selectedCountryId,
+        lens: UI.originLens,
+        onSelectPin: (code) => selectCountry(code)
+      });
+    };
+    if (UI.viewMode === 'atlas') {
+      if (global.Helix3D) mountGlobe();
+      else window.addEventListener('helix-3d-ready', mountGlobe, { once: true });
+    }
+  }
+
+  function setViewMode(mode) {
+    UI.viewMode = mode === 'list' ? 'list' : 'atlas';
+    render();
   }
 
   function selectCountry(cid) {
@@ -524,6 +643,7 @@
 
   global.HelixPassport = {
     render,
+    setViewMode,
     selectCountry,
     setLens,
     setLanguage,

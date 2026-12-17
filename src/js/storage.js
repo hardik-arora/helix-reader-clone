@@ -131,6 +131,7 @@
 
   const defaultReaderPrefs = {
     surface: 'match',
+    environment: 'none',
     fontFamily: 'lora',
     fontSize: 19,
     fontWeight: 400,

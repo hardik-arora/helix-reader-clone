@@ -10,6 +10,7 @@
     "test:python": "python3 verify_flow.py"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0"
+    "@playwright/test": "^1.66.0",
+    "three": "^0.187.0"
   }
 }

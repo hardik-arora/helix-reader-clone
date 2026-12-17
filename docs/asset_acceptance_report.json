@@ -1,0 +1,644 @@
+{
+  "testedAt": "2026-12-17T20:24:11.491Z",
+  "subpathBaseUrl": "http://127.0.0.1:4173/helix-reader-clone/",
+  "subpathFetchResults": [
+    {
+      "rel": "src/assets/images/discover-atelier.jpg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 42725
+    },
+    {
+      "rel": "src/assets/images/empty-library-alcove.jpg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 166094
+    },
+    {
+      "rel": "src/assets/images/empty-search-compass.svg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 2673
+    },
+    {
+      "rel": "src/assets/images/empty-vault-journal.jpg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 222005
+    },
+    {
+      "rel": "src/assets/images/env-fireplace-study.jpg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 241287
+    },
+    {
+      "rel": "src/assets/images/env-moonlit-room.jpg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 306678
+    },
+    {
+      "rel": "src/assets/images/genre-adventure.jpg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 168290
+    },
+    {
+      "rel": "src/assets/images/genre-fantasy.jpg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 166337
+    },
+    {
+      "rel": "src/assets/images/genre-history.jpg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 256655
+    },
+    {
+      "rel": "src/assets/images/genre-horror.jpg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 172071
+    },
+    {
+      "rel": "src/assets/images/genre-mystery.jpg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 168514
+    },
+    {
+      "rel": "src/assets/images/genre-philosophy.jpg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 150442
+    },
+    {
+      "rel": "src/assets/images/genre-romance.jpg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 260325
+    },
+    {
+      "rel": "src/assets/images/genre-scifi.jpg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 100024
+    },
+    {
+      "rel": "src/assets/images/hero-observatory.jpg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 282409
+    },
+    {
+      "rel": "src/assets/images/library-cathedral.jpg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 362267
+    },
+    {
+      "rel": "src/assets/images/library-reading-room.jpg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 110341
+    },
+    {
+      "rel": "src/assets/images/login-grand-sanctuary.jpg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 400948
+    },
+    {
+      "rel": "src/assets/images/login-sanctuary.jpg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 193422
+    },
+    {
+      "rel": "src/assets/images/universe-celestial.jpg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 533647
+    },
+    {
+      "rel": "src/assets/images/world-cartography.jpg",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 344997
+    },
+    {
+      "rel": "src/assets/textures/earth-emerald-atlas.png",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 457502
+    },
+    {
+      "rel": "src/assets/textures/emerald-morocco.png",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 104835
+    },
+    {
+      "rel": "src/assets/textures/vellum-grain.png",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 21214
+    },
+    {
+      "rel": "src/assets/models/celestial_globe.glb",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 181192
+    },
+    {
+      "rel": "src/assets/models/helix_tome.glb",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 46524
+    },
+    {
+      "rel": "data/world_land_paths.json",
+      "status": 200,
+      "ok": true,
+      "fetchedBytes": 35246
+    }
+  ],
+  "visibleImgChecks": [
+    {
+      "page": "home",
+      "src": "src/assets/images/genre-fantasy.jpg",
+      "complete": true,
+      "naturalWidth": 960,
+      "naturalHeight": 606,
+      "renderedWidth": 267,
+      "renderedHeight": 233
+    },
+    {
+      "page": "home",
+      "src": "src/assets/images/genre-mystery.jpg",
+      "complete": true,
+      "naturalWidth": 960,
+      "naturalHeight": 639,
+      "renderedWidth": 267,
+      "renderedHeight": 233
+    },
+    {
+      "page": "home",
+      "src": "src/assets/images/genre-romance.jpg",
+      "complete": true,
+      "naturalWidth": 960,
+      "naturalHeight": 736,
+      "renderedWidth": 267,
+      "renderedHeight": 233
+    },
+    {
+      "page": "home",
+      "src": "src/assets/images/genre-scifi.jpg",
+      "complete": true,
+      "naturalWidth": 960,
+      "naturalHeight": 333,
+      "renderedWidth": 267,
+      "renderedHeight": 233
+    },
+    {
+      "page": "home",
+      "src": "src/assets/images/genre-history.jpg",
+      "complete": true,
+      "naturalWidth": 735,
+      "naturalHeight": 960,
+      "renderedWidth": 267,
+      "renderedHeight": 233
+    },
+    {
+      "page": "home",
+      "src": "src/assets/images/genre-horror.jpg",
+      "complete": true,
+      "naturalWidth": 960,
+      "naturalHeight": 615,
+      "renderedWidth": 267,
+      "renderedHeight": 233
+    },
+    {
+      "page": "home",
+      "src": "src/assets/images/genre-philosophy.jpg",
+      "complete": true,
+      "naturalWidth": 960,
+      "naturalHeight": 710,
+      "renderedWidth": 267,
+      "renderedHeight": 233
+    },
+    {
+      "page": "home",
+      "src": "src/assets/images/genre-adventure.jpg",
+      "complete": true,
+      "naturalWidth": 749,
+      "naturalHeight": 960,
+      "renderedWidth": 267,
+      "renderedHeight": 233
+    },
+    {
+      "page": "home",
+      "src": "src/assets/images/universe-celestial.jpg",
+      "complete": true,
+      "naturalWidth": 1024,
+      "naturalHeight": 879,
+      "renderedWidth": 1126,
+      "renderedHeight": 381
+    },
+    {
+      "page": "home",
+      "src": "src/assets/images/library-cathedral.jpg",
+      "complete": true,
+      "naturalWidth": 768,
+      "naturalHeight": 1024,
+      "renderedWidth": 1126,
+      "renderedHeight": 344
+    },
+    {
+      "page": "discover",
+      "src": "src/assets/images/genre-fantasy.jpg",
+      "complete": true,
+      "naturalWidth": 960,
+      "naturalHeight": 606,
+      "renderedWidth": 363,
+      "renderedHeight": 193
+    },
+    {
+      "page": "discover",
+      "src": "src/assets/images/genre-mystery.jpg",
+      "complete": true,
+      "naturalWidth": 960,
+      "naturalHeight": 639,
+      "renderedWidth": 363,
+      "renderedHeight": 193
+    },
+    {
+      "page": "discover",
+      "src": "src/assets/images/genre-adventure.jpg",
+      "complete": true,
+      "naturalWidth": 749,
+      "naturalHeight": 960,
+      "renderedWidth": 363,
+      "renderedHeight": 193
+    },
+    {
+      "page": "library-want-empty",
+      "src": "http://127.0.0.1:4173/helix-reader-clone/src/assets/images/empty-library-alcove.jpg",
+      "complete": true,
+      "naturalWidth": 1024,
+      "naturalHeight": 768,
+      "renderedWidth": 360,
+      "renderedHeight": 205
+    },
+    {
+      "page": "passport-destination",
+      "src": "http://127.0.0.1:4173/helix-reader-clone/src/assets/images/genre-adventure.jpg",
+      "complete": true,
+      "naturalWidth": 749,
+      "naturalHeight": 960,
+      "renderedWidth": 1126,
+      "renderedHeight": 168
+    },
+    {
+      "page": "vault-empty",
+      "src": "src/assets/images/empty-vault-journal.jpg",
+      "complete": true,
+      "naturalWidth": 1024,
+      "naturalHeight": 768,
+      "renderedWidth": 360,
+      "renderedHeight": 205
+    },
+    {
+      "page": "search-empty",
+      "src": "http://127.0.0.1:4173/helix-reader-clone/src/assets/images/empty-search-compass.svg",
+      "complete": true,
+      "naturalWidth": 420,
+      "naturalHeight": 260,
+      "renderedWidth": 360,
+      "renderedHeight": 205
+    }
+  ],
+  "cssBackgroundChecks": [
+    {
+      "page": "home",
+      "selector": "#home-page .v3-editorial-hero",
+      "asset": "hero-observatory.jpg",
+      "resolved": true
+    },
+    {
+      "page": "discover",
+      "selector": ".discover-atelier-banner",
+      "asset": "discover-atelier.jpg",
+      "resolved": true
+    },
+    {
+      "page": "book-details",
+      "selector": "#book-detail-target .detail-atelier-aura",
+      "asset": "genre-romance.jpg",
+      "resolved": true
+    },
+    {
+      "page": "reader:rainy-window",
+      "selector": "#reader-env-backdrop",
+      "asset": "login-sanctuary.jpg",
+      "resolved": true
+    },
+    {
+      "page": "reader:fireplace-study",
+      "selector": "#reader-env-backdrop",
+      "asset": "env-fireplace-study.jpg",
+      "resolved": true
+    },
+    {
+      "page": "reader:moonlit-room",
+      "selector": "#reader-env-backdrop",
+      "asset": "env-moonlit-room.jpg",
+      "resolved": true
+    },
+    {
+      "page": "library",
+      "selector": ".bs-salon-art",
+      "asset": "library-reading-room.jpg",
+      "resolved": true
+    },
+    {
+      "page": "universe",
+      "selector": ".universe-nebula-bg",
+      "asset": "universe-celestial.jpg",
+      "resolved": true
+    },
+    {
+      "page": "passport",
+      "selector": ".passport-atlas-art",
+      "asset": "world-cartography.jpg",
+      "resolved": true
+    },
+    {
+      "page": "vault",
+      "selector": ".vault-hero-art",
+      "asset": "empty-vault-journal.jpg",
+      "resolved": true
+    },
+    {
+      "page": "auth",
+      "selector": ".auth-brand-artwork",
+      "asset": "login-grand-sanctuary.jpg",
+      "resolved": true
+    }
+  ],
+  "webglChecks": [
+    {
+      "id": "home-hero-3d-tome",
+      "ready": "1",
+      "width": 420,
+      "height": 385,
+      "drawingWidth": 420,
+      "drawingHeight": 385,
+      "webglActive": true,
+      "compositedChangedOnInteraction": true
+    },
+    {
+      "id": "detail-3d-tome",
+      "ready": "1",
+      "width": 310,
+      "height": 380,
+      "drawingWidth": 310,
+      "drawingHeight": 380,
+      "webglActive": true,
+      "compositedChangedOnInteraction": true
+    },
+    {
+      "id": "personal-wooden-shelf",
+      "ready": "1",
+      "width": 641,
+      "height": 358,
+      "drawingWidth": 641,
+      "drawingHeight": 358,
+      "webglActive": true,
+      "compositedChangedOnInteraction": true
+    },
+    {
+      "id": "universe-3d-galaxy",
+      "ready": "1",
+      "width": 768,
+      "height": 640,
+      "drawingWidth": 768,
+      "drawingHeight": 640,
+      "webglActive": true,
+      "compositedChangedOnInteraction": true
+    },
+    {
+      "id": "passport-3d-globe",
+      "ready": "1",
+      "width": 279,
+      "height": 340,
+      "drawingWidth": 279,
+      "drawingHeight": 340,
+      "webglActive": true,
+      "compositedChangedOnInteraction": true
+    }
+  ],
+  "cdpAssetResponses": {
+    "src/assets/images/discover-atelier.jpg": {
+      "status": 200,
+      "mimeType": "image/jpeg",
+      "fromDiskCache": true
+    },
+    "src/assets/images/empty-library-alcove.jpg": {
+      "status": 200,
+      "mimeType": "image/jpeg",
+      "fromDiskCache": true
+    },
+    "src/assets/images/empty-search-compass.svg": {
+      "status": 200,
+      "mimeType": "image/svg+xml",
+      "fromDiskCache": true
+    },
+    "src/assets/images/empty-vault-journal.jpg": {
+      "status": 200,
+      "mimeType": "image/jpeg",
+      "fromDiskCache": true
+    },
+    "src/assets/images/env-fireplace-study.jpg": {
+      "status": 200,
+      "mimeType": "image/jpeg",
+      "fromDiskCache": true
+    },
+    "src/assets/images/env-moonlit-room.jpg": {
+      "status": 200,
+      "mimeType": "image/jpeg",
+      "fromDiskCache": true
+    },
+    "src/assets/images/genre-adventure.jpg": {
+      "status": 200,
+      "mimeType": "image/jpeg",
+      "fromDiskCache": true
+    },
+    "src/assets/images/genre-fantasy.jpg": {
+      "status": 200,
+      "mimeType": "image/jpeg",
+      "fromDiskCache": true
+    },
+    "src/assets/images/genre-history.jpg": {
+      "status": 200,
+      "mimeType": "image/jpeg",
+      "fromDiskCache": true
+    },
+    "src/assets/images/genre-horror.jpg": {
+      "status": 200,
+      "mimeType": "image/jpeg",
+      "fromDiskCache": true
+    },
+    "src/assets/images/genre-mystery.jpg": {
+      "status": 200,
+      "mimeType": "image/jpeg",
+      "fromDiskCache": true
+    },
+    "src/assets/images/genre-philosophy.jpg": {
+      "status": 200,
+      "mimeType": "image/jpeg",
+      "fromDiskCache": true
+    },
+    "src/assets/images/genre-romance.jpg": {
+      "status": 200,
+      "mimeType": "image/jpeg",
+      "fromDiskCache": true
+    },
+    "src/assets/images/genre-scifi.jpg": {
+      "status": 200,
+      "mimeType": "image/jpeg",
+      "fromDiskCache": true
+    },
+    "src/assets/images/hero-observatory.jpg": {
+      "status": 200,
+      "mimeType": "image/jpeg",
+      "fromDiskCache": false
+    },
+    "src/assets/images/library-cathedral.jpg": {
+      "status": 200,
+      "mimeType": "image/jpeg",
+      "fromDiskCache": true
+    },
+    "src/assets/images/library-reading-room.jpg": {
+      "status": 200,
+      "mimeType": "image/jpeg",
+      "fromDiskCache": true
+    },
+    "src/assets/images/login-grand-sanctuary.jpg": {
+      "status": 200,
+      "mimeType": "image/jpeg",
+      "fromDiskCache": true
+    },
+    "src/assets/images/login-sanctuary.jpg": {
+      "status": 200,
+      "mimeType": "image/jpeg",
+      "fromDiskCache": true
+    },
+    "src/assets/images/universe-celestial.jpg": {
+      "status": 200,
+      "mimeType": "image/jpeg",
+      "fromDiskCache": true
+    },
+    "src/assets/images/world-cartography.jpg": {
+      "status": 200,
+      "mimeType": "image/jpeg",
+      "fromDiskCache": true
+    },
+    "src/assets/textures/earth-emerald-atlas.png": {
+      "status": 200,
+      "mimeType": "image/png",
+      "fromDiskCache": true
+    },
+    "src/assets/textures/emerald-morocco.png": {
+      "status": 200,
+      "mimeType": "image/png",
+      "fromDiskCache": true
+    },
+    "src/assets/textures/vellum-grain.png": {
+      "status": 200,
+      "mimeType": "image/png",
+      "fromDiskCache": true
+    },
+    "src/assets/models/celestial_globe.glb": {
+      "status": 200,
+      "mimeType": "application/octet-stream",
+      "fromDiskCache": true
+    },
+    "src/assets/models/helix_tome.glb": {
+      "status": 200,
+      "mimeType": "application/octet-stream",
+      "fromDiskCache": true
+    },
+    "data/world_land_paths.json": {
+      "status": 200,
+      "mimeType": "application/json",
+      "fromDiskCache": true
+    }
+  },
+  "cdpFailures": [],
+  "mobileChecks": [
+    {
+      "page": "home",
+      "overflow": false
+    },
+    {
+      "page": "discover",
+      "overflow": false
+    },
+    {
+      "page": "library",
+      "overflow": false
+    },
+    {
+      "page": "collections",
+      "overflow": false
+    },
+    {
+      "page": "activity",
+      "overflow": false
+    },
+    {
+      "page": "importer",
+      "overflow": false
+    },
+    {
+      "page": "tools",
+      "overflow": false
+    },
+    {
+      "page": "universe",
+      "overflow": false
+    },
+    {
+      "page": "passport",
+      "overflow": false
+    },
+    {
+      "page": "vault",
+      "overflow": false
+    },
+    {
+      "page": "browse",
+      "overflow": false
+    },
+    {
+      "page": "auth",
+      "overflow": false
+    }
+  ],
+  "cdpLocalFailures": [],
+  "externalCorsBlocked": [
+    {
+      "url": "https://directory.doabooks.org/rest/search?query=zzznonexistentbook999&expand=metadata",
+      "errorText": "net::ERR_FAILED",
+      "type": "Fetch"
+    },
+    {
+      "url": "https://standardebooks.org/opds/all?query=zzznonexistentbook999",
+      "errorText": "net::ERR_FAILED",
+      "type": "Fetch"
+    }
+  ]
+}
