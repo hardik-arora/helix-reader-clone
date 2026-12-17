@@ -5982,4 +5982,72 @@ body:not(.reader-open) .status-tag.preview {
   }
 }
 
+/* Unified Sanctuary Header & Surface Identity Across Remaining Sub-Pages */
+#continue-page .welcome-banner,
+#favorites-page .welcome-banner,
+#collections-page .welcome-banner,
+#activity-page .welcome-banner,
+#tools-page .welcome-banner,
+#settings-page .welcome-banner {
+  position: relative;
+  border-radius: 16px;
+  padding: 1.45rem 1.6rem;
+  border: 1px solid rgba(214, 177, 106, 0.28);
+  border-bottom: 2px solid rgba(214, 177, 106, 0.42);
+  background:
+    linear-gradient(115deg, rgba(7, 21, 15, 0.94) 24%, rgba(12, 34, 24, 0.88) 72%, rgba(7, 20, 14, 0.95) 100%),
+    url('../assets/images/library-cathedral.jpg') center/cover no-repeat;
+  color: #faf4e6;
+}
+
+#continue-page .welcome-banner .section-heading-lg,
+#favorites-page .welcome-banner .section-heading-lg,
+#collections-page .welcome-banner .section-heading-lg,
+#activity-page .welcome-banner .section-heading-lg,
+#tools-page .welcome-banner .section-heading-lg,
+#settings-page .welcome-banner .section-heading-lg {
+  color: #faf4e6;
+}
+
+#continue-page .welcome-banner .welcome-sub,
+#favorites-page .welcome-banner .welcome-sub,
+#collections-page .welcome-banner .welcome-sub,
+#activity-page .welcome-banner .welcome-sub,
+#tools-page .welcome-banner .welcome-sub {
+  color: rgba(242, 234, 214, 0.82);
+}
+
+#importer-page .import-card {
+  border-top: 3px solid #d6b16a;
+  border-color: rgba(214, 177, 106, 0.28);
+  background:
+    linear-gradient(180deg, rgba(11, 29, 22, 0.94) 0%, rgba(7, 19, 14, 0.97) 100%),
+    url('../assets/images/empty-library-alcove.jpg') center bottom/cover no-repeat;
+  color: #faf4e6;
+}
+
+#importer-page .import-card .section-heading-lg {
+  color: #faf4e6;
+}
+
+#importer-page .import-card p {
+  color: rgba(242, 234, 214, 0.84) !important;
+}
+
+#importer-page .dropzone {
+  border: 2px dashed rgba(214, 177, 106, 0.42);
+  background: rgba(6, 17, 12, 0.72);
+  transition: border-color 180ms ease, background 180ms ease;
+}
+
+#importer-page .dropzone:hover,
+#importer-page .dropzone.dragover {
+  border-color: #f0cf82;
+  background: rgba(20, 52, 38, 0.78);
+}
+
+#tools-page .tool-card {
+  border-top: 3px solid #d6b16a;
+  border-color: rgba(214, 177, 106, 0.26);
+}
 

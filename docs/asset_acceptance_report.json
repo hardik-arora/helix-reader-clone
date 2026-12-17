@@ -1,5 +1,5 @@
 {
-  "testedAt": "2026-12-17T19:57:35.810Z",
+  "testedAt": "2026-12-17T20:05:09.626Z",
   "subpathBaseUrl": "http://127.0.0.1:4173/helix-reader-clone/",
   "subpathFetchResults": [
     {
@@ -592,6 +592,22 @@
       "overflow": false
     },
     {
+      "page": "collections",
+      "overflow": false
+    },
+    {
+      "page": "activity",
+      "overflow": false
+    },
+    {
+      "page": "importer",
+      "overflow": false
+    },
+    {
+      "page": "tools",
+      "overflow": false
+    },
+    {
       "page": "universe",
       "overflow": false
     },
@@ -615,6 +631,16 @@
   "cdpLocalFailures": [],
   "externalCorsBlocked": [
     {
+      "url": "https://ia600100.us.archive.org/view_archive.php?archive=/5/items/l_covers_0012/l_covers_0012_21.zip&file=0012216503-L.jpg",
+      "errorText": "net::ERR_NETWORK_CHANGED",
+      "type": "Fetch"
+    },
+    {
+      "url": "https://ia601601.us.archive.org/view_archive.php?archive=/25/items/m_covers_0014/m_covers_0014_34.zip&file=0014348537-M.jpg",
+      "errorText": "net::ERR_NETWORK_CHANGED",
+      "type": "Fetch"
+    },
+    {
       "url": "https://directory.doabooks.org/rest/search?query=zzznonexistentbook999&expand=metadata",
       "errorText": "net::ERR_FAILED",
       "type": "Fetch"
@@ -622,11 +648,6 @@
     {
       "url": "https://standardebooks.org/opds/all?query=zzznonexistentbook999",
       "errorText": "net::ERR_FAILED",
-      "type": "Fetch"
-    },
-    {
-      "url": "https://gutendex.com/books/?page=1&search=zzznonexistentbook999",
-      "errorText": "net::ERR_NETWORK_CHANGED",
       "type": "Fetch"
     }
   ]

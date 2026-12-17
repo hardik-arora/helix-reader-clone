@@ -287,14 +287,27 @@ test.describe('Helix V3 — Mandatory Visual Asset & WebGL Acceptance Test', () 
     await page.locator('#browse-search-input').fill('');
     await page.evaluate(() => window.HelixApp.browseByGenre('All'));
 
+    // Collections, Activity, Importer & Study Tools Unified Sanctuary Proofs
+    for (const [pid, shot] of [
+      ['collections', 'docs/screenshots/v3_beyond_collections_desktop.png'],
+      ['activity', 'docs/screenshots/v3_beyond_activity_desktop.png'],
+      ['importer', 'docs/screenshots/v3_beyond_importer_desktop.png'],
+      ['tools', 'docs/screenshots/v3_beyond_tools_desktop.png']
+    ]) {
+      await page.evaluate((id) => window.HelixApp.navigate(id), pid);
+      await page.waitForSelector(`#${pid}-page.active`);
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: shot });
+    }
+
     // Login Sanctuary Desktop Proof
     await page.evaluate(() => window.HelixApp.navigate('auth'));
     await page.waitForSelector('#auth-page.active');
     await inspectCssBg('auth', '.auth-brand-artwork', 'login-grand-sanctuary.jpg');
 
-    // Mobile Fallback & Overflow Checks (390x844)
+    // Mobile Fallback & Overflow Checks (390x844) across all pages
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const pid of ['home', 'discover', 'library', 'universe', 'passport', 'vault', 'browse', 'auth']) {
+    for (const pid of ['home', 'discover', 'library', 'collections', 'activity', 'importer', 'tools', 'universe', 'passport', 'vault', 'browse', 'auth']) {
       await page.evaluate((id) => window.HelixApp.navigate(id), pid);
       await page.waitForSelector(`#${pid}-page.active`);
       await page.waitForTimeout(350);
