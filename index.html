@@ -396,36 +396,73 @@
           <div class="shelf-row" id="disc-filtered-results" style="margin-top:1.1rem;"></div>
         </div>
 
-        <section class="shelf-section">
-          <div class="section-header">
-            <h2 class="section-heading">World Fiction &amp; Literature</h2>
-            <button class="section-link" onclick="HelixApp.browseByGenre('Fiction')">See all →</button>
+        <section class="shelf-section disc-editorial-wing">
+          <div class="disc-wing-banner" style="background-image:linear-gradient(105deg, rgba(6,19,14,0.92) 25%, rgba(6,19,14,0.58) 100%), url('src/assets/images/genre-romance.jpg');">
+            <div>
+              <div class="home-chapter-eyebrow">Wing I · Narrative &amp; Prose</div>
+              <h2 class="section-heading">World Fiction &amp; Literature</h2>
+              <p class="disc-wing-sub">Psychological realism, romantic drama, timeless verse, and epic storytelling.</p>
+            </div>
+            <button class="section-link" onclick="HelixApp.browseByGenre('Fiction')">Explore All Fiction →</button>
           </div>
-          <div class="shelf-row" id="disc-shelf-fiction"></div>
+          <div class="shelf-row disc-wing-rail" id="disc-shelf-fiction"></div>
         </section>
 
-        <section class="shelf-section">
+        <section class="shelf-section disc-featured-authors-band" id="disc-featured-authors-band">
           <div class="section-header">
-            <h2 class="section-heading">Philosophy &amp; Stoicism</h2>
-            <button class="section-link" onclick="HelixApp.browseByGenre('Philosophy')">See all →</button>
+            <div>
+              <div class="home-chapter-eyebrow">Voices of the Archive</div>
+              <h2 class="section-heading">Featured Authors</h2>
+            </div>
+            <button class="section-link" onclick="HelixApp.navigate('browse')">Browse All Authors →</button>
           </div>
-          <div class="shelf-row" id="disc-shelf-philosophy"></div>
+          <div id="disc-authors-spotlight" class="disc-authors-grid"></div>
         </section>
 
-        <section class="shelf-section">
+        <section class="shelf-section disc-visual-collections-band">
           <div class="section-header">
-            <h2 class="section-heading">Science &amp; Technology</h2>
-            <button class="section-link" onclick="HelixApp.browseByGenre('Science')">See all →</button>
+            <div>
+              <div class="home-chapter-eyebrow">Curated Exhibitions</div>
+              <h2 class="section-heading">Visual Literary Collections</h2>
+            </div>
           </div>
-          <div class="shelf-row" id="disc-shelf-science"></div>
+          <div id="disc-visual-collections" class="disc-collections-triptych"></div>
         </section>
 
-        <section class="shelf-section">
-          <div class="section-header">
-            <h2 class="section-heading">History &amp; Biography</h2>
-            <button class="section-link" onclick="HelixApp.browseByGenre('History')">See all →</button>
+        <section class="shelf-section disc-editorial-wing">
+          <div class="disc-wing-banner" style="background-image:linear-gradient(105deg, rgba(6,19,14,0.92) 25%, rgba(6,19,14,0.58) 100%), url('src/assets/images/genre-philosophy.jpg');">
+            <div>
+              <div class="home-chapter-eyebrow">Wing II · Contemplative Thought</div>
+              <h2 class="section-heading">Philosophy &amp; Stoicism</h2>
+              <p class="disc-wing-sub">Meditations, ethics, political treatises, and timeless inquiry into human purpose.</p>
+            </div>
+            <button class="section-link" onclick="HelixApp.browseByGenre('Philosophy')">Explore Philosophy →</button>
           </div>
-          <div class="shelf-row" id="disc-shelf-history"></div>
+          <div class="shelf-row disc-wing-rail" id="disc-shelf-philosophy"></div>
+        </section>
+
+        <section class="shelf-section disc-editorial-wing">
+          <div class="disc-wing-banner" style="background-image:linear-gradient(105deg, rgba(6,19,14,0.92) 25%, rgba(6,19,14,0.58) 100%), url('src/assets/images/genre-scifi.jpg');">
+            <div>
+              <div class="home-chapter-eyebrow">Wing III · Natural Philosophy &amp; Invention</div>
+              <h2 class="section-heading">Science &amp; Technology</h2>
+              <p class="disc-wing-sub">Foundational works of evolution, geometry, computing theory, and empirical wonder.</p>
+            </div>
+            <button class="section-link" onclick="HelixApp.browseByGenre('Science')">Explore Science →</button>
+          </div>
+          <div class="shelf-row disc-wing-rail" id="disc-shelf-science"></div>
+        </section>
+
+        <section class="shelf-section disc-editorial-wing">
+          <div class="disc-wing-banner" style="background-image:linear-gradient(105deg, rgba(6,19,14,0.92) 25%, rgba(6,19,14,0.58) 100%), url('src/assets/images/genre-history.jpg');">
+            <div>
+              <div class="home-chapter-eyebrow">Wing IV · Annals &amp; Lives</div>
+              <h2 class="section-heading">History &amp; Biography</h2>
+              <p class="disc-wing-sub">Chronicles of civilizations, portraits of resilience, and primary historical records.</p>
+            </div>
+            <button class="section-link" onclick="HelixApp.browseByGenre('History')">Explore History →</button>
+          </div>
+          <div class="shelf-row disc-wing-rail" id="disc-shelf-history"></div>
         </section>
       </div>
     </section>
@@ -1325,7 +1362,7 @@
 </aside>
 
 <div class="modal-overlay" id="dev-auth-modal" onclick="HelixDevTools.closeDevAuthModal()">
-  <div class="modal-card" onclick="event.stopPropagation()" style="max-width:460px;">
+  <div class="modal-card dev-auth-card" onclick="event.stopPropagation()" style="max-width:460px;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem;">
       <div>
         <div class="welcome-eyebrow">helix-reader-v2 · Privileged Access</div>

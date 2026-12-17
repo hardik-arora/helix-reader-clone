@@ -326,36 +326,54 @@
 
     const activeId = vCanvasState.hoverId || UI.selectedNodeId;
 
+    // Subtle polar guide rings for contemplative graph geometry
+    ctx.save();
+    ctx.strokeStyle = 'rgba(214, 177, 106, 0.08)';
+    ctx.lineWidth = 1;
+    [115, 220].forEach((radius) => {
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    ctx.restore();
+
     for (const e of vEdges) {
       const s = vNodeMap.get(e.source);
       const t = vNodeMap.get(e.target);
       if (!s || !t) continue;
       const hi = activeId && (e.source === activeId || e.target === activeId);
+      const mx0 = (s.x + t.x) / 2;
+      const my0 = (s.y + t.y) / 2;
+      const dx0 = t.x - s.x;
+      const dy0 = t.y - s.y;
+      const bend = e.kind === 'manual' ? 22 : 12;
+      const cpx = mx0 - dy0 * 0.08 + (dx0 >= 0 ? bend * 0.3 : -bend * 0.3);
+      const cpy = my0 + dx0 * 0.08;
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(s.x, s.y);
-      ctx.lineTo(t.x, t.y);
+      ctx.quadraticCurveTo(cpx, cpy, t.x, t.y);
       if (e.kind === 'manual') {
-        ctx.strokeStyle = hi ? '#d9534f' : 'rgba(185,78,55,0.78)';
-        ctx.lineWidth = hi ? 2.8 : 2.1;
+        ctx.strokeStyle = hi ? '#e9896a' : 'rgba(214, 134, 96, 0.78)';
+        ctx.lineWidth = hi ? 2.8 : 2.0;
       } else if (e.kind === 'tag') {
         ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = hi ? '#2c6e63' : 'rgba(44,110,99,0.42)';
+        ctx.strokeStyle = hi ? '#52c496' : 'rgba(82, 196, 150, 0.42)';
         ctx.lineWidth = hi ? 2 : 1.25;
       } else {
-        ctx.strokeStyle = hi ? '#a27d42' : (isDark ? 'rgba(255,255,255,0.16)' : 'rgba(22,60,48,0.2)');
+        ctx.strokeStyle = hi ? '#d6b16a' : 'rgba(214, 177, 106, 0.24)';
         ctx.lineWidth = hi ? 2 : 1.25;
       }
       ctx.stroke();
 
       if (hi && e.kind === 'manual') {
-        const mx = (s.x + t.x) / 2;
-        const my = (s.y + t.y) / 2;
+        const mx = (s.x + 2 * cpx + t.x) / 4;
+        const my = (s.y + 2 * cpy + t.y) / 4;
         ctx.font = '600 9.5px "Plus Jakarta Sans", sans-serif';
         const w = ctx.measureText(e.label).width + 8;
-        ctx.fillStyle = isDark ? 'rgba(18,21,18,0.88)' : 'rgba(255,252,245,0.92)';
+        ctx.fillStyle = isDark ? 'rgba(18,21,18,0.92)' : 'rgba(255,252,245,0.92)';
         ctx.fillRect(mx - w / 2, my - 7, w, 14);
-        ctx.fillStyle = '#b94e37';
+        ctx.fillStyle = '#f2a488';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(e.label, mx, my);
@@ -517,22 +535,22 @@
       : '';
 
     return `
-      <article class="vault-item-card" data-vault-uid="${escapeHtml(it.uid)}">
+      <article class="vault-item-card vault-paper-slip kind-${escapeHtml(it.kind)}" data-vault-uid="${escapeHtml(it.uid)}">
         <div class="vault-card-head">
           <span class="universe-node-pill" style="background:${meta.color};">${escapeHtml(meta.label)}</span>
-          <span style="font-size:0.76rem; color:var(--text3);">${escapeHtml(it.bookTitle)}${manualCount ? ` · ${manualCount} linked` : ''}</span>
+          <span class="vault-card-book">${escapeHtml(it.bookTitle)}${manualCount ? ` · ${manualCount} linked` : ''}</span>
         </div>
         ${it.quote ? `<blockquote class="vault-quote">"${escapeHtml(it.quote)}"</blockquote>` : ''}
-        ${it.kind === 'insight' ? `<strong style="font-family:var(--heading-font); font-size:1.08rem;">${escapeHtml(it.title)}</strong>` : ''}
+        ${it.kind === 'insight' ? `<strong class="vault-slip-title">${escapeHtml(it.title)}</strong>` : ''}
         <p class="vault-body">${escapeHtml(it.kind === 'vocab' ? `${it.title} — ${it.body}` : (it.body || it.title))}</p>
         <div class="filters-row" style="margin-top:0.5rem;">
-          ${(it.tags || []).map((t) => `<span class="filter-chip" style="padding:0.18rem 0.55rem; font-size:0.72rem;">#${escapeHtml(t)}</span>`).join('')}
+          ${(it.tags || []).map((t) => `<span class="vault-tag-chip">#${escapeHtml(t)}</span>`).join('')}
         </div>
         <div class="vault-card-actions">
           ${tagBtn}
           <button type="button" class="btn-secondary btn-sm" data-uid="${escapeHtml(it.uid)}" onclick="HelixVault.prefillLinkSource(this.dataset.uid)">🔗 Link</button>
           ${openBtn}
-          <button type="button" class="btn-secondary btn-sm" style="color:var(--coral); margin-left:auto;" data-uid="${escapeHtml(it.uid)}" onclick="HelixVault.deleteArtifact(this.dataset.uid)" aria-label="Delete vault entry">Remove</button>
+          <button type="button" class="btn-secondary btn-sm vault-del-btn" data-uid="${escapeHtml(it.uid)}" onclick="HelixVault.deleteArtifact(this.dataset.uid)" aria-label="Delete vault entry">Remove</button>
         </div>
       </article>
     `;
@@ -559,6 +577,17 @@
 
     if (UI.viewMode === 'graph') buildVaultGraph(filtered);
 
+    const emptyVaultCardHtml = (msg) => `
+      <div class="editorial-card empty-state-illustrated-card">
+        <img src="src/assets/images/empty-vault-journal.jpg" alt="" class="empty-state-art" loading="lazy" />
+        <div class="empty-state-copy">
+          <div class="home-chapter-eyebrow">Empty Commonplace Folio</div>
+          <h3 class="section-heading" style="margin-bottom:0.35rem;">A Quiet Desk Waiting for Marginalia</h3>
+          <p style="font-size:0.88rem; color:var(--text2); max-width:500px; margin:0 auto;">${escapeHtml(msg)}</p>
+        </div>
+      </div>
+    `;
+
     let mainBodyHtml = '';
     if (UI.viewMode === 'graph') {
       mainBodyHtml = `
@@ -573,7 +602,7 @@
               </div>
               <div class="universe-legend">
                 <span><i class="leg-solid"></i> Book Link</span>
-                <span><i class="leg-dashed" style="border-top-color:#2c6e63;"></i> Shared #Tag</span>
+                <span><i class="leg-dashed" style="border-top-color:#52c496;"></i> Shared #Tag</span>
                 <span><i class="leg-user"></i> Manual Link</span>
               </div>
             </div>
@@ -585,7 +614,7 @@
       const entries = Object.entries(byBookGroups);
       mainBodyHtml = entries.length
         ? entries.map(([title, list]) => `
-            <div class="editorial-card" style="margin-bottom:1.15rem;">
+            <div class="editorial-card vault-book-folio" style="margin-bottom:1.15rem;">
               <div class="section-header" style="margin-bottom:0.75rem;">
                 <div>
                   <h3 class="section-heading">${escapeHtml(title)}</h3>
@@ -595,11 +624,11 @@
               <div class="vault-grid">${list.map(renderArtifactCard).join('')}</div>
             </div>
           `).join('')
-        : '<div class="editorial-card" style="text-align:center; padding:2.5rem;">No vault artifacts match this filter yet.</div>';
+        : emptyVaultCardHtml('No vault artifacts match this filter yet.');
     } else {
       mainBodyHtml = filtered.length
         ? `<div class="vault-grid">${filtered.map(renderArtifactCard).join('')}</div>`
-        : '<div class="editorial-card" style="text-align:center; padding:2.5rem;">Your Knowledge Vault is ready. Highlight passages, write notes, bookmark pages, save vocabulary, or add a Reading Insight above.</div>';
+        : emptyVaultCardHtml('Your Knowledge Vault is ready. Highlight passages, write notes, bookmark pages, save vocabulary, or add a Reading Insight above.');
     }
 
     const linkOptionsHtml = allItems.slice(0, 80).map((it) =>
@@ -626,13 +655,14 @@
       : '<p style="font-size:0.78rem; color:var(--text3); margin-top:0.5rem;">Link any two highlights, notes, bookmarks, vocabulary words, or insights across different books.</p>';
 
     host.innerHTML = `
-      <div class="welcome-banner">
-        <div>
-          <div class="welcome-eyebrow">Private Personal Knowledge System · Zero Telemetry Leakage</div>
+      <div class="welcome-banner vault-journal-hero">
+        <div class="vault-hero-art" aria-hidden="true"></div>
+        <div style="position:relative; z-index:2;">
+          <div class="welcome-eyebrow">Private Commonplace Journal · Zero Telemetry Leakage</div>
           <h1 class="section-heading-lg">Knowledge Vault</h1>
-          <p class="welcome-sub">Unify your highlights (${(st.highlights || []).length}), notes (${(st.notes || []).length}), insights (${(st.readingInsights || []).length}), bookmarks, and vocabulary (${(st.vocab || []).length}) across books.</p>
+          <p class="welcome-sub">Collect marginalia, quotations (${(st.highlights || []).length}), reflections (${(st.notes || []).length}), syntheses (${(st.readingInsights || []).length}), bookmarks, and vocabulary (${(st.vocab || []).length}) in a private paper folio.</p>
         </div>
-        <div style="display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center;">
+        <div style="position:relative; z-index:2; display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center;">
           <button type="button" class="btn-secondary btn-sm" id="vault-export-md-btn" onclick="HelixVault.exportVault('md')">⬇ Export Markdown</button>
           <button type="button" class="btn-secondary btn-sm" id="vault-export-json-btn" onclick="HelixVault.exportVault('json')">⬇ Export JSON</button>
         </div>
@@ -646,8 +676,9 @@
       </div>
 
       <div class="vault-top-panels">
-        <div class="editorial-card">
-          <h2 class="section-heading" style="font-size:1.15rem; margin-bottom:0.55rem;">Add Private Reading Insight</h2>
+        <div class="editorial-card vault-folio-composer">
+          <div class="home-chapter-eyebrow" style="margin-bottom:0.2rem;">Journal Entry</div>
+          <h2 class="section-heading" style="font-size:1.25rem; margin-bottom:0.65rem;">Add Private Reading Insight</h2>
           <div style="display:flex; flex-direction:column; gap:0.5rem;">
             <input type="text" id="vault-insight-title" class="header-search-input" style="border-radius:6px; padding-left:0.75rem;" placeholder="Insight headline (e.g., Duty vs. Ambition across Shelley & Aurelius)" maxlength="120" />
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem;">

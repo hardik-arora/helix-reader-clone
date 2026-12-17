@@ -5,7 +5,7 @@
    ========================================================================== */
 'use strict';
 
-const CACHE_NAME = 'helix-reader-clone-shell-v19';
+const CACHE_NAME = 'helix-reader-clone-shell-v20';
 
 const CORE_ASSETS = [
   './',
@@ -17,6 +17,10 @@ const CORE_ASSETS = [
   './src/css/styles.css',
   './src/assets/images/hero-observatory.jpg',
   './src/assets/images/login-sanctuary.jpg',
+  './src/assets/images/login-grand-sanctuary.jpg',
+  './src/assets/images/empty-library-alcove.jpg',
+  './src/assets/images/empty-vault-journal.jpg',
+  './src/assets/images/empty-search-compass.svg',
   './src/assets/images/world-cartography.jpg',
   './src/assets/images/library-reading-room.jpg',
   './src/assets/images/discover-atelier.jpg',

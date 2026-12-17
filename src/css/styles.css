@@ -3900,23 +3900,24 @@ body:not(.reader-open) .status-tag.preview {
   fill: rgba(61, 155, 114, 0.4);
 }
 
-/* 7. Login Sanctuary (Eliminating Empty Left Space) */
+/* 7. Login Sanctuary (Grand Architectural Rotunda + Editorial Typography) */
 .auth-brand-side {
   overflow: hidden;
   padding: 3.5rem;
-  background-color: #06120d;
+  background-color: #05110c;
   justify-content: flex-start;
   align-items: flex-end;
+  border-right: 1px solid rgba(214, 177, 106, 0.24);
 }
 
 .auth-brand-artwork {
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(180deg, rgba(6, 16, 12, 0.25) 0%, rgba(6, 16, 12, 0.78) 62%, rgba(6, 16, 12, 0.96) 100%),
-    url('../assets/images/login-sanctuary.jpg');
+    linear-gradient(180deg, rgba(5, 15, 11, 0.12) 0%, rgba(5, 15, 11, 0.38) 48%, rgba(4, 13, 9, 0.94) 100%),
+    url('../assets/images/login-grand-sanctuary.jpg');
   background-size: cover;
-  background-position: center;
+  background-position: center 22%;
   z-index: 0;
 }
 
@@ -3927,21 +3928,30 @@ body:not(.reader-open) .status-tag.preview {
 }
 
 .auth-quote-card {
-  background: rgba(8, 22, 16, 0.82);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(7, 20, 14, 0.56);
+  border: 1px solid rgba(214, 177, 106, 0.22);
+  border-left: 3px solid #d6b16a;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
 }
 
 .auth-form-side {
   background:
-    radial-gradient(circle at 60% 25%, rgba(28, 74, 55, 0.35), transparent 65%),
-    #07140f;
+    radial-gradient(circle at 60% 25%, rgba(28, 74, 55, 0.3), transparent 65%),
+    #06130e;
 }
 
 .auth-card {
-  background: rgba(11, 29, 22, 0.9);
+  background: rgba(9, 25, 19, 0.92);
   border: 1px solid rgba(214, 177, 106, 0.28);
   border-top: 3px solid var(--accent2);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.auth-mobile-logo {
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid rgba(214, 177, 106, 0.16);
 }
 
 .mobile-bottom-nav {
@@ -5495,4 +5505,481 @@ body:not(.reader-open) .status-tag.preview {
     text-align: center;
   }
 }
+
+/* ============================================================================
+   REMAINING HELIX PAGES — LOGIN, KNOWLEDGE VAULT, DISCOVER, SEARCH, SETTINGS, DEV & GLOBAL
+   ============================================================================ */
+
+/* Global Page Transition, Loaders & Micro-Interactions */
+@keyframes helixPageReveal {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.page.active {
+  animation: helixPageReveal 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page.active {
+    animation: none;
+  }
+}
+
+.loading-inline-bar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 2rem 1rem;
+  color: var(--text2);
+  font-size: 0.86rem;
+}
+
+.loading-spinner-ring {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid rgba(214, 177, 106, 0.25);
+  border-top-color: #d6b16a;
+  display: inline-block;
+  animation: helixSpin 0.8s linear infinite;
+}
+
+@keyframes helixSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* Illustrated Empty States (Using Real Image Assets) */
+.empty-state-illustrated-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 1.15rem;
+  padding: 2.25rem 1.5rem;
+  border: 1px solid rgba(214, 177, 106, 0.28);
+  background: radial-gradient(circle at 50% 25%, rgba(20, 52, 38, 0.72), rgba(7, 19, 14, 0.94));
+}
+
+.empty-state-art {
+  width: min(360px, 85%);
+  height: 205px;
+  object-fit: cover;
+  border-radius: 14px;
+  border: 1px solid rgba(214, 177, 106, 0.34);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+}
+
+.empty-state-copy {
+  max-width: 540px;
+  color: #f4ecda;
+}
+
+.empty-state-copy .section-heading {
+  color: #faf4e6;
+}
+
+.empty-state-copy p {
+  color: rgba(244, 236, 218, 0.84) !important;
+}
+
+/* Knowledge Vault — Personal Commonplace Journal & Archival Paper Slips */
+.vault-journal-hero {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(214, 177, 106, 0.34);
+  background: #07150f;
+  color: #faf4e6;
+}
+
+.vault-journal-hero .section-heading-lg {
+  color: #faf4e6;
+}
+
+.vault-journal-hero .welcome-sub {
+  color: rgba(244, 236, 218, 0.84);
+}
+
+.vault-hero-art {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(100deg, rgba(6, 17, 12, 0.94) 32%, rgba(6, 17, 12, 0.58) 100%),
+    url('../assets/images/empty-vault-journal.jpg');
+  background-size: cover;
+  background-position: center;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.vault-folio-composer {
+  border-top: 3px solid #d6b16a;
+  background: linear-gradient(175deg, rgba(16, 40, 30, 0.94), rgba(8, 22, 16, 0.98));
+  color: #f4ecda;
+}
+
+.vault-folio-composer .section-heading {
+  color: #faf4e6;
+}
+
+.vault-item-card.vault-paper-slip {
+  background:
+    linear-gradient(180deg, rgba(251, 246, 234, 0.98), rgba(244, 236, 218, 0.98)),
+    url('../assets/textures/vellum-grain.png');
+  color: #162820;
+  border: 1px solid rgba(182, 148, 84, 0.45);
+  border-left: 4px solid #c6a464;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28);
+  padding: 1.1rem 1.2rem;
+}
+
+.vault-paper-slip .vault-card-book {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #4f6458;
+}
+
+.vault-paper-slip .vault-slip-title {
+  font-family: var(--heading-font);
+  font-size: 1.2rem;
+  color: #0e241b;
+}
+
+.vault-paper-slip .vault-quote {
+  background: rgba(198, 164, 100, 0.14);
+  border-left: 3px solid #9c742d;
+  color: #20362b;
+  font-style: italic;
+}
+
+.vault-paper-slip .vault-body {
+  color: #1f3128;
+  font-family: var(--reader-font);
+  font-size: 0.92rem;
+  line-height: 1.62;
+}
+
+.vault-tag-chip {
+  padding: 0.16rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: rgba(22, 60, 48, 0.1);
+  color: #163c30;
+  border: 1px solid rgba(22, 60, 48, 0.22);
+}
+
+.vault-paper-slip .vault-card-actions {
+  border-top-color: rgba(22, 60, 48, 0.15);
+}
+
+.vault-paper-slip .btn-secondary {
+  background: rgba(22, 60, 48, 0.08);
+  color: #163c30;
+  border-color: rgba(22, 60, 48, 0.24);
+}
+
+.vault-paper-slip .btn-secondary:hover {
+  background: rgba(22, 60, 48, 0.16);
+}
+
+.vault-paper-slip .vault-del-btn {
+  margin-left: auto;
+  color: #9e3326 !important;
+  border-color: rgba(158, 51, 38, 0.3) !important;
+}
+
+/* Discover Page — Literary Wings, Featured Authors & Visual Collections */
+.disc-editorial-wing {
+  margin-bottom: 2.3rem;
+}
+
+.disc-wing-banner {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+  padding: 1.35rem 1.55rem;
+  border-radius: 16px;
+  border: 1px solid rgba(214, 177, 106, 0.3);
+  background-size: cover;
+  background-position: center;
+  margin-bottom: 1rem;
+}
+
+.disc-wing-banner h2 {
+  color: #faf4e6;
+  margin-top: 0.15rem;
+}
+
+.disc-wing-sub {
+  font-size: 0.84rem;
+  color: rgba(242, 234, 214, 0.82);
+  margin-top: 0.25rem;
+  max-width: 580px;
+}
+
+.disc-authors-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.85rem;
+}
+
+.disc-author-spotlight-card {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.9rem 1rem;
+  border-radius: 14px;
+  border: 1px solid rgba(214, 177, 106, 0.24);
+  background: linear-gradient(155deg, rgba(13, 33, 25, 0.92), rgba(7, 20, 15, 0.96));
+  color: #faf4e6;
+  cursor: pointer;
+  transition: transform 180ms ease, border-color 180ms ease;
+}
+
+.disc-author-spotlight-card div {
+  color: inherit;
+}
+
+.disc-author-spotlight-card:hover {
+  transform: translateY(-2px);
+  border-color: #d6b16a;
+}
+
+.disc-collections-triptych {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.disc-collection-poster {
+  position: relative;
+  min-height: 195px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(214, 177, 106, 0.3);
+  padding: 1.25rem;
+  display: flex;
+  align-items: flex-end;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 200ms ease, border-color 200ms ease;
+}
+
+.disc-collection-poster:hover {
+  transform: translateY(-3px);
+  border-color: #f0cf82;
+}
+
+.disc-collection-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+}
+
+.disc-collection-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(6, 17, 12, 0.16) 0%, rgba(6, 17, 12, 0.92) 86%);
+  z-index: 1;
+}
+
+.disc-collection-copy {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.disc-collection-copy strong {
+  font-family: var(--heading-font);
+  font-size: 1.32rem;
+  color: #faf4e6;
+}
+
+.disc-collection-copy span:last-child {
+  font-size: 0.8rem;
+  color: rgba(242, 234, 214, 0.82);
+}
+
+/* Search Results Polish */
+.book-list-row {
+  gap: 1.25rem;
+  padding: 1.1rem 1.25rem;
+  border-color: rgba(214, 177, 106, 0.2);
+  transition: border-color 180ms ease, transform 180ms ease;
+}
+
+.book-list-row:hover {
+  border-color: rgba(214, 177, 106, 0.45);
+}
+
+.book-list-cover {
+  width: 96px;
+  height: 144px;
+  border-radius: 8px;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.38);
+  border: 1px solid rgba(214, 177, 106, 0.28);
+}
+
+/* Settings Visual Theme Preview Grid & Layout */
+.settings-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-bottom: 1.05rem;
+}
+
+.settings-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.settings-theme-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  text-align: left;
+  padding: 0.75rem;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--bg2);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+}
+
+.settings-theme-card:hover {
+  transform: translateY(-2px);
+  border-color: #d6b16a;
+}
+
+.settings-theme-card.is-active {
+  border: 2px solid #d6b16a;
+  box-shadow: 0 0 0 3px rgba(214, 177, 106, 0.16);
+}
+
+.settings-theme-swatch {
+  display: flex;
+  height: 92px;
+  border-radius: 9px;
+  border: 1px solid rgba(214, 177, 106, 0.3);
+  overflow: hidden;
+}
+
+.swatch-sidebar {
+  width: 28%;
+  padding: 0.55rem 0.45rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.swatch-sidebar span {
+  display: block;
+  height: 5px;
+  border-radius: 99px;
+}
+
+.swatch-canvas {
+  flex: 1;
+  padding: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.swatch-hero {
+  border-radius: 5px;
+  padding: 0.42rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.26rem;
+}
+
+.swatch-line-lg {
+  height: 6px;
+  width: 68%;
+  border-radius: 99px;
+  opacity: 0.85;
+}
+
+.swatch-line-sm {
+  height: 4px;
+  width: 44%;
+  border-radius: 99px;
+}
+
+.swatch-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+  flex: 1;
+}
+
+.swatch-cards span {
+  border-radius: 4px;
+  display: block;
+}
+
+.settings-theme-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.settings-theme-meta strong {
+  font-size: 0.9rem;
+}
+
+.settings-theme-meta span {
+  font-size: 0.75rem;
+  color: var(--text3);
+}
+
+.settings-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.15rem;
+}
+
+/* Developer Authorization Modal Technical Accent */
+.dev-auth-card {
+  background: rgba(11, 20, 17, 0.97) !important;
+  border: 1px solid #283631 !important;
+  border-top: 3px solid #2dd4bf !important;
+  color: #eff1f0;
+}
+
+@media (max-width: 960px) {
+  .disc-collections-triptych,
+  .settings-theme-grid,
+  .settings-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .book-list-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .book-list-cover {
+    width: 84px;
+    height: 126px;
+  }
+}
+
 

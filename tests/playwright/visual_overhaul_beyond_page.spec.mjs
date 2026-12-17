@@ -198,23 +198,69 @@ test.describe('Helix Reader — HELIX BEYOND THE PAGE Visual & 3D Asset Verifica
     await page.waitForTimeout(550);
     await page.screenshot({ path: 'docs/screenshots/v3_beyond_passport_desktop.png' });
 
-    // Login Sanctuary Artwork Page
+    // Discover Editorial Wings, Featured Authors & Visual Collections
+    await page.locator('#sb-discover').click();
+    await page.waitForSelector('#discover-page.active');
+    await expect(page.locator('#disc-authors-spotlight .disc-author-spotlight-card').first()).toBeVisible();
+    await expect(page.locator('#disc-visual-collections .disc-collection-poster')).toHaveCount(3);
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: 'docs/screenshots/v3_beyond_discover_desktop.png' });
+
+    // Knowledge Vault Personal Journal + Illustrated Empty State + Paper Slip Card
+    await page.locator('#sb-vault').click();
+    await page.waitForSelector('#vault-page.active');
+    await expect(page.locator('#vault-page .empty-state-illustrated-card img.empty-state-art')).toBeVisible();
+    await page.locator('#vault-insight-title').fill('Solitude vs Duty in Marcus Aurelius');
+    await page.locator('#vault-insight-body').fill('Comparing Stoic civic duty with Frankenstein ambition.');
+    await page.locator('#vault-save-insight-btn').click();
+    await expect(page.locator('.vault-item-card.vault-paper-slip').first()).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: 'docs/screenshots/v3_beyond_vault_desktop.png' });
+
+    // Practical Search Results + Illustrated Empty Search Compass Check
+    await page.locator('#sb-browse').click();
+    await page.waitForSelector('#browse-page.active');
+    await page.locator('#browse-view-list-btn').click();
+    await expect(page.locator('#browse-results-grid .book-list-row').first()).toBeVisible();
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: 'docs/screenshots/v3_beyond_search_desktop.png' });
+    await page.locator('#browse-view-grid-btn').click();
+    await page.locator('#browse-search-input').fill('zzzzzznonexistentxyz999');
+    await page.waitForSelector('#browse-results-grid .empty-state-illustrated-card img.empty-state-art', { timeout: 6000 });
+    await page.locator('#browse-search-input').fill('');
+    await page.evaluate(() => window.HelixApp.browseByGenre('All'));
+
+    // Settings Visual Theme Previews + Grouping
+    await page.locator('#sb-settings').click();
+    await page.waitForSelector('#settings-page.active');
+    await expect(page.locator('.settings-theme-card')).toHaveCount(3);
+    await expect(page.locator('#settings-enter-dev-btn')).toBeVisible();
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: 'docs/screenshots/v3_beyond_settings_desktop.png' });
+
+    // Login Sanctuary Artwork Page (Grand Forest Rotunda)
     await page.evaluate(() => window.HelixApp.navigate('auth'));
     await page.waitForSelector('#auth-page.active');
-    await page.waitForTimeout(300);
+    const authArt = await page.evaluate(() => getComputedStyle(document.querySelector('.auth-brand-artwork')).backgroundImage);
+    expect(authArt).toContain('login-grand-sanctuary.jpg');
+    await page.waitForTimeout(350);
     await page.screenshot({ path: 'docs/screenshots/v3_beyond_login_desktop.png' });
 
-    // Mobile 390x844 Overflow + Signature Experiences Mobile Captures
+    // Mobile 390x844 Overflow + Responsive Verification Across Remaining Pages
     await page.setViewportSize({ width: 390, height: 844 });
     for (const [pageId, shot] of [
       ['home', 'docs/screenshots/v3_beyond_home_mobile.png'],
+      ['discover', 'docs/screenshots/v3_beyond_discover_mobile.png'],
+      ['vault', 'docs/screenshots/v3_beyond_vault_mobile.png'],
+      ['settings', 'docs/screenshots/v3_beyond_settings_mobile.png'],
       ['universe', 'docs/screenshots/v3_beyond_universe_mobile.png'],
       ['passport', 'docs/screenshots/v3_beyond_passport_mobile.png'],
-      ['library', 'docs/screenshots/v3_beyond_library_mobile.png']
+      ['library', 'docs/screenshots/v3_beyond_library_mobile.png'],
+      ['auth', 'docs/screenshots/v3_beyond_login_mobile.png']
     ]) {
       await page.evaluate((pid) => window.HelixApp.navigate(pid), pageId);
       await page.waitForSelector(`#${pageId}-page.active`);
-      await page.waitForTimeout(550);
+      await page.waitForTimeout(450);
       const mobOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
       expect(mobOverflow, `Mobile overflow on ${pageId}`).toBe(false);
       await page.screenshot({ path: shot });
