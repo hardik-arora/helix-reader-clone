@@ -1,5 +1,5 @@
 {
-  "testedAt": "2026-12-17T20:05:09.626Z",
+  "testedAt": "2026-12-17T20:12:00.091Z",
   "subpathBaseUrl": "http://127.0.0.1:4173/helix-reader-clone/",
   "subpathFetchResults": [
     {
@@ -36,7 +36,7 @@
       "rel": "src/assets/images/env-moonlit-room.jpg",
       "status": 200,
       "ok": true,
-      "fetchedBytes": 461724
+      "fetchedBytes": 306678
     },
     {
       "rel": "src/assets/images/genre-adventure.jpg",
@@ -90,13 +90,13 @@
       "rel": "src/assets/images/hero-observatory.jpg",
       "status": 200,
       "ok": true,
-      "fetchedBytes": 375462
+      "fetchedBytes": 282409
     },
     {
       "rel": "src/assets/images/library-cathedral.jpg",
       "status": 200,
       "ok": true,
-      "fetchedBytes": 622841
+      "fetchedBytes": 362267
     },
     {
       "rel": "src/assets/images/library-reading-room.jpg",
@@ -108,31 +108,31 @@
       "rel": "src/assets/images/login-grand-sanctuary.jpg",
       "status": 200,
       "ok": true,
-      "fetchedBytes": 546375
+      "fetchedBytes": 400948
     },
     {
       "rel": "src/assets/images/login-sanctuary.jpg",
       "status": 200,
       "ok": true,
-      "fetchedBytes": 408423
+      "fetchedBytes": 193422
     },
     {
       "rel": "src/assets/images/universe-celestial.jpg",
       "status": 200,
       "ok": true,
-      "fetchedBytes": 547166
+      "fetchedBytes": 533647
     },
     {
       "rel": "src/assets/images/world-cartography.jpg",
       "status": 200,
       "ok": true,
-      "fetchedBytes": 432917
+      "fetchedBytes": 344997
     },
     {
       "rel": "src/assets/textures/earth-emerald-atlas.png",
       "status": 200,
       "ok": true,
-      "fetchedBytes": 784126
+      "fetchedBytes": 457502
     },
     {
       "rel": "src/assets/textures/emerald-morocco.png",
@@ -251,8 +251,8 @@
       "page": "home",
       "src": "src/assets/images/library-cathedral.jpg",
       "complete": true,
-      "naturalWidth": 960,
-      "naturalHeight": 1280,
+      "naturalWidth": 768,
+      "naturalHeight": 1024,
       "renderedWidth": 1126,
       "renderedHeight": 344
     },
@@ -631,12 +631,72 @@
   "cdpLocalFailures": [],
   "externalCorsBlocked": [
     {
-      "url": "https://ia600100.us.archive.org/view_archive.php?archive=/5/items/l_covers_0012/l_covers_0012_21.zip&file=0012216503-L.jpg",
+      "url": "https://archive.org/download/m_covers_0011/m_covers_0011_51.zip/0011510587-M.jpg",
       "errorText": "net::ERR_NETWORK_CHANGED",
-      "type": "Fetch"
+      "type": "Image"
     },
     {
-      "url": "https://ia601601.us.archive.org/view_archive.php?archive=/25/items/m_covers_0014/m_covers_0014_34.zip&file=0014348537-M.jpg",
+      "url": "https://archive.org/download/m_covers_0008/m_covers_0008_27.zip/0008272336-M.jpg",
+      "errorText": "net::ERR_NETWORK_CHANGED",
+      "type": "Image"
+    },
+    {
+      "url": "https://archive.org/download/m_covers_0012/m_covers_0012_47.zip/0012474938-M.jpg",
+      "errorText": "net::ERR_NETWORK_CHANGED",
+      "type": "Image"
+    },
+    {
+      "url": "https://archive.org/download/m_covers_0010/m_covers_0010_54.zip/0010544254-M.jpg",
+      "errorText": "net::ERR_NETWORK_CHANGED",
+      "type": "Image"
+    },
+    {
+      "url": "https://archive.org/download/m_covers_0010/m_covers_0010_69.zip/0010691217-M.jpg",
+      "errorText": "net::ERR_NETWORK_CHANGED",
+      "type": "Image"
+    },
+    {
+      "url": "https://archive.org/download/m_covers_0015/m_covers_0015_22.zip/0015220283-M.jpg",
+      "errorText": "net::ERR_NETWORK_CHANGED",
+      "type": "Image"
+    },
+    {
+      "url": "https://archive.org/download/m_covers_0013/m_covers_0013_02.zip/0013028138-M.jpg",
+      "errorText": "net::ERR_NETWORK_CHANGED",
+      "type": "Image"
+    },
+    {
+      "url": "https://archive.org/download/m_covers_0012/m_covers_0012_07.zip/0012076195-M.jpg",
+      "errorText": "net::ERR_NETWORK_CHANGED",
+      "type": "Image"
+    },
+    {
+      "url": "https://archive.org/download/m_covers_0013/m_covers_0013_32.zip/0013322313-M.jpg",
+      "errorText": "net::ERR_NETWORK_CHANGED",
+      "type": "Image"
+    },
+    {
+      "url": "https://archive.org/download/m_covers_0008/m_covers_0008_77.zip/0008775559-M.jpg",
+      "errorText": "net::ERR_NETWORK_CHANGED",
+      "type": "Image"
+    },
+    {
+      "url": "https://ia600505.us.archive.org/view_archive.php?archive=/10/items/m_covers_0011/m_covers_0011_24.zip&file=0011248037-M.jpg",
+      "errorText": "net::ERR_NETWORK_CHANGED",
+      "type": "Image"
+    },
+    {
+      "url": "https://ia601601.us.archive.org/view_archive.php?archive=/25/items/m_covers_0014/m_covers_0014_37.zip&file=0014377522-M.jpg",
+      "errorText": "net::ERR_NETWORK_CHANGED",
+      "type": "Image"
+    },
+    {
+      "url": "https://ia800505.us.archive.org/view_archive.php?archive=/5/items/m_covers_0012/m_covers_0012_72.zip&file=0012726168-M.jpg",
+      "errorText": "net::ERR_NETWORK_CHANGED",
+      "type": "Image"
+    },
+    {
+      "url": "https://ia800505.us.archive.org/view_archive.php?archive=/35/items/l_covers_0014/l_covers_0014_34.zip&file=0014348537-L.jpg",
       "errorText": "net::ERR_NETWORK_CHANGED",
       "type": "Fetch"
     },
