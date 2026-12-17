@@ -329,14 +329,14 @@
     }
 
     target.innerHTML = `
-      <div class="quiz-box">
+      <div class="quiz-box quiz-salon-card">
         <div class="quiz-question">${escapeHtml(quiz.q)}</div>
         <div class="quiz-options">
           ${quiz.opts
-            .map(
-              (opt, idx) =>
-                `<button class="quiz-option" data-book-id="${escapeHtml(book.id)}" onclick="HelixTools.submitQuizAnswer(this, ${idx}, ${quiz.ans}, this.dataset.bookId)">${escapeHtml(opt)}</button>`
-            )
+            .map((opt, idx) => {
+              const badge = ['A', 'B', 'C', 'D'][idx] || String(idx + 1);
+              return `<button class="quiz-option" data-book-id="${escapeHtml(book.id)}" onclick="HelixTools.submitQuizAnswer(this, ${idx}, ${quiz.ans}, this.dataset.bookId)"><span class="quiz-opt-badge">${badge}</span><span>${escapeHtml(opt)}</span></button>`;
+            })
             .join('')}
         </div>
       </div>

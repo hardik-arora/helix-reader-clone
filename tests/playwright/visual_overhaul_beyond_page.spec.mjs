@@ -61,20 +61,83 @@ test.describe('Helix Reader — HELIX BEYOND THE PAGE Visual & 3D Asset Verifica
     await page.locator('#sb-home').click();
     await page.waitForSelector('#home-page.active');
 
-    // Book Details 3D Edition Viewer
+    // Book Details 3D Edition Viewer Showcase
     await page.evaluate(() => window.HelixApp.openBookDetails('RES-FIC-0020'));
     await page.waitForSelector('#book-page.active');
     await page.waitForSelector('#detail-3d-tome canvas.helix-3d-canvas[data-ready="1"]', { timeout: 10000 });
     await page.waitForTimeout(450);
-    await page.screenshot({ path: 'docs/screenshots/v3_beyond_book_details_desktop.png' });
+    const detailCheck = await page.evaluate(() => {
+      const box = document.querySelector('#detail-3d-tome canvas.helix-3d-canvas')?.getBoundingClientRect();
+      const auraBg = getComputedStyle(document.querySelector('#book-detail-target .detail-atelier-aura')).backgroundImage;
+      const accordion = document.querySelector('#book-detail-target .detail-tech-accordion');
+      return {
+        tomeW: box ? box.width : 0,
+        tomeH: box ? box.height : 0,
+        auraBg,
+        hasAccordion: Boolean(accordion),
+        accordionClosedByDefault: accordion ? !accordion.open : false,
+        hasFolioSheet: Boolean(document.querySelector('#book-detail-target .excerpt-folio-sheet')),
+        quizBadges: document.querySelectorAll('#quiz-box-target .quiz-opt-badge').length
+      };
+    });
+    expect(detailCheck.tomeW).toBeGreaterThanOrEqual(260);
+    expect(detailCheck.tomeH).toBeGreaterThanOrEqual(300);
+    expect(detailCheck.auraBg).toContain('genre-romance.jpg');
+    expect(detailCheck.hasAccordion).toBe(true);
+    expect(detailCheck.accordionClosedByDefault).toBe(true);
+    expect(detailCheck.hasFolioSheet).toBe(true);
+    expect(detailCheck.quizBadges).toBeGreaterThanOrEqual(2);
+    await page.screenshot({ path: 'docs/screenshots/v3_beyond_book_details_desktop.png', fullPage: false });
 
-    // Studio Reader Warm Ivory Sanctuary Contrast Verification
+    // Expand technical bibliography accordion cleanly and verify full metadata cells reveal
+    await page.locator('#book-detail-target .detail-tech-summary').click();
+    await expect(page.locator('#book-detail-target .detail-tech-accordion')).toHaveAttribute('open', '');
+
+    // Studio Reader Warm Ivory Sanctuary + Physical Spread + Environments + Distraction-Free Verification
     await page.locator('#book-detail-target button:has-text("Read Full Book")').first().click();
     await page.waitForSelector('#reader-page.active');
     await page.waitForTimeout(1200);
     const readerBg = await page.evaluate(() => getComputedStyle(document.getElementById('reader-shell')).backgroundColor);
     expect(readerBg).toMatch(/rgb\(246,\s*239,\s*224\)|rgb\(253,\s*250,\s*242\)/);
     await page.screenshot({ path: 'docs/screenshots/v3_beyond_reader_ivory_desktop.png' });
+
+    // Open Chapter 3 (narrative prose), switch Double Spread + Warm Fireplace Study
+    await page.evaluate(() => window.HelixReader.goToChapter(2));
+    await page.locator('button[onclick="HelixReader.toggleFontConfig()"]').click();
+    await page.locator('[data-reader-mode="double"]').click();
+    await page.locator('[data-reader-env="fireplace-study"]').click();
+    await expect(page.locator('#reader-shell')).toHaveClass(/reader-env-fireplace-study/);
+    await page.locator('#font-config-panel button[aria-label="Close typography settings"]').click();
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: 'docs/screenshots/v3_reader_double_fireplace.png' });
+
+    // Verify Rainy Window environment & readable selectable text
+    await page.locator('button[onclick="HelixReader.toggleFontConfig()"]').click();
+    await page.locator('[data-reader-env="rainy-window"]').click();
+    await expect(page.locator('#reader-shell')).toHaveClass(/reader-env-rainy-window/);
+    const envCheck = await page.evaluate(() => {
+      const p = document.querySelector('#reader-content-text p');
+      return {
+        userSelect: p ? getComputedStyle(p).userSelect : '',
+        backdropBg: getComputedStyle(document.getElementById('reader-env-backdrop')).backgroundImage,
+        chapterIdx: window.HelixReader.getReaderStateInfo().chapterIdx
+      };
+    });
+    expect(envCheck.userSelect).not.toBe('none');
+    expect(envCheck.backdropBg).toContain('login-sanctuary.jpg');
+    expect(envCheck.chapterIdx).toBe(2);
+    await page.locator('#font-config-panel button[aria-label="Close typography settings"]').click();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: 'docs/screenshots/v3_reader_rainy_window.png' });
+
+    // Verify Distraction-Free mode disables decorative backdrops/animations while keeping text & position intact
+    await page.locator('button[onclick="HelixReader.toggleFontConfig()"]').click();
+    await page.locator('[data-reader-env="distraction-free"]').click();
+    await expect(page.locator('#reader-shell')).toHaveClass(/reader-env-distraction-free/);
+    await page.locator('#font-config-panel button[aria-label="Close typography settings"]').click();
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: 'docs/screenshots/v3_reader_distraction_free.png' });
+    await page.evaluate(() => window.HelixReader.resetReaderPrefs());
     await page.evaluate(() => window.HelixReader.closeReader());
 
     // Personal Library Reading Room

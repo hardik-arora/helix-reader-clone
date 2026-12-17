@@ -780,6 +780,7 @@
          ════════════════════════════════════════ -->
     <section id="reader-page" class="page">
       <div id="reader-shell" class="reader-shell">
+        <div class="reader-env-backdrop" id="reader-env-backdrop" aria-hidden="true"></div>
         <div class="reader-opening-curtain" id="reader-opening-curtain" aria-hidden="true">
           <div class="reader-opening-card">
             <img id="reader-curtain-cover" class="reader-opening-cover" src="" alt="" />
@@ -864,6 +865,16 @@
               <label for="reader-custom-bg-input" style="font-size:0.72rem; color:var(--text3);">Custom Tint:</label>
               <input type="color" id="reader-custom-bg-input" value="#faf7f2" onchange="HelixReader.setCustomBgColor(this.value)" style="width:28px; height:22px; padding:0; border:1px solid var(--border); border-radius:4px;" />
               <button class="btn-secondary btn-sm" style="padding:0.15rem 0.45rem; font-size:0.7rem;" onclick="HelixReader.setCustomBgColor('')">Reset</button>
+            </div>
+          </div>
+          <div>
+            <span class="config-label">Studio Environment &amp; Focus</span>
+            <div class="btn-group" style="flex-wrap:wrap;">
+              <button class="btn-group-btn" data-reader-env="none" onclick="HelixReader.setEnvironment('none')">Clean Desk</button>
+              <button class="btn-group-btn" data-reader-env="rainy-window" onclick="HelixReader.setEnvironment('rainy-window')">Rainy Window</button>
+              <button class="btn-group-btn" data-reader-env="fireplace-study" onclick="HelixReader.setEnvironment('fireplace-study')">Fireplace Study</button>
+              <button class="btn-group-btn" data-reader-env="moonlit-room" onclick="HelixReader.setEnvironment('moonlit-room')">Moonlit Room</button>
+              <button class="btn-group-btn" data-reader-env="distraction-free" onclick="HelixReader.setEnvironment('distraction-free')">Distraction-Free</button>
             </div>
           </div>
           <div>

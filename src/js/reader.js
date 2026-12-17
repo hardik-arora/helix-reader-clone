@@ -217,11 +217,18 @@
       'reader-surface-midnight',
       'reader-surface-charcoal',
       'reader-surface-slate',
-      'reader-surface-oled'
+      'reader-surface-oled',
+      'reader-env-none',
+      'reader-env-rainy-window',
+      'reader-env-fireplace-study',
+      'reader-env-moonlit-room',
+      'reader-env-distraction-free'
     );
     if (prefs.surface && prefs.surface !== 'match') {
       shell.classList.add(`reader-surface-${prefs.surface}`);
     }
+    const envName = prefs.environment || 'none';
+    shell.classList.add(`reader-env-${envName}`);
 
     if (prefs.customBgColor && /^#[0-9a-f]{6}$/i.test(prefs.customBgColor)) {
       shell.style.setProperty('--r-bg', prefs.customBgColor);
@@ -322,6 +329,9 @@
     const prefs = getPrefs();
     document.querySelectorAll('[data-reader-surface]').forEach((el) => {
       el.classList.toggle('active', el.dataset.readerSurface === prefs.surface && !prefs.customBgColor);
+    });
+    document.querySelectorAll('[data-reader-env]').forEach((el) => {
+      el.classList.toggle('active', el.dataset.readerEnv === (prefs.environment || 'none'));
     });
     document.querySelectorAll('[data-reader-font]').forEach((el) => {
       el.classList.toggle('active', el.dataset.readerFont === prefs.fontFamily);
@@ -964,7 +974,7 @@
         renderPagerControls(activePageIdx, chapterPages.length, 'Display Page');
       }
 
-      if (prefs.pageTurnAnim !== false) {
+      if (prefs.pageTurnAnim !== false && prefs.environment !== 'distraction-free') {
         const dirCls = lastTurnDirection === 'prev' ? 'page-turn-prev' : 'page-turn-next';
         contentEl.classList.remove('page-turn-anim', 'page-turn-next', 'page-turn-prev');
         void contentEl.offsetWidth;
@@ -2039,6 +2049,12 @@
     applyReaderPreferences();
   }
 
+  function setEnvironment(envName) {
+    getPrefs().environment = envName || 'none';
+    getApp().saveCurrentState();
+    applyReaderPreferences();
+  }
+
   function setCustomBgColor(hexColor) {
     getPrefs().customBgColor = hexColor || '';
     getApp().saveCurrentState();
@@ -2612,6 +2628,7 @@
     zoomPdf,
     resetPdfZoom,
     setSurface,
+    setEnvironment,
     setCustomBgColor,
     setFontFamily,
     setFontWeight,

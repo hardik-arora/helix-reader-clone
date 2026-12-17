@@ -15,3 +15,6 @@ All raster assets under `src/assets/images/` are either originally generated dur
 - `genre-horror.jpg` — Caspar David Friedrich, *The Abbey in the Oakwood* (1809–1810), Alte Nationalgalerie Berlin (Public Domain, via Wikimedia Commons).
 - `genre-philosophy.jpg` — Joseph Wright of Derby, *A Philosopher Giving a Lecture on the Orrery* (c. 1766), Derby Museum and Art Gallery (Public Domain, via Wikimedia Commons).
 - `genre-adventure.jpg` — Caspar David Friedrich, *Wanderer above the Sea of Fog* (c. 1818), Hamburger Kunsthalle (Public Domain, via Wikimedia Commons).
+- `env-fireplace-study.jpg` — Frank Moss Bennett, *Interior Study Beside the Fire* (1923) (Public Domain, via Wikimedia Commons).
+- `env-moonlit-room.jpg` — Caspar David Friedrich, *Two Men Contemplating the Moon* (c. 1825–1830) (Public Domain, via Wikimedia Commons).
+
