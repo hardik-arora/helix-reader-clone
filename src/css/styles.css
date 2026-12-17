@@ -4996,7 +4996,503 @@ body:not(.reader-open) .status-tag.preview {
   }
 }
 
+/* ============================================================================
+   HELIX BEYOND THE PAGE — SPATIAL SIGNATURE EXPERIENCES (UNIVERSE / PASSPORT / LIBRARY)
+   ============================================================================ */
 
+/* 1. Helix Universe — Full-Width 3D Literary Galaxy */
+.universe-galaxy-banner {
+  background: linear-gradient(135deg, rgba(8, 25, 19, 0.94), rgba(14, 38, 28, 0.88)),
+    url('../assets/images/universe-celestial.jpg') center/cover no-repeat;
+  border: 1px solid rgba(214, 177, 106, 0.34);
+}
 
+.universe-studio-spatial {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 1.15rem;
+  align-items: stretch;
+}
 
+.universe-studio-spatial.inspector-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.universe-full-galaxy-card {
+  position: relative;
+  min-width: 0;
+  border: 1px solid rgba(214, 177, 106, 0.28);
+  background: #040d09;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 24px 55px rgba(0, 0, 0, 0.45);
+}
+
+.universe-canvas-wrap-3d {
+  position: relative;
+  min-height: 640px;
+  height: 640px;
+  width: 100%;
+  overflow: hidden;
+}
+
+.universe-nebula-bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(21, 61, 45, 0.36) 0%, rgba(4, 12, 9, 0.88) 76%),
+    url('../assets/images/universe-celestial.jpg') center/cover no-repeat;
+  opacity: 0.56;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.universe-3d-galaxy-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: auto;
+  cursor: grab;
+}
+
+.universe-3d-galaxy-stage:active {
+  cursor: grabbing;
+}
+
+.universe-galaxy-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#universe-graph-canvas {
+  position: relative;
+  z-index: 4;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#universe-graph-canvas.is-2d-backing {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.universe-canvas-controls,
+.universe-legend {
+  z-index: 6;
+}
+
+.universe-3d-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  overflow: hidden;
+}
+
+.universe-3d-pill {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  background: rgba(6, 18, 13, 0.84);
+  border: 1px solid rgba(214, 177, 106, 0.38);
+  color: #f3ecda;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 0.24rem 0.55rem;
+  border-radius: 999px;
+  white-space: nowrap;
+  max-width: 165px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+  transition: border-color 160ms ease, transform 160ms ease, background 160ms ease, box-shadow 160ms ease;
+}
+
+.universe-3d-pill:hover {
+  border-color: #f2cf84;
+  background: rgba(14, 38, 28, 0.94);
+  transform: translate(-50%, -50%) scale(1.06);
+  z-index: 8;
+}
+
+.universe-3d-pill.is-focal {
+  background: linear-gradient(135deg, rgba(196, 148, 56, 0.95), rgba(146, 104, 30, 0.95));
+  color: #091711;
+  border-color: #ffe3a3;
+  font-weight: 800;
+  box-shadow: 0 0 18px rgba(214, 177, 106, 0.45);
+}
+
+.universe-3d-pill.is-selected {
+  border-color: #69d8a5;
+  box-shadow: 0 0 14px rgba(105, 216, 165, 0.4);
+}
+
+.universe-3d-pill.type-author {
+  border-color: rgba(109, 200, 180, 0.55);
+}
+
+.universe-3d-pill.type-genre,
+.universe-3d-pill.type-subject {
+  border-color: rgba(235, 169, 98, 0.55);
+}
+
+.universe-inspector-col.is-collapsed {
+  display: none;
+}
+
+/* 2. Reading Passport — Natural Earth 3D Atlas + Editorial Destination Dossier + Visa Seals */
+.passport-visual-dual {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.25fr);
+  gap: 1rem;
+  align-items: stretch;
+}
+
+.passport-globe-col {
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(circle at 50% 45%, #113226 0%, #05110c 100%);
+  border: 1px solid rgba(214, 177, 106, 0.28);
+  border-radius: 14px;
+  overflow: hidden;
+  padding: 0.75rem;
+}
+
+.passport-globe-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.4rem;
+}
+
+.passport-globe-stage {
+  flex: 1;
+  min-height: 340px;
+  width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  cursor: grab;
+}
+
+.passport-globe-stage:active {
+  cursor: grabbing;
+}
+
+.passport-svg-col {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(7, 21, 15, 0.85);
+  border: 1px solid rgba(214, 177, 106, 0.24);
+  border-radius: 14px;
+  padding: 0.55rem;
+  min-height: 340px;
+}
+
+.passport-world-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 8px;
+}
+
+.passport-destination-panel {
+  position: relative;
+  overflow: hidden;
+  margin-top: 1.25rem;
+  min-height: 170px;
+  padding: 1.45rem 1.6rem;
+  border: 1px solid rgba(214, 177, 106, 0.36);
+  display: flex;
+  align-items: flex-end;
+}
+
+.passport-dest-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.38;
+  filter: saturate(0.95);
+  pointer-events: none;
+}
+
+.passport-dest-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(95deg, rgba(6, 17, 12, 0.94) 18%, rgba(8, 25, 18, 0.72) 68%, rgba(6, 17, 12, 0.9) 100%);
+  pointer-events: none;
+}
+
+.passport-dest-body {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+}
+
+.passport-dest-title {
+  font-family: var(--heading-font);
+  font-size: clamp(1.5rem, 2.4vw, 2.1rem);
+  color: #fbf5e7;
+  line-height: 1.1;
+  margin: 0.2rem 0 0.35rem;
+}
+
+.passport-dest-coords {
+  font-size: 0.84rem;
+  color: rgba(242, 234, 214, 0.85);
+}
+
+.passport-visa-seal {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.85rem 1rem;
+  border-radius: 14px;
+  border: 1px dashed rgba(214, 177, 106, 0.48);
+  background: radial-gradient(circle at 22% 50%, rgba(196, 148, 56, 0.14), rgba(10, 26, 20, 0.94));
+  transform: rotate(var(--stamp-tilt, 0deg));
+  transition: transform 200ms ease, border-color 200ms ease;
+}
+
+.passport-visa-seal:hover {
+  transform: rotate(0deg) translateY(-2px);
+  border-color: #ebc675;
+}
+
+.passport-visa-ring {
+  width: 68px;
+  height: 68px;
+  flex-shrink: 0;
+  color: #d9b061;
+}
+
+.passport-visa-meta {
+  min-width: 0;
+}
+
+.passport-visa-country {
+  font-family: var(--heading-font);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #fbf5e7;
+}
+
+.passport-visa-role {
+  font-size: 0.74rem;
+  color: #69d8a5;
+  font-weight: 600;
+  margin-top: 0.12rem;
+}
+
+.passport-visa-book {
+  font-size: 0.78rem;
+  color: var(--text2);
+  margin-top: 0.18rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.passport-accessible-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 0.55rem;
+}
+
+.passport-list-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+  text-align: left;
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid rgba(214, 177, 106, 0.22);
+  background: rgba(11, 29, 22, 0.88);
+  color: var(--text);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.passport-list-row.active {
+  border-color: #e4bc69;
+  background: rgba(25, 62, 47, 0.92);
+}
+
+/* 3. Personal Library — 3D Walnut Reading Room & Illustrated Empty States */
+.bs-wooden-room-wrap {
+  margin-bottom: 1.25rem;
+  padding: 1.1rem;
+  background: linear-gradient(155deg, rgba(16, 26, 21, 0.98) 0%, rgba(10, 17, 14, 0.98) 100%);
+  border: 1px solid rgba(214, 177, 106, 0.32);
+  border-radius: 18px;
+}
+
+.bs-wooden-room-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(270px, 1fr);
+  gap: 1.15rem;
+  align-items: stretch;
+}
+
+.bs-wooden-canvas-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bs-wooden-stage {
+  height: 360px;
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(214, 177, 106, 0.24);
+  background: radial-gradient(circle at 50% 35%, #2a1d14 0%, #0d120f 90%);
+  cursor: pointer;
+}
+
+.wooden-shelf-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.bs-wooden-caption {
+  font-size: 0.76rem;
+  color: rgba(242, 234, 214, 0.74);
+  margin-top: 0.45rem;
+}
+
+.bs-wooden-empty-visual {
+  position: relative;
+  height: 320px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(214, 177, 106, 0.26);
+  display: flex;
+  align-items: flex-end;
+  padding: 1.25rem;
+}
+
+.bs-wooden-empty-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.48;
+}
+
+.bs-wooden-empty-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(8, 18, 14, 0.2) 0%, rgba(7, 17, 13, 0.94) 90%);
+}
+
+.bs-wooden-empty-label {
+  position: relative;
+  z-index: 2;
+  font-family: var(--heading-font);
+  font-size: 1.15rem;
+  color: #f9f3e4;
+}
+
+.bs-wooden-inspector-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.bs-wood-spotlight-card {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  background: rgba(13, 32, 24, 0.92);
+  border: 1px solid rgba(214, 177, 106, 0.3);
+  border-radius: 14px;
+  padding: 1rem;
+}
+
+.bs-wood-spot-cover {
+  width: 96px;
+  height: 144px;
+  object-fit: cover;
+  border-radius: 8px;
+  flex-shrink: 0;
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(214, 177, 106, 0.35);
+}
+
+.bs-wood-empty-spotlight {
+  background: rgba(13, 32, 24, 0.85);
+  border: 1px dashed rgba(214, 177, 106, 0.3);
+  border-radius: 14px;
+  padding: 1.25rem;
+}
+
+.bs-empty-illustrated {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.45rem;
+  padding: 1.15rem 1rem;
+  border-radius: 12px;
+  border: 1px dashed rgba(214, 177, 106, 0.24);
+  background: rgba(10, 26, 20, 0.52);
+  color: var(--text2);
+  font-size: 0.84rem;
+}
+
+.bs-empty-svg {
+  opacity: 0.85;
+}
+
+@media (max-width: 1080px) {
+  .universe-studio-spatial {
+    grid-template-columns: 1fr;
+  }
+  .passport-visual-dual,
+  .bs-wooden-room-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .universe-canvas-wrap-3d {
+    min-height: 440px;
+    height: 440px;
+  }
+  .passport-globe-stage {
+    min-height: 270px;
+  }
+  .passport-svg-col {
+    min-height: 220px;
+  }
+  .bs-wooden-stage {
+    height: 270px;
+  }
+  .bs-wood-spotlight-card {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+}
 

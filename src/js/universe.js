@@ -31,6 +31,8 @@
     selectedNodeId: 'book:RES-FIC-0021',
     expansionDepth: 1,
     viewMode: 'canvas', // 'canvas' | 'list'
+    canvasDimension: '3d', // '3d' | '2d'
+    inspectorOpen: true,
     searchQuery: '',
     edgeFilters: { factual: true, inferred: true, user: true },
     nodeFilters: { book: true, author: true, genre: true, subject: true, period: true, tradition: true },
@@ -41,7 +43,8 @@
     isFetchingLive: false,
     connectDraftSourceId: '',
     renderCount: 0,
-    lastLayoutMs: 0
+    lastLayoutMs: 0,
+    _galaxyHandle: null
   };
 
   let graphNodes = [];
@@ -914,10 +917,10 @@
     const focalNode = nodeById.get(UI.focalId);
 
     host.innerHTML = `
-      <div class="universe-stage-banner">
+      <div class="universe-stage-banner universe-galaxy-banner">
         <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:1rem;">
           <div>
-            <div class="featured-eyebrow">Helix Universe · Literary Knowledge Graph</div>
+            <div class="featured-eyebrow">Helix Universe · 3D Spatial Knowledge Galaxy</div>
             <h1 class="section-heading-lg" style="color:var(--stage-text);">Literary Constellations &amp; Verified Relationships</h1>
             <p class="welcome-sub" style="margin-top:0.35rem;">
               Focused on <strong>${escapeHtml(focalNode ? focalNode.label : 'Classic Catalog')}</strong> ·
@@ -925,6 +928,10 @@
             </p>
           </div>
           <div style="display:flex; flex-wrap:wrap; gap:0.45rem;">
+            ${UI.viewMode === 'canvas' ? `
+              <button type="button" class="filter-chip ${UI.canvasDimension === '3d' ? 'active' : ''}" id="universe-dim-3d-btn" onclick="HelixUniverse.setCanvasDimension('3d')">🌌 3D Galaxy</button>
+              <button type="button" class="filter-chip ${UI.canvasDimension === '2d' ? 'active' : ''}" id="universe-dim-2d-btn" onclick="HelixUniverse.setCanvasDimension('2d')">📐 2D Accessible Map</button>
+            ` : ''}
             <button type="button" class="filter-chip ${UI.viewMode === 'canvas' ? 'active' : ''}" id="universe-view-canvas-btn" onclick="HelixUniverse.setViewMode('canvas')">🕸 Graph Canvas</button>
             <button type="button" class="filter-chip ${UI.viewMode === 'list' ? 'active' : ''}" id="universe-view-list-btn" onclick="HelixUniverse.setViewMode('list')">☷ Structured List</button>
           </div>
@@ -935,6 +942,7 @@
           <button type="button" class="filter-chip" id="universe-expand-btn" onclick="HelixUniverse.expandSubgraph()">+ Expand Network (${UI.expansionDepth >= 2 ? 'Expanded' : '+1 Hop'})</button>
           <button type="button" class="filter-chip" id="universe-live-expand-btn" onclick="HelixUniverse.expandFromLiveProviders()" ${UI.isFetchingLive ? 'disabled' : ''}>${UI.isFetchingLive ? 'Discovering Live...' : '🌐 Discover Live Neighbors'}</button>
           <button type="button" class="filter-chip" onclick="HelixUniverse.resetGraphView()">Reset View</button>
+          <button type="button" class="filter-chip ${UI.inspectorOpen ? 'active' : ''}" id="universe-toggle-inspector-btn" onclick="HelixUniverse.toggleInspector()">${UI.inspectorOpen ? 'Hide Inspector ▸' : '◂ Open Inspector'}</button>
         </div>
 
         <div class="filters-row" style="margin-top:0.75rem;">
@@ -952,12 +960,13 @@
         </div>
       </div>
 
-      <div class="universe-studio-grid">
-        <div class="universe-canvas-card">
+      <div class="universe-studio-grid universe-studio-spatial ${UI.inspectorOpen ? 'inspector-open' : 'inspector-collapsed'}">
+        <div class="universe-canvas-card universe-full-galaxy-card">
           ${UI.viewMode === 'canvas' ? `
-            <div class="universe-canvas-wrap">
-              <div id="universe-3d-backdrop" class="universe-3d-backdrop" aria-hidden="true"></div>
-              <canvas id="universe-graph-canvas" role="img" aria-label="Interactive Literary Knowledge Graph visualization"></canvas>
+            <div class="universe-canvas-wrap universe-canvas-wrap-3d">
+              <div class="universe-nebula-bg" aria-hidden="true"></div>
+              <div id="universe-3d-backdrop" class="universe-3d-backdrop universe-3d-galaxy-stage" ${UI.canvasDimension === '2d' ? 'style="display:none;"' : ''}></div>
+              <canvas id="universe-graph-canvas" class="${UI.canvasDimension === '3d' ? 'is-2d-backing' : ''}" role="img" aria-label="Interactive Literary Knowledge Graph visualization"></canvas>
               <div class="universe-canvas-controls">
                 <button type="button" class="btn-secondary btn-sm" onclick="HelixUniverse.setZoom(null, 1.2)" aria-label="Zoom in graph">+</button>
                 <button type="button" class="btn-secondary btn-sm" onclick="HelixUniverse.setZoom(null, 0.82)" aria-label="Zoom out graph">−</button>
@@ -972,7 +981,7 @@
           ` : renderStructuredListHtml()}
         </div>
 
-        <aside class="universe-inspector-col" id="universe-inspector" aria-label="Selected Graph Node Inspector">
+        <aside class="universe-inspector-col ${UI.inspectorOpen ? 'is-open' : 'is-collapsed'}" id="universe-inspector" aria-label="Selected Graph Node Inspector">
           ${renderInspectorHtml()}
         </aside>
       </div>
@@ -983,12 +992,23 @@
     if (UI.viewMode === 'canvas') {
       bindCanvasEvents();
       requestAnimationFrame(() => drawCanvas());
-      const mountNebula = () => {
+      const mountGalaxyOrNebula = () => {
         const bgEl = document.getElementById('universe-3d-backdrop');
-        if (bgEl && global.Helix3D) global.Helix3D.mountUniverseBackdrop(bgEl);
+        if (!bgEl || !global.Helix3D) return;
+        if (UI.canvasDimension === '3d' && typeof global.Helix3D.mountUniverseGalaxy === 'function') {
+          global.Helix3D.mountUniverseGalaxy(bgEl, graphNodes, graphEdges, {
+            focalId: UI.focalId,
+            selectedNodeId: UI.selectedNodeId,
+            onSelectNode: (nid) => selectNode(nid)
+          }).then((h) => {
+            UI._galaxyHandle = h;
+          });
+        } else {
+          global.Helix3D.mountUniverseBackdrop(bgEl);
+        }
       };
-      if (global.Helix3D) mountNebula();
-      else window.addEventListener('helix-3d-ready', mountNebula, { once: true });
+      if (global.Helix3D) mountGalaxyOrNebula();
+      else window.addEventListener('helix-3d-ready', mountGalaxyOrNebula, { once: true });
     }
     const app = getApp();
     if (app && typeof app.observeLazyCardCovers === 'function') app.observeLazyCardCovers();
@@ -1033,6 +1053,31 @@
   function setViewMode(mode) {
     UI.viewMode = mode === 'list' ? 'list' : 'canvas';
     render();
+  }
+
+  function setCanvasDimension(dim) {
+    UI.canvasDimension = dim === '2d' ? '2d' : '3d';
+    UI.viewMode = 'canvas';
+    render();
+  }
+
+  function toggleInspector() {
+    UI.inspectorOpen = !UI.inspectorOpen;
+    const grid = document.querySelector('.universe-studio-spatial');
+    const insp = document.getElementById('universe-inspector');
+    const btn = document.getElementById('universe-toggle-inspector-btn');
+    if (grid) {
+      grid.classList.toggle('inspector-open', UI.inspectorOpen);
+      grid.classList.toggle('inspector-collapsed', !UI.inspectorOpen);
+    }
+    if (insp) {
+      insp.classList.toggle('is-open', UI.inspectorOpen);
+      insp.classList.toggle('is-collapsed', !UI.inspectorOpen);
+    }
+    if (btn) {
+      btn.classList.toggle('active', UI.inspectorOpen);
+      btn.textContent = UI.inspectorOpen ? 'Hide Inspector ▸' : '◂ Open Inspector';
+    }
   }
 
   function setSearchQuery(q) {
@@ -1111,12 +1156,20 @@
   }
 
   function setZoom(absVal, mult) {
+    if (UI.canvasDimension === '3d' && UI._galaxyHandle && typeof UI._galaxyHandle.zoom === 'function') {
+      UI._galaxyHandle.zoom(mult || 1);
+      return;
+    }
     const next = absVal != null ? Number(absVal) : UI.zoom * (mult || 1);
     UI.zoom = Math.max(0.45, Math.min(2.6, next));
     drawCanvas();
   }
 
   function resetPanZoom() {
+    if (UI.canvasDimension === '3d' && UI._galaxyHandle && typeof UI._galaxyHandle.resetView === 'function') {
+      UI._galaxyHandle.resetView();
+      return;
+    }
     UI.zoom = 1;
     UI.panX = 0;
     UI.panY = 0;
@@ -1205,6 +1258,8 @@
     selectNode,
     focusNode,
     setViewMode,
+    setCanvasDimension,
+    toggleInspector,
     setSearchQuery,
     toggleEdgeFilter,
     toggleNodeFilter,

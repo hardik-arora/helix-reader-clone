@@ -143,25 +143,59 @@ test.describe('Helix Reader — HELIX BEYOND THE PAGE Visual & 3D Asset Verifica
     await page.evaluate(() => window.HelixReader.resetReaderPrefs());
     await page.evaluate(() => window.HelixReader.closeReader());
 
-    // Personal Library Reading Room
+    // Personal Library Reading Room: verify illustrated empty state, then shelf real editions onto 3D walnut bookcase
     await page.locator('#sb-library').click();
     await page.waitForSelector('#library-page.active');
-    await page.waitForTimeout(450);
+    await expect(page.locator('#bs-wooden-room-section')).toBeVisible();
+    await page.evaluate(() => {
+      const ids = window.HelixApp.masterBooks.slice(0, 6).map((b) => b.id);
+      if (ids[0]) window.HelixBookshelf.moveBookToShelf(ids[0], 'reading');
+      if (ids[1]) window.HelixBookshelf.moveBookToShelf(ids[1], 'want');
+      if (ids[2]) window.HelixBookshelf.moveBookToShelf(ids[2], 'completed');
+      ids.slice(3, 6).forEach((id) => window.HelixBookshelf.moveBookToShelf(id, 'want'));
+    });
+    await page.waitForSelector('#bs-wooden-stage canvas.wooden-shelf-canvas[data-ready="1"]', { timeout: 10000 });
+    await expect(page.locator('#bs-wood-spotlight')).toBeVisible();
+    await page.waitForTimeout(600);
+    await page.evaluate(() => document.querySelectorAll('.toast, #toast').forEach((el) => { el.classList.remove('show'); }));
     await page.screenshot({ path: 'docs/screenshots/v3_beyond_library_desktop.png' });
 
-    // Helix Universe 3D Celestial Backdrop + Transparent Graph
+    // Helix Universe 3D Spatial Knowledge Galaxy + Contextual Inspector + 2D Accessible Toggle
     await page.locator('#sb-universe').click();
     await page.waitForSelector('#universe-page.active');
-    await page.waitForSelector('#universe-3d-backdrop canvas.universe-nebula-canvas[data-ready="1"]', { timeout: 10000 });
-    await page.waitForTimeout(450);
+    await page.waitForSelector('#universe-3d-backdrop canvas.universe-galaxy-canvas[data-ready="1"]', { timeout: 10000 });
+    await page.waitForSelector('.universe-3d-pill:not(.is-focal)[style*="opacity: 1"]');
+    const pillCount = await page.locator('.universe-3d-pill').count();
+    expect(pillCount).toBeGreaterThan(2);
+    await page.locator('.universe-3d-pill:not(.is-focal)[style*="opacity: 1"]').first().click();
+    await expect(page.locator('#universe-inspector')).toBeVisible();
+    // Verify accessible 2D map toggle works cleanly
+    await page.locator('#universe-dim-2d-btn').click();
+    await expect(page.locator('#universe-graph-canvas')).not.toHaveClass(/is-2d-backing/);
+    await page.locator('#universe-dim-3d-btn').click();
+    await page.waitForSelector('#universe-3d-backdrop canvas.universe-galaxy-canvas[data-ready="1"]', { timeout: 10000 });
+    await page.waitForTimeout(550);
     await page.screenshot({ path: 'docs/screenshots/v3_beyond_universe_desktop.png' });
 
-    // Reading Passport 3D Illuminated Globe + Synced SVG
+    // Reading Passport 3D Natural Earth Globe + Synced SVG + Editorial Destination Panel + Stamp Seals
     await page.locator('#sb-passport').click();
     await page.waitForSelector('#passport-page.active');
     await page.waitForSelector('#passport-globe-stage canvas.passport-globe-canvas[data-ready="1"]', { timeout: 10000 });
     await expect(page.locator('#passport-page svg.passport-world-svg')).toBeVisible();
-    await page.waitForTimeout(450);
+    await page.waitForFunction(() => {
+      const p = document.querySelector('#passport-page svg.passport-world-svg .passport-landmasses path');
+      return Boolean(p && (p.getAttribute('d') || '').length > 5000);
+    });
+    await page.locator('[data-pcountry="JP"]').click();
+    await expect(page.locator('.passport-destination-panel')).toBeVisible();
+    await expect(page.locator('.passport-destination-panel')).toContainText('Japan');
+    await expect(page.locator('#passport-stamps-list .passport-visa-seal').first()).toBeVisible();
+    // Verify accessible country list toggle preserves world map functionality
+    await page.locator('#passport-view-list-btn').click();
+    await expect(page.locator('.passport-accessible-list')).toBeVisible();
+    await page.locator('#passport-view-atlas-btn').click();
+    await page.waitForSelector('#passport-globe-stage canvas.passport-globe-canvas[data-ready="1"]', { timeout: 10000 });
+    await page.waitForTimeout(550);
     await page.screenshot({ path: 'docs/screenshots/v3_beyond_passport_desktop.png' });
 
     // Login Sanctuary Artwork Page
@@ -170,13 +204,21 @@ test.describe('Helix Reader — HELIX BEYOND THE PAGE Visual & 3D Asset Verifica
     await page.waitForTimeout(300);
     await page.screenshot({ path: 'docs/screenshots/v3_beyond_login_desktop.png' });
 
-    // Mobile 390x844 Overflow + Home Render Check
-    await page.evaluate(() => window.HelixApp.navigate('home'));
+    // Mobile 390x844 Overflow + Signature Experiences Mobile Captures
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForTimeout(400);
-    const mobOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-    expect(mobOverflow).toBe(false);
-    await page.screenshot({ path: 'docs/screenshots/v3_beyond_home_mobile.png' });
+    for (const [pageId, shot] of [
+      ['home', 'docs/screenshots/v3_beyond_home_mobile.png'],
+      ['universe', 'docs/screenshots/v3_beyond_universe_mobile.png'],
+      ['passport', 'docs/screenshots/v3_beyond_passport_mobile.png'],
+      ['library', 'docs/screenshots/v3_beyond_library_mobile.png']
+    ]) {
+      await page.evaluate((pid) => window.HelixApp.navigate(pid), pageId);
+      await page.waitForSelector(`#${pageId}-page.active`);
+      await page.waitForTimeout(550);
+      const mobOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+      expect(mobOverflow, `Mobile overflow on ${pageId}`).toBe(false);
+      await page.screenshot({ path: shot });
+    }
 
     expect(errors).toEqual([]);
   });

@@ -5,13 +5,14 @@
    ========================================================================== */
 'use strict';
 
-const CACHE_NAME = 'helix-reader-clone-shell-v18';
+const CACHE_NAME = 'helix-reader-clone-shell-v19';
 
 const CORE_ASSETS = [
   './',
   './index.html',
   './monitor.html',
   './404.html',
+  './data/world_land_paths.json',
   './src/css/themes.css',
   './src/css/styles.css',
   './src/assets/images/hero-observatory.jpg',
