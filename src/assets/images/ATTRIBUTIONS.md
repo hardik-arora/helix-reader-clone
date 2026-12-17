@@ -5,6 +5,12 @@ All raster assets under `src/assets/images/` are either originally generated dur
 - `hero-observatory.jpg` — Original bespoke dark observatory & botanical hall illustration generated for Helix Reader V3.
 - `login-sanctuary.jpg` — Original bespoke nocturnal scholar's study illustration generated for Helix Reader V3.
 - `world-cartography.jpg` — Original bespoke double-hemisphere world cartography illustration generated for Helix Reader V3.
+- `discover-atelier.jpg` — Original bespoke botanical & literary study banner illustration generated for Helix Reader V3.
+- `library-reading-room.jpg` — Original bespoke architectural reading room illustration generated for Helix Reader V3.
+- `login-grand-sanctuary.jpg` — Original bespoke classical emerald & sunlit rotunda library artwork generated for Helix Reader V3.
+- `empty-vault-journal.jpg` — Original bespoke commonplace notebook & fountain pen illustration generated for Helix Reader V3.
+- `empty-library-alcove.jpg` — Original bespoke walnut alcove & brass bookend illustration generated for Helix Reader V3.
+- `empty-search-compass.svg` — Original bespoke engraved brass astrolabe & catalog magnifying glass SVG artwork authored for Helix Reader V3.
 - `library-cathedral.jpg` — George Peabody Library, Baltimore interior (Public Domain, via Wikimedia Commons).
 - `universe-celestial.jpg` — Andreas Cellarius, *Harmonia Macrocosmica* (1660), Southern Celestial Hemisphere Scenographic Chart (Public Domain, via Wikimedia Commons).
 - `genre-fantasy.jpg` — Thomas Cole, *The Architect's Dream* (1840), oil on canvas (Public Domain, via Wikimedia Commons).

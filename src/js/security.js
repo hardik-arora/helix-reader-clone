@@ -48,7 +48,7 @@
       return trimmed;
     }
     try {
-      const parsed = new URL(trimmed, window.location.origin);
+      const parsed = new URL(trimmed, window.location.href);
       if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
         return parsed.href;
       }
