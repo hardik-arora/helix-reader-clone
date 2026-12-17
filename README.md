@@ -4,8 +4,10 @@
 
 Helix Reader V3 is a modular, static-hostable digital reading platform inspired by Apple Books, Kindle, and international bookshops. Built on pure browser-native HTML, CSS, and JavaScript for zero-build GitHub Pages hosting, it pairs **40 verified unabridged classics** (`data/books/RES-*.json`) and **live federated global catalogue search** with a flagship **Studio Reader**, five signature literary tools (**Helix Universe**, **Knowledge Vault**, **Reading Passport**, **Reading Wrapped**, and **Smart Bookshelf**), clone-isolated **Firebase Authentication & Cloud Sync**, and a **server-enforced Developer Studio & Live Telemetry Console (`monitor.html`)**.
 
-- **Authorized Clone Repository Only**: `https://github.com/hardik-arora/helix-reader-clone`
-- **V3 Development & Release Candidate Branch**: `helix-v3-premium` (`v3.0.0-rc1` · PR pending approval before merging to `main`)
+- **Live Website (GitHub Pages)**: **https://hardik-arora.github.io/helix-reader-clone/**
+- **Live Telemetry Console**: https://hardik-arora.github.io/helix-reader-clone/monitor.html *(Developer Custom Claims required)*
+- **Authorized Clone Repository**: `https://github.com/hardik-arora/helix-reader-clone`
+- **Production & Development Branches**: `main` (live Pages release) · `helix-v3-premium` (active V3 development)
 - **Authorized Clone Firebase Project**: `helix-reader-v2` (Free Spark Plan · Asia Southeast RTDB)
 
 ---
