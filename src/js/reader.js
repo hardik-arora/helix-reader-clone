@@ -1685,7 +1685,7 @@
     const body = document.getElementById('reader-assist-body');
     const drawerEl = document.getElementById('reader-assist-drawer');
     if (!body || !activeBook || !activePayload) return;
-    if (drawerEl) drawerEl.classList.toggle('companion-wide', assistActiveTab === 'companion' || assistActiveTab === 'recap');
+    if (drawerEl) drawerEl.classList.toggle('companion-wide', assistActiveTab === 'companion' || assistActiveTab === 'recap' || assistActiveTab === 'universe');
     const ch = activePayload.chapters[activeChapterIdx] || { title: activeBook.title, paragraphs: [] };
     const paras = ch.paragraphs || [];
     const st = getState();
@@ -1695,7 +1695,8 @@
       { id: 'characters', label: 'Characters' },
       { id: 'questions', label: 'Quiz & Study' },
       { id: 'companion', label: 'AI Companion' },
-      { id: 'recap', label: 'Recap' }
+      { id: 'recap', label: 'Recap' },
+      { id: 'universe', label: 'Char. Map' }
     ];
 
     const navHtml = `
@@ -1790,6 +1791,13 @@
       const mount = document.getElementById('reader-recap-mount');
       if (mount && global.HelixReadingRecap && typeof global.HelixReadingRecap.renderPanel === 'function') {
         global.HelixReadingRecap.renderPanel(mount, getRecapContext());
+      }
+      return;
+    } else if (assistActiveTab === 'universe') {
+      body.innerHTML = navHtml + '<div id="reader-char-universe-mount"></div>';
+      const mount = document.getElementById('reader-char-universe-mount');
+      if (mount && global.HelixCharacterUniverse && typeof global.HelixCharacterUniverse.renderStage === 'function') {
+        global.HelixCharacterUniverse.renderStage(mount, getRecapContext(), { compact: true });
       }
       return;
     }
@@ -2337,6 +2345,11 @@
       target.classList.add('show');
     }
     renderAssistDrawer();
+  }
+
+  function openCharacterUniverse() {
+    if (!activeBook || !activePayload || !global.HelixCharacterUniverse) return;
+    global.HelixCharacterUniverse.openModal(getRecapContext());
   }
 
   function explainSelection() {
@@ -3045,6 +3058,7 @@
     explainSelection,
     openCompanion,
     openRecap,
+    openCharacterUniverse,
     jumpToCitation,
     getCompanionContext,
     getRecapContext,
