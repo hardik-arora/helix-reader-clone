@@ -1479,52 +1479,66 @@
       const pool = [...App.masterBooks, ...App.customBooks, ...App.dynamicSearchCache, ...extraRemote];
       const seen = new Set();
       let matches = [];
-      for (const b of pool) {
-        if (seen.has(b.id)) continue;
-        const hit =
-          b.title.toLowerCase().includes(q) ||
-          b.author.toLowerCase().includes(q) ||
-          (b.publisher && b.publisher.toLowerCase().includes(q)) ||
-          (b.isbn && b.isbn.toLowerCase().includes(q)) ||
-          (b.topic && b.topic.toLowerCase().includes(q)) ||
-          (b.keywords && b.keywords.some((k) => k.toLowerCase().includes(q)));
-        if (hit) {
-          seen.add(b.id);
-          matches.push(b);
-          if (matches.length >= 6) break;
+      let semanticAnalysis = null;
+      if (global.HelixSemanticSearch && typeof global.HelixSemanticSearch.rankPool === 'function') {
+        const ranked = global.HelixSemanticSearch.rankPool(rawTrim, pool, { minScore: 14, limit: 6 });
+        semanticAnalysis = ranked.analyzed;
+        matches = ranked.items.map((item) => {
+          item.book._semanticReasons = item.reasons;
+          return item.book;
+        });
+      } else {
+        for (const b of pool) {
+          if (seen.has(b.id)) continue;
+          const hit =
+            b.title.toLowerCase().includes(q) ||
+            b.author.toLowerCase().includes(q) ||
+            (b.publisher && b.publisher.toLowerCase().includes(q)) ||
+            (b.isbn && b.isbn.toLowerCase().includes(q)) ||
+            (b.topic && b.topic.toLowerCase().includes(q)) ||
+            (b.keywords && b.keywords.some((k) => k.toLowerCase().includes(q)));
+          if (hit) {
+            seen.add(b.id);
+            matches.push(b);
+            if (matches.length >= 6) break;
+          }
+        }
+        if (matches.length === 0 && global.HelixAPI && typeof global.HelixAPI.computeFuzzyScore === 'function') {
+          matches = pool
+            .map((b) => ({ b, s: global.HelixAPI.computeFuzzyScore(b, q) }))
+            .filter((x) => x.s >= 18)
+            .sort((a, b) => b.s - a.s)
+            .slice(0, 5)
+            .map((x) => x.b);
         }
       }
 
-      if (matches.length === 0 && global.HelixAPI && typeof global.HelixAPI.computeFuzzyScore === 'function') {
-        matches = pool
-          .map((b) => ({ b, s: global.HelixAPI.computeFuzzyScore(b, q) }))
-          .filter((x) => x.s >= 18)
-          .sort((a, b) => b.s - a.s)
-          .slice(0, 5)
-          .map((x) => x.b);
-      }
-
-      const spellFix = (matches.length <= 1 && global.HelixAPI && typeof global.HelixAPI.suggestSpellCorrection === 'function')
+      const spellFix = (matches.length <= 2 && global.HelixAPI && typeof global.HelixAPI.suggestSpellCorrection === 'function')
         ? global.HelixAPI.suggestSpellCorrection(rawTrim, pool)
         : '';
       const didYouMeanHtml = spellFix
         ? `<button class="suggestion-row" data-query="${escapeHtml(spellFix)}" onclick="HelixApp.searchQuery(this.dataset.query)" style="background:var(--bg2);"><span>Did you mean: <strong>${escapeHtml(spellFix)}</strong>?</span><span>✨</span></button>`
         : '';
+      const conceptHintHtml = (!spellFix && semanticAnalysis && semanticAnalysis.isNaturalLanguage && semanticAnalysis.matchedConcepts && semanticAnalysis.matchedConcepts[0])
+        ? `<div style="padding:0.45rem 0.75rem; font-size:0.73rem; color:var(--accent2); background:var(--bg2); border-bottom:1px solid var(--border); font-weight:600;">Smart Match · ${escapeHtml(semanticAnalysis.matchedConcepts[0].label)}</div>`
+        : '';
 
       if (matches.length === 0) {
-        return didYouMeanHtml + `<button class="suggestion-row" data-query="${escapeHtml(rawTrim)}" onclick="HelixApp.searchQuery(this.dataset.query)"><span>Search global libraries for "<strong>${escapeHtml(rawTrim)}</strong>"</span><span>→</span></button>`;
+        return didYouMeanHtml + conceptHintHtml + `<button class="suggestion-row" data-query="${escapeHtml(rawTrim)}" onclick="HelixApp.searchQuery(this.dataset.query)"><span>Search global libraries for "<strong>${escapeHtml(rawTrim)}</strong>"</span><span>→</span></button>`;
       }
       return (
         didYouMeanHtml +
+        conceptHintHtml +
         matches
           .map((b) => {
             const lbl = global.HelixCatalog.getAvailabilityLabel ? global.HelixCatalog.getAvailabilityLabel(b) : (b.public_domain ? 'Public Domain' : 'Preview Available');
             const isFull = b.isCustom || b.availabilityStatus === 'full_text' || b.availabilityStatus === 'open_access';
+            const reasonTag = Array.isArray(b._semanticReasons) && b._semanticReasons[0] ? ` · ${b._semanticReasons[0]}` : '';
             return `
           <button class="suggestion-row" data-book-id="${escapeHtml(b.id)}" onclick="this.closest('.search-suggestions-box').classList.remove('show'); HelixApp.openBookDetails(this.dataset.bookId);">
             <div>
               <strong>${escapeHtml(b.title)}</strong>
-              <div style="font-size:0.75rem; color:var(--text3);">${escapeHtml(b.author)} · ${escapeHtml(b.topic)}${b.publisher ? ' · ' + escapeHtml(b.publisher) : ''}${b.isbn ? ' · ISBN ' + escapeHtml(b.isbn) : ''}</div>
+              <div style="font-size:0.75rem; color:var(--text3);">${escapeHtml(b.author)} · ${escapeHtml(b.topic)}${escapeHtml(reasonTag)}${b.isbn ? ' · ISBN ' + escapeHtml(b.isbn) : ''}</div>
             </div>
             <span class="status-tag ${isFull ? '' : 'preview'}">${escapeHtml(lbl)}</span>
           </button>`;
@@ -1572,6 +1586,7 @@
   };
 
   App.searchQuery = function (q) {
+    clearTimeout(App.searchTimer);
     App.activeSearchQuery = q;
     App.activeSearchGenre = 'All';
     App.activeSearchLanguage = 'All';
@@ -1621,6 +1636,7 @@
   };
 
   App.browseByGenre = function (genre) {
+    clearTimeout(App.searchTimer);
     App.activeSearchGenre = genre;
     App.activeSearchQuery = '';
     const hInp = document.getElementById('header-search-input');
@@ -1854,6 +1870,21 @@
     const parsedQuery = global.HelixAPI && typeof global.HelixAPI.parseSearchQuery === 'function'
       ? global.HelixAPI.parseSearchQuery(App.activeSearchQuery, App.activeSearchField || 'all')
       : { cleanTerm: App.activeSearchQuery, field: App.activeSearchField || 'all' };
+    const semanticQuery = (parsedQuery.cleanTerm && global.HelixSemanticSearch && typeof global.HelixSemanticSearch.analyzeQuery === 'function')
+      ? global.HelixSemanticSearch.analyzeQuery(App.activeSearchQuery, App.activeSearchField || 'all', pool)
+      : null;
+    if (semanticQuery) global.HelixSemanticSearch.ensureIndex(pool);
+
+    const scoreCache = new Map();
+    const getSemanticBookScore = (book) => {
+      if (!book || !parsedQuery.cleanTerm) return 0;
+      if (scoreCache.has(book.id)) return scoreCache.get(book.id);
+      const val = semanticQuery
+        ? global.HelixSemanticSearch.scoreBook(book, semanticQuery, pool).score
+        : (global.HelixAPI && global.HelixAPI.computeFuzzyScore ? global.HelixAPI.computeFuzzyScore(book, parsedQuery.cleanTerm) : 0);
+      scoreCache.set(book.id, val);
+      return val;
+    };
 
     let filtered = pool.filter((b) => {
       if (App.activeSearchGenre === 'Fantasy') {
@@ -1886,16 +1917,14 @@
             (b.publisher || '').toLowerCase().includes(t) ||
             (b.genre || b.topic || '').toLowerCase().includes(t) ||
             (b.isbn && b.isbn.toLowerCase().includes(t)) ||
-            (b.summary || '').toLowerCase().includes(t) ||
+            (b.summary || b.description || '').toLowerCase().includes(t) ||
+            (b.excerpt || '').toLowerCase().includes(t) ||
             (b.keywords || []).some((k) => k.toLowerCase().includes(t))
           );
         };
         if (terms.every(targetFieldText)) return true;
-        // Remote search results returned specifically for this query stay eligible via fuzzy scoring
-        if (global.HelixAPI && typeof global.HelixAPI.computeFuzzyScore === 'function') {
-          return global.HelixAPI.computeFuzzyScore(b, parsedQuery.cleanTerm) >= 18;
-        }
-        return false;
+        const hybridScore = getSemanticBookScore(b);
+        return hybridScore >= (parsedQuery.field === 'all' ? 14 : 20);
       }
       return true;
     });
@@ -1905,12 +1934,7 @@
     else if (App.activeSearchSort === 'oldest') filtered.sort((a, b) => (a.year || 1900) - (b.year || 1900));
     else if (App.activeSearchSort === 'newest') filtered.sort((a, b) => (b.year || 0) - (a.year || 0));
     else if (parsedQuery.cleanTerm) {
-      const scoreFn = global.HelixAPI && global.HelixAPI.computeFuzzyScore;
-      filtered.sort((a, b) => {
-        const sA = scoreFn ? scoreFn(a, parsedQuery.cleanTerm) : 0;
-        const sB = scoreFn ? scoreFn(b, parsedQuery.cleanTerm) : 0;
-        return sB - sA;
-      });
+      filtered.sort((a, b) => getSemanticBookScore(b) - getSemanticBookScore(a));
     }
 
     const activeQuerySig = `${App.activeSearchQuery || ''}::${App.activeSearchField || 'all'}::${App.activeSearchGenre || 'All'}::${App.activeSearchProvider || 'All'}::${App.activeSearchLanguage || 'All'}::${App.activeSearchYearRange || 'All'}::${App.activeSearchCountry || 'All'}::${App.activeSearchAvailability || 'All'}`;
@@ -2055,14 +2079,22 @@
       }
     }
 
-    // Related Genres & Discovery Bar below results
+    // Related Genres & Contextual Semantic Recommendations Bar below results
     const relEl = document.getElementById('browse-related-strip');
     if (relEl && filtered.length > 0) {
       const topGenres = Array.from(new Set(visibleSlice.slice(0, 24).map((b) => b.genre || b.topic).filter(Boolean))).slice(0, 4);
-      if (topGenres.length > 0) {
+      const contextualRecs = (semanticQuery && global.HelixSemanticSearch && typeof global.HelixSemanticSearch.getContextualRecommendations === 'function')
+        ? global.HelixSemanticSearch.getContextualRecommendations(semanticQuery, pool, filtered, 3)
+        : [];
+      const recChipsHtml = contextualRecs.length > 0
+        ? `<span style="font-weight:700; color:var(--gold); margin-left:0.5rem;">Related Reads:</span>` +
+          contextualRecs.map((rb) => `<button type="button" class="filter-chip" data-book-id="${escapeHtml(rb.id)}" onclick="HelixApp.openBookDetails(this.dataset.bookId)">${escapeHtml(rb.title)}</button>`).join('')
+        : '';
+      if (topGenres.length > 0 || recChipsHtml) {
         relEl.style.display = 'flex';
         relEl.innerHTML = `<span style="font-weight:700; color:var(--accent2);">Related Subjects:</span>` +
           topGenres.map((g) => `<button type="button" class="filter-chip" data-genre="${escapeHtml(g)}" onclick="HelixApp.browseByGenre(this.dataset.genre)">${escapeHtml(g)} →</button>`).join('') +
+          recChipsHtml +
           `<button type="button" class="filter-chip" onclick="HelixApp.navigate('universe')">Explore World Literature Atlas</button>`;
       } else {
         relEl.style.display = 'none';
@@ -2949,23 +2981,36 @@
       });
     } else {
       const pool = [...App.masterBooks, ...App.customBooks, ...(App.dynamicSearchCache || [])];
-      const seen = new Set();
-      for (const b of pool) {
-        if (seen.has(b.id)) continue;
-        const hit =
-          (b.title || '').toLowerCase().includes(qLower) ||
-          (b.author || '').toLowerCase().includes(qLower) ||
-          (b.topic || '').toLowerCase().includes(qLower) ||
-          (b.isbn || '').toLowerCase().includes(qLower);
-        if (hit) {
-          seen.add(b.id);
+      if (global.HelixSemanticSearch && typeof global.HelixSemanticSearch.rankPool === 'function') {
+        const ranked = global.HelixSemanticSearch.rankPool(q, pool, { minScore: 14, limit: 8 });
+        for (const r of ranked.items) {
+          const b = r.book;
           const avail = global.HelixCatalog.getAvailabilityLabel ? global.HelixCatalog.getAvailabilityLabel(b) : 'Edition';
           items.push({
             label: `${b.title} — ${b.author}`,
-            tag: avail,
+            tag: (r.reasons && r.reasons[0]) || avail,
             run: () => App.openBookDetails(b.id)
           });
-          if (items.length >= 8) break;
+        }
+      } else {
+        const seen = new Set();
+        for (const b of pool) {
+          if (seen.has(b.id)) continue;
+          const hit =
+            (b.title || '').toLowerCase().includes(qLower) ||
+            (b.author || '').toLowerCase().includes(qLower) ||
+            (b.topic || '').toLowerCase().includes(qLower) ||
+            (b.isbn || '').toLowerCase().includes(qLower);
+          if (hit) {
+            seen.add(b.id);
+            const avail = global.HelixCatalog.getAvailabilityLabel ? global.HelixCatalog.getAvailabilityLabel(b) : 'Edition';
+            items.push({
+              label: `${b.title} — ${b.author}`,
+              tag: avail,
+              run: () => App.openBookDetails(b.id)
+            });
+            if (items.length >= 8) break;
+          }
         }
       }
       global.HelixCatalog.SUPPORTED_GENRES

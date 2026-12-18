@@ -534,7 +534,7 @@
     let providerStats = {};
     for (const slice of browseSlices) {
       maxPage = Math.max(maxPage, Number(slice.page || 1));
-      if ((now - Number(slice.fetchedAt || 0)) > CATALOG_FRESH_MS) hasStale = true;
+      if (Number(slice.page || 1) <= 3 && (now - Number(slice.fetchedAt || 0)) > CATALOG_FRESH_MS) hasStale = true;
       if (slice.hasMore) hasMore = true;
       if (slice.providerStats && Object.keys(slice.providerStats).length) {
         providerStats = { ...providerStats, ...slice.providerStats };
