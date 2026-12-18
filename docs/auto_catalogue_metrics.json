@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-18T01:25:16.286Z",
+  "generatedAt": "2026-12-18T20:35:57.349Z",
   "preBrowseState": {
     "currentPage": "home",
-    "preloadedRamCount": 43,
-    "uniqueIdCount": 43,
+    "preloadedRamCount": 49,
+    "uniqueIdCount": 49,
     "idbCount": 34,
     "idbMaxPage": 1
   },
@@ -17,13 +17,13 @@
   "afterScrollState": {
     "domCards": 60,
     "chunks": 8,
-    "ramCount": 241,
-    "uniqueCount": 241,
+    "ramCount": 132,
+    "uniqueCount": 132,
     "globalPage": 2
   },
   "postReload": {
-    "ramCount": 241,
-    "uniqueIds": 241,
+    "ramCount": 132,
+    "uniqueIds": 132,
     "domCards": 60,
     "loadMoreBtnCount": 0
   },

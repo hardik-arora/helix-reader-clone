@@ -1302,12 +1302,6 @@ textarea:focus-visible,
   contain: layout style;
 }
 
-#browse-results-grid .book-card,
-#browse-results-grid .book-list-row {
-  content-visibility: auto;
-  contain-intrinsic-size: 180px 350px;
-}
-
 .book-card {
   width: 172px;
   flex-shrink: 0;

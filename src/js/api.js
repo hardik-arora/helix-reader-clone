@@ -380,7 +380,11 @@
     return prev[bl];
   }
 
-  function computeFuzzyScore(book, rawQuery) {
+  function computeFuzzyScore(book, rawQuery, pool = null) {
+    if (global.HelixSemanticSearch && typeof global.HelixSemanticSearch.scoreBook === 'function') {
+      const res = global.HelixSemanticSearch.scoreBook(book, rawQuery, pool);
+      if (res && typeof res.score === 'number') return res.score;
+    }
     const q = String(rawQuery || '').toLowerCase().trim();
     if (!q) return 0;
     const title = (book.title || '').toLowerCase();
@@ -1604,8 +1608,15 @@
   }
 
   async function searchGlobalCatalog(query, signal, onPartial, options = {}) {
-    const parsed = parseSearchQuery(query || '', options.field || 'all');
-    const cleanQ = parsed.cleanTerm;
+    const rawQueryStr = String(query || '').trim();
+    const semAnalyzed = (!options._semanticExpanded && global.HelixSemanticSearch && typeof global.HelixSemanticSearch.analyzeQuery === 'function')
+      ? global.HelixSemanticSearch.analyzeQuery(rawQueryStr, options.field || 'all')
+      : null;
+    const effectiveQueryStr = (semAnalyzed && semAnalyzed.providerQueries && semAnalyzed.providerQueries.length > 0 && semAnalyzed.field === 'all')
+      ? semAnalyzed.providerQueries[0]
+      : rawQueryStr;
+    const parsed = parseSearchQuery(effectiveQueryStr, options.field || 'all');
+    const cleanQ = rawQueryStr ? (parseSearchQuery(rawQueryStr, options.field || 'all').cleanTerm) : '';
     const browseMode = Boolean(options.browseMode);
     if (!cleanQ && !browseMode) return [];
     const page = Math.max(1, Number(options.page || 1));
@@ -1709,7 +1720,13 @@
         b.editions = [makeEditionEntry(b)];
         if (isbnKey) seenMap.set(isbnKey, b);
         seenMap.set(textKey, b);
-        b._searchScore = cleanQ ? computeFuzzyScore(b, cleanQ) : ((availPriority[b.availabilityStatus] || 0) * 10 + (b.coverUrl ? 4 : 0));
+        if (semAnalyzed && global.HelixSemanticSearch) {
+          const semRes = global.HelixSemanticSearch.scoreBook(b, semAnalyzed);
+          b._searchScore = cleanQ ? (semRes.score > 0 ? semRes.score : computeFuzzyScore(b, parsed.cleanTerm)) : ((availPriority[b.availabilityStatus] || 0) * 10 + (b.coverUrl ? 4 : 0));
+          b._semanticReasons = semRes.reasons || [];
+        } else {
+          b._searchScore = cleanQ ? computeFuzzyScore(b, cleanQ) : ((availPriority[b.availabilityStatus] || 0) * 10 + (b.coverUrl ? 4 : 0));
+        }
         combined.push(b);
         added = true;
       }
@@ -1763,6 +1780,22 @@
       tasks.push(searchDoabBooks(parsed, signal).then(mergeAndNotify));
     }
 
+    // For natural-language or multi-concept queries on page 1, expand secondary concept query across key free full-text/catalogue registries
+    if (page === 1 && !options._semanticExpanded && semAnalyzed && semAnalyzed.isNaturalLanguage && Array.isArray(semAnalyzed.providerQueries) && semAnalyzed.providerQueries.length > 1) {
+      const altParsed = parseSearchQuery(semAnalyzed.providerQueries[1], options.field || 'all');
+      if (altParsed.cleanTerm) {
+        if ((wantAll && !wantPurchaseOnly && !wantPreviewOnly) || providerFilter.includes('open library')) {
+          tasks.push(searchOpenLibrary(altParsed, signal, 1, providerOpts).then(mergeAndNotify));
+        }
+        if ((wantAll && allowPdProviders) || providerFilter.includes('gutenberg') || providerFilter.includes('gutendex')) {
+          tasks.push(searchGutendex(altParsed, signal, 1, providerOpts).then(mergeAndNotify));
+        }
+        if ((wantAll && !wantPurchaseOnly && !wantPreviewOnly) || providerFilter.includes('internet archive') || providerFilter === 'archive') {
+          tasks.push(searchInternetArchive(altParsed, signal, 1, providerOpts).then(mergeAndNotify));
+        }
+      }
+    }
+
     const taskPromise = (async () => {
       await Promise.allSettled(tasks);
 
@@ -1811,9 +1844,13 @@
   }
 
   async function fetchSearchSuggestions(query, signal) {
-    const clean = String(query || '').trim();
-    if (clean.length < 2) return [];
-    const cacheKey = clean.toLowerCase();
+    const cleanRaw = String(query || '').trim();
+    if (cleanRaw.length < 2) return [];
+    const sem = (global.HelixSemanticSearch && typeof global.HelixSemanticSearch.analyzeQuery === 'function')
+      ? global.HelixSemanticSearch.analyzeQuery(cleanRaw, 'all')
+      : null;
+    const clean = (sem && sem.providerQueries && sem.providerQueries[0]) ? sem.providerQueries[0] : cleanRaw;
+    const cacheKey = cleanRaw.toLowerCase();
     if (suggestionCache.has(cacheKey)) return suggestionCache.get(cacheKey);
     const t = withTimeoutSignal(signal, 2500);
     try {
@@ -1851,6 +1888,9 @@
   }
 
   function suggestSpellCorrection(rawQuery, pool) {
+    if (global.HelixSemanticSearch && typeof global.HelixSemanticSearch.suggestSpellCorrection === 'function') {
+      return global.HelixSemanticSearch.suggestSpellCorrection(rawQuery, pool);
+    }
     const q = String(rawQuery || '').trim().toLowerCase();
     if (q.length < 4 || !Array.isArray(pool) || pool.length === 0) return '';
     const tokens = new Set();
