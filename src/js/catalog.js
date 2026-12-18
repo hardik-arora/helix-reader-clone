@@ -51,6 +51,46 @@
     return 'Global';
   }
 
+  const COUNTRY_SIGNALS = {
+    'United Kingdom': ['united kingdom', 'england', 'london', 'britain', 'british', 'scotland', 'victorian', 'regency', 'austen', 'dickens', 'shelley', 'shakespeare', 'doyle', 'bronte', 'brontë', 'wells', 'orwell', 'darwin', 'stevenson', 'wilde', 'collins', 'adam smith', 'hawking'],
+    'United States': ['united states', 'america', 'american', 'new york', 'boston', 'california', 'melville', 'thoreau', 'twain', 'whitman', 'douglass', 'fitzgerald', 'harper lee', 'sagan', 'carson', 'isaacson', 'dewey', 'william james', 'gilman'],
+    France: ['france', 'french', 'paris', 'verne', 'hugo', 'dumas', 'flaubert', 'balzac', 'voltaire', 'rousseau', 'zola', 'proust', 'baudelaire', 'descartes', 'montaigne'],
+    Germany: ['germany', 'german', 'berlin', 'prussia', 'goethe', 'kafka', 'nietzsche', 'kant', 'hegel', 'schopenhauer', 'freud', 'einstein', 'grimm', 'hesse', 'mann'],
+    Russia: ['russia', 'russian', 'moscow', 'petersburg', 'tolstoy', 'dostoevsky', 'dostoyevsky', 'chekhov', 'gogol', 'turgenev', 'pushkin', 'nabokov', 'bulgakov'],
+    Japan: ['japan', 'japanese', 'tokyo', 'kyoto', 'heian', 'murasaki', 'shikibu', 'murakami', 'natsume', 'soseki', 'akutagawa', 'dazai', 'mishima', 'nitobe'],
+    India: ['india', 'indian', 'bengal', 'sanskrit', 'hindi', 'tagore', 'kalidasa', 'gandhi', 'nehru', 'narayan', 'upani', 'bhagavad', 'vedas'],
+    Italy: ['italy', 'italian', 'florence', 'venice', 'rome', 'machiavelli', 'dante', 'boccaccio', 'petrarch', 'pirandello', 'galileo'],
+    Spain: ['spain', 'spanish', 'madrid', 'cervantes', 'quixote', 'lorca', 'unamuno', 'calderón'],
+    'Greece & Rome': ['greece', 'greek', 'roman', 'rome', 'athens', 'plato', 'aristotle', 'homer', 'marcus aurelius', 'seneca', 'epictetus', 'euclid', 'sophocles', 'euripides', 'thucydides', 'herodotus', 'cicero', 'virgil', 'ovid'],
+    Ireland: ['ireland', 'irish', 'dublin', 'joyce', 'yeats', 'swift', 'bram stoker', 'oscar wilde', 'shaw'],
+    China: ['china', 'chinese', 'peking', 'beijing', 'sun tzu', 'lao tzu', 'confucius', 'zhuangzi', 'lu xun', 'cao xueqin'],
+    Africa: ['africa', 'african', 'egypt', 'nigeria', 'kenya', 'south africa', 'achebe', 'soyinka', 'mahfouz', 'adichie', 'mandela', 'ngũgĩ', 'ngugi'],
+    'Latin America': ['latin america', 'argentina', 'colombia', 'chile', 'mexico', 'brazil', 'marquez', 'márquez', 'borges', 'neruda', 'allende', 'machado de assis']
+  };
+
+  function inferOriginCountry(bookOrAuthor, fallbackLang = '', extraText = '') {
+    if (bookOrAuthor && typeof bookOrAuthor === 'object' && bookOrAuthor.originCountry) {
+      return bookOrAuthor.originCountry;
+    }
+    const hay = typeof bookOrAuthor === 'object'
+      ? `${bookOrAuthor.author || ''} ${bookOrAuthor.publisher || ''} ${(bookOrAuthor.keywords || []).join(' ')} ${(bookOrAuthor.subjects || []).join(' ')} ${bookOrAuthor.description || ''} ${bookOrAuthor.title || ''}`.toLowerCase()
+      : `${bookOrAuthor || ''} ${extraText || ''}`.toLowerCase();
+    for (const [country, signals] of Object.entries(COUNTRY_SIGNALS)) {
+      if (signals.some((sig) => hay.includes(sig))) return country;
+    }
+    const langLower = String(typeof bookOrAuthor === 'object' ? (bookOrAuthor.language || '') : fallbackLang).toLowerCase();
+    if (langLower === 'french') return 'France';
+    if (langLower === 'german') return 'Germany';
+    if (langLower === 'russian') return 'Russia';
+    if (langLower === 'japanese') return 'Japan';
+    if (langLower === 'hindi') return 'India';
+    if (langLower === 'italian') return 'Italy';
+    if (langLower === 'spanish') return 'Spain';
+    if (langLower === 'latin' || langLower === 'greek') return 'Greece & Rome';
+    if (langLower === 'chinese') return 'China';
+    return '';
+  }
+
   function mapToCanonicalGenre(rawTopic, title = '') {
     const t = String(rawTopic || '').trim();
     const tLower = t.toLowerCase();
@@ -222,7 +262,9 @@
     if (!book) return 'Metadata Only';
     if (book.isCustom || book.availabilityStatus === 'imported') return 'Personal Import';
     if (book.availabilityStatus === 'full_text') {
-      return (book.public_domain && !book.verifiedComplete && !book.bundledChapters) ? 'Public Domain' : 'Full Book Available';
+      return (book.public_domain && !book.verifiedComplete && !book.bundledChapters && !book.verifiedRemoteContent)
+        ? 'Public Domain'
+        : 'Full Book Available';
     }
     if (book.availabilityStatus === 'open_access' || ((book.contentSource || '').includes('DOAB') && book.availabilityStatus !== 'unavailable')) {
       return 'Open Access';
@@ -323,6 +365,8 @@
       genre,
       topic: genre,
       continent: raw.continent || inferContinent(author),
+      originCountry: raw.originCountry || inferOriginCountry({ title, author, publisher: raw.publisher || '', keywords, subjects: raw.subjects || [], description, language: normalizeLanguageCode(raw.language || raw.lang || 'English') }),
+      verifiedRemoteContent: Boolean(raw.verifiedRemoteContent),
       reading_level: raw.reading_level || raw.level || 'High School',
       pages: !isNaN(pagesNum) && pagesNum > 0 ? pagesNum : 240,
       availableFormats: formats,
@@ -335,6 +379,7 @@
         public_domain: isPublicDomain,
         verifiedComplete: Boolean(raw.verifiedComplete),
         bundledChapters: raw.bundledChapters || 0,
+        verifiedRemoteContent: Boolean(raw.verifiedRemoteContent),
         gutenbergId: raw.gutenbergId || raw.gutenberg_id || null,
         wikisourceTitle: raw.wikisourceTitle || raw.wikisource_title || '',
         archiveId: raw.archiveId || raw.archive_id || '',
@@ -500,6 +545,7 @@
     getLanguageIso,
     validateAvailabilitySource,
     mapToCanonicalGenre,
-    inferContinent
+    inferContinent,
+    inferOriginCountry
   };
 })(window);

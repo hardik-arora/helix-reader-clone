@@ -1,5 +1,5 @@
 {
-  "testedAt": "2026-12-17T20:24:11.491Z",
+  "testedAt": "2026-12-18T00:07:25.260Z",
   "subpathBaseUrl": "http://127.0.0.1:4173/helix-reader-clone/",
   "subpathFetchResults": [
     {
@@ -631,13 +631,38 @@
   "cdpLocalFailures": [],
   "externalCorsBlocked": [
     {
-      "url": "https://directory.doabooks.org/rest/search?query=zzznonexistentbook999&expand=metadata",
-      "errorText": "net::ERR_FAILED",
+      "url": "https://en.wikisource.org/w/api.php?action=query&list=search&srsearch=literature&srlimit=8&sroffset=0&format=json&origin=*",
+      "errorText": "net::ERR_ABORTED",
       "type": "Fetch"
     },
     {
-      "url": "https://standardebooks.org/opds/all?query=zzznonexistentbook999",
-      "errorText": "net::ERR_FAILED",
+      "url": "https://openlibrary.org/search.json?q=subject%3Aliterature&page=1&limit=16&fields=key,title,author_name,publisher,first_publish_year,cover_i,isbn,edition_key,subject,ia,public_scan_b,ebook_access,number_of_pages_median,language,place",
+      "errorText": "net::ERR_ABORTED",
+      "type": "Fetch"
+    },
+    {
+      "url": "https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads&start_index=1",
+      "errorText": "net::ERR_ABORTED",
+      "type": "Fetch"
+    },
+    {
+      "url": "https://www.googleapis.com/books/v1/volumes?q=subject%3Aliterature&startIndex=0&maxResults=8&fields=totalItems,items(id,saleInfo(buyLink,saleability),accessInfo(viewability,publicDomain),volumeInfo(title,authors,publisher,categories,publishedDate,language,pageCount,description,industryIdentifiers,infoLink,imageLinks))",
+      "errorText": "net::ERR_ABORTED",
+      "type": "Fetch"
+    },
+    {
+      "url": "https://itunes.apple.com/search?term=literature&media=ebook&limit=8",
+      "errorText": "net::ERR_ABORTED",
+      "type": "Fetch"
+    },
+    {
+      "url": "https://api.openalex.org/works?filter=type:book,is_oa:true&page=1&per-page=8",
+      "errorText": "net::ERR_ABORTED",
+      "type": "Fetch"
+    },
+    {
+      "url": "https://api.crossref.org/works?filter=type:book,type:monograph&rows=8&offset=0",
+      "errorText": "net::ERR_ABORTED",
       "type": "Fetch"
     }
   ]

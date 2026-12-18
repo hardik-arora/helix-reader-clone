@@ -42,6 +42,7 @@
     activeSearchAvailability: 'All',
     activeSearchProvider: 'All',
     activeSearchYearRange: 'All',
+    activeSearchCountry: 'All',
     activeSearchSort: 'relevance',
     browsePageNum: 1,
     browsePageSize: 24,
@@ -1565,8 +1566,11 @@
     App.activeSearchGenre = 'All';
     App.activeSearchLanguage = 'All';
     App.activeSearchAvailability = 'All';
+    App.activeSearchCountry = 'All';
     App.browsePageNum = 1;
+    App.browsePageSize = 24;
     App.hasMoreGlobalPages = true;
+    App.lastGlobalQuery = '';
     const hInp = document.getElementById('header-search-input');
     const bInp = document.getElementById('browse-search-input');
     if (hInp) hInp.value = q;
@@ -1589,9 +1593,6 @@
   App.openGenrePortal = function (genreName) {
     const g = String(genreName || 'Fiction').trim();
     App.browseByGenre(g);
-    if ((g === 'Fantasy' || g === 'Science Fiction') && navigator.onLine) {
-      App.runLiveGlobalSearch(g, 1, false).catch(() => {});
-    }
   };
 
   App.setCollectionWing = function (wingId) {
@@ -1611,7 +1612,21 @@
   App.browseByGenre = function (genre) {
     App.activeSearchGenre = genre;
     App.activeSearchQuery = '';
+    const hInp = document.getElementById('header-search-input');
+    const bInp = document.getElementById('browse-search-input');
+    if (hInp) hInp.value = '';
+    if (bInp) bInp.value = '';
+    if (genre === 'All') {
+      App.activeSearchLanguage = 'All';
+      App.activeSearchAvailability = 'All';
+      App.activeSearchProvider = 'All';
+      App.activeSearchYearRange = 'All';
+      App.activeSearchCountry = 'All';
+    }
     App.browsePageNum = 1;
+    App.browsePageSize = 24;
+    App.lastGlobalQuery = '';
+    App.hasMoreGlobalPages = true;
     App.navigate('browse');
   };
 
@@ -1621,12 +1636,13 @@
     const extraPortalGenres = (App.activeSearchGenre === 'Fantasy' || App.activeSearchGenre === 'Science Fiction') ? [App.activeSearchGenre] : [];
     const genres = ['All', ...global.HelixCatalog.SUPPORTED_GENRES, ...extraPortalGenres];
     const normLang = (l) => (global.HelixCatalog.normalizeLanguageCode ? global.HelixCatalog.normalizeLanguageCode(l) : String(l || 'English'));
-    const languages = ['All', ...Array.from(new Set(allVisiblePool.map((b) => normLang(b.language)).filter(Boolean))).sort()];
+    const baseRemoteLangs = ['English', 'French', 'German', 'Spanish', 'Italian', 'Portuguese', 'Russian', 'Japanese', 'Hindi', 'Latin', 'Greek', 'Chinese', 'Arabic'];
+    const languages = ['All', ...Array.from(new Set([...baseRemoteLangs, ...allVisiblePool.map((b) => normLang(b.language)).filter(Boolean)])).sort()];
 
     const genreRow = document.getElementById('browse-genre-chips');
     if (genreRow) {
       genreRow.innerHTML = genres
-        .map((g) => `<button class="filter-chip ${App.activeSearchGenre === g ? 'active' : ''}" data-genre="${escapeHtml(g)}" onclick="HelixApp.activeSearchGenre=this.dataset.genre; HelixApp.browsePageNum=1; HelixApp.renderBrowsePage();">${escapeHtml(g)}</button>`)
+        .map((g) => `<button class="filter-chip ${App.activeSearchGenre === g ? 'active' : ''}" data-genre="${escapeHtml(g)}" onclick="HelixApp.activeSearchGenre=this.dataset.genre; HelixApp.browsePageNum=1; HelixApp.lastGlobalQuery=''; HelixApp.renderBrowsePage();">${escapeHtml(g)}</button>`)
         .join('');
     }
 
@@ -1643,6 +1659,8 @@
     if (providerSelect) providerSelect.value = App.activeSearchProvider || 'All';
     const yearSelect = document.getElementById('browse-year-select');
     if (yearSelect) yearSelect.value = App.activeSearchYearRange || 'All';
+    const countrySelect = document.getElementById('browse-country-select');
+    if (countrySelect) countrySelect.value = App.activeSearchCountry || 'All';
     const availSelect = document.getElementById('browse-avail-select');
     if (availSelect) availSelect.value = App.activeSearchAvailability || 'All';
 
@@ -1657,12 +1675,26 @@
     }
 
     let pool = [...allLocal];
-    if (App.activeSearchQuery && App.dynamicSearchCache.length > 0) {
-      const extra = App.dynamicSearchCache.filter(
-        (gb) => !pool.some((lb) => lb.title.toLowerCase().trim() === gb.title.toLowerCase().trim() && lb.author.toLowerCase().trim() === gb.author.toLowerCase().trim())
-      );
+    if (App.dynamicSearchCache.length > 0) {
+      const localKeys = new Set(pool.map((lb) => `${lb.title.toLowerCase().trim()}::${lb.author.toLowerCase().trim()}`));
+      const extra = App.dynamicSearchCache.filter((gb) => {
+        const key = `${gb.title.toLowerCase().trim()}::${gb.author.toLowerCase().trim()}`;
+        return !localKeys.has(key);
+      });
       pool = [...pool, ...extra];
     }
+
+    const matchesCountry = (b) => {
+      const c = App.activeSearchCountry || 'All';
+      if (c === 'All') return true;
+      if (b.originCountry && b.originCountry === c) return true;
+      if (global.HelixCatalog && typeof global.HelixCatalog.inferOriginCountry === 'function') {
+        const inferred = global.HelixCatalog.inferOriginCountry(b);
+        if (inferred) return inferred === c;
+      }
+      // Remote provider records returned specifically for an active country query without conflicting origin
+      return Boolean(!b.originCountry && /^(ol-|ia-|pg-|ws-)/.test(String(b.id || '')));
+    };
 
     const matchesYearRange = (y) => {
       const yr = Number(y);
@@ -1709,9 +1741,11 @@
         const hay = `${b.title || ''} ${b.summary || ''} ${(b.subjects || []).join(' ')}`;
         if ((b.genre || b.topic) !== 'Science Fiction' && !/time machine|war of the worlds|frankenstein|flatland|twenty thousand|journey to the center|science fiction|sci-fi/i.test(hay)) return false;
       } else if (App.activeSearchGenre !== 'All' && (b.genre || b.topic) !== App.activeSearchGenre) {
-        return false;
+        const kws = Array.isArray(b.keywords) ? b.keywords.map((k) => String(k).toLowerCase()) : [];
+        if (!kws.includes(App.activeSearchGenre.toLowerCase())) return false;
       }
       if (App.activeSearchLanguage !== 'All' && normLang(b.language).toLowerCase() !== normLang(App.activeSearchLanguage).toLowerCase()) return false;
+      if (!matchesCountry(b)) return false;
       if (!matchesAvailability(b)) return false;
       if (!matchesProvider(b)) return false;
       if (!matchesYearRange(b.year)) return false;
@@ -1762,11 +1796,27 @@
     const startIdx = (App.browsePageNum - 1) * App.browsePageSize;
     const pageSlice = filtered.slice(startIdx, startIdx + App.browsePageSize);
 
+    const localIdSet = new Set(allLocal.map((b) => b.id));
+    const loadedGlobalWorks = filtered.filter((b) => !localIdSet.has(b.id)).length;
+    const providerStatsNow = (global.HelixAPI && typeof global.HelixAPI.getLastProviderStats === 'function')
+      ? global.HelixAPI.getLastProviderStats()
+      : {};
+    const indexedProviderEntries = Object.entries(providerStatsNow).filter(([, s]) => s && s.ok && s.totalFound > 0);
+    const largestSingleProvider = indexedProviderEntries.reduce((max, [, s]) => Math.max(max, Number(s.totalFound || 0)), 0);
+
     const heading = document.getElementById('browse-heading');
     if (heading) {
-      heading.textContent = App.activeSearchQuery
-        ? `Search results for "${App.activeSearchQuery}" (${filtered.length})`
-        : `Browse Catalog (${filtered.length} titles)`;
+      if (App.activeSearchQuery) {
+        heading.textContent = `Search results for "${App.activeSearchQuery}" (${filtered.length} loaded)`;
+      } else if (App.activeSearchGenre !== 'All') {
+        heading.textContent = `Browse ${App.activeSearchGenre} (${filtered.length} works loaded · Global & Curated)`;
+      } else if (App.activeSearchCountry && App.activeSearchCountry !== 'All') {
+        heading.textContent = `Literary Origin: ${App.activeSearchCountry} (${filtered.length} works loaded)`;
+      } else {
+        heading.textContent = loadedGlobalWorks > 0
+          ? `Global Catalog & Curated Collection (${filtered.length} works loaded)`
+          : `Curated Offline & Federated Catalog (${App.masterBooks.length} local · querying providers...)`;
+      }
     }
 
     // Honest Catalogue Coverage & Distinction Strip (never fabricates 158M full texts)
@@ -1775,9 +1825,13 @@
       const clusteredEditions = filtered.reduce((acc, b) => acc + (Array.isArray(b.editions) && b.editions.length ? b.editions.length : 1), 0);
       const readableCount = filtered.filter((b) => b.fullTextAvailable || b.availabilityStatus === 'full_text' || b.isCustom).length;
       const oaCount = filtered.filter((b) => b.availabilityStatus === 'open_access').length;
+      const verifiedBundledOrRemote = filtered.filter((b) => b.verifiedComplete || b.bundledChapters || b.verifiedRemoteContent || b.isCustom).length;
+      const topProviderNote = largestSingleProvider > 0
+        ? `Provider matching index (largest active registry): ~${largestSingleProvider.toLocaleString()} records (not deduplicated across registries) · Page ${App.globalSearchPage || 1}`
+        : `Local archive: ${App.masterBooks.length} curated (${App.masterBooks.filter((b) => b.verifiedComplete || b.bundledChapters).length} complete bundled) + ${App.customBooks.length} imported`;
       covEl.innerHTML = `
-        <span><strong>Honest Coverage:</strong> ${filtered.length} Unique Works · ${clusteredEditions} Clustered Editions · ${readableCount} Complete In-App Texts · ${oaCount} Open Access</span>
-        <span>${App.activeSearchQuery ? 'Live federated pagination active (Open Library, IA, Wikisource, OpenAlex, Crossref, Apple & Google Books)' : `Bundled catalog: ${App.masterBooks.length} curated + ${App.customBooks.length} imported`}</span>
+        <span><strong>Honest Coverage:</strong> ${App.masterBooks.length} Local Curated · ${App.customBooks.length} Imported · ${loadedGlobalWorks} Loaded Global · ${filtered.length} Unique Works (${clusteredEditions} Editions) · ${readableCount} Public Domain/In-App Eligible (${verifiedBundledOrRemote} Verified Full Text) · ${oaCount} Open Access</span>
+        <span>${topProviderNote}</span>
       `;
     }
 
@@ -1839,10 +1893,13 @@
 
     const pagerEl = document.getElementById('browse-pagination-bar');
     if (pagerEl) {
-      const loadMoreHtml = App.activeSearchQuery
-        ? `<button class="btn-secondary btn-sm" id="browse-load-more-btn" onclick="HelixApp.loadMoreGlobalResults()">${App.isGlobalSearching ? 'Loading Global Editions...' : 'Load More Global Editions'}</button>`
+      const showRemoteLoadMore = (App.activeSearchProvider || 'All') !== 'Local' && (App.activeSearchAvailability || 'All') !== 'imported';
+      const loadMoreHtml = showRemoteLoadMore
+        ? (App.hasMoreGlobalPages || App.isGlobalSearching
+            ? `<button class="btn-secondary btn-sm" id="browse-load-more-btn" onclick="HelixApp.loadMoreGlobalResults()">${App.isGlobalSearching ? 'Loading Global Editions...' : 'Load More Global Editions'}</button>`
+            : `<span style="font-size:0.78rem; color:var(--text3);">All available provider pages loaded for this filter</span>`)
         : '';
-      if (totalPages > 1 || App.activeSearchQuery) {
+      if (totalPages > 1 || showRemoteLoadMore) {
         pagerEl.innerHTML = `
           ${totalPages > 1 ? `<button class="btn-secondary btn-sm" onclick="HelixApp.browsePageNum=${Math.max(1, App.browsePageNum - 1)}; HelixApp.renderBrowsePage(); window.scrollTo({top:0,behavior:'smooth'});" ${App.browsePageNum <= 1 ? 'disabled style="opacity:0.45"' : ''}>← Previous</button>
           <span style="font-size:0.84rem; color:var(--text2); font-weight:600;">Page ${App.browsePageNum} of ${totalPages}</span>
@@ -1854,11 +1911,11 @@
       }
     }
 
-    const activeQuerySig = `${App.activeSearchQuery}::${App.activeSearchField || 'all'}::${App.activeSearchProvider || 'All'}::${App.activeSearchLanguage || 'All'}::${App.activeSearchYearRange || 'All'}`;
-    if (App.activeSearchQuery && activeQuerySig !== App.lastGlobalQuery) {
+    const activeQuerySig = `${App.activeSearchQuery || ''}::${App.activeSearchField || 'all'}::${App.activeSearchGenre || 'All'}::${App.activeSearchProvider || 'All'}::${App.activeSearchLanguage || 'All'}::${App.activeSearchYearRange || 'All'}::${App.activeSearchCountry || 'All'}::${App.activeSearchAvailability || 'All'}`;
+    if (activeQuerySig !== App.lastGlobalQuery) {
       App.globalSearchPage = 1;
       App.hasMoreGlobalPages = true;
-      App.runLiveGlobalSearch(App.activeSearchQuery, 1, false, activeQuerySig);
+      App.runLiveGlobalSearch(App.activeSearchQuery || '', 1, false, activeQuerySig);
     }
     App.initBrowseInfiniteScroll();
   };
@@ -1869,62 +1926,88 @@
     App._browseInfiniteObserver = new IntersectionObserver((entries) => {
       const ent = entries[0];
       if (!ent || !ent.isIntersecting) return;
-      if (App.currentPage !== 'browse' || !App.activeSearchQuery || App.isGlobalSearching || !App.hasMoreGlobalPages) return;
-      if ((App.globalSearchPage || 1) >= 4) return;
+      if (App.currentPage !== 'browse' || App.isGlobalSearching || !App.hasMoreGlobalPages) return;
+      if ((App.activeSearchProvider || 'All') === 'Local' || (App.activeSearchAvailability || 'All') === 'imported') return;
+      // Soft auto-scroll memory guard at 600 loaded remote works; manual Load More stays available beyond 600
+      if ((App.dynamicSearchCache || []).length >= 600) return;
       App.loadMoreGlobalResults();
-    }, { rootMargin: '120px' });
+    }, { rootMargin: '140px' });
     App._browseInfiniteObserver.observe(sentinel);
   };
 
   App.loadMoreGlobalResults = async function () {
-    if (!App.activeSearchQuery || App.isGlobalSearching) return;
+    if (App.isGlobalSearching) return;
+    if ((App.activeSearchProvider || 'All') === 'Local' || (App.activeSearchAvailability || 'All') === 'imported') return;
     App.globalSearchPage = (App.globalSearchPage || 1) + 1;
-    App.browsePageSize = Math.max(App.browsePageSize, App.globalSearchPage * 24);
-    await App.runLiveGlobalSearch(App.activeSearchQuery, App.globalSearchPage, true);
+    App.browsePageSize = Math.min(240, Math.max(App.browsePageSize, App.globalSearchPage * 24));
+    await App.runLiveGlobalSearch(App.activeSearchQuery || '', App.globalSearchPage, true);
   };
 
   App.runLiveGlobalSearch = async function (query, page = 1, append = false, querySig = '') {
-    App.lastGlobalQuery = querySig || `${query}::${App.activeSearchField || 'all'}::${App.activeSearchProvider || 'All'}::${App.activeSearchLanguage || 'All'}::${App.activeSearchYearRange || 'All'}`;
+    const activeSig = querySig || `${query || ''}::${App.activeSearchField || 'all'}::${App.activeSearchGenre || 'All'}::${App.activeSearchProvider || 'All'}::${App.activeSearchLanguage || 'All'}::${App.activeSearchYearRange || 'All'}::${App.activeSearchCountry || 'All'}::${App.activeSearchAvailability || 'All'}`;
+    App.lastGlobalQuery = activeSig;
+    if ((App.activeSearchProvider || 'All') === 'Local' || (App.activeSearchAvailability || 'All') === 'imported') {
+      App.isGlobalSearching = false;
+      App.hasMoreGlobalPages = false;
+      return;
+    }
     App.isGlobalSearching = true;
     const ind = document.getElementById('browse-global-status');
     if (ind) {
       ind.style.display = 'block';
-      ind.textContent = `Querying federated registries (Open Library, Internet Archive, Wikisource, Gutendex, Google Books, Apple Books, OpenAlex, Crossref)...`;
+      ind.textContent = query
+        ? `Querying federated registries (Open Library, Project Gutenberg, Internet Archive, Wikisource, OpenAlex, Crossref, Apple & Google Books)...`
+        : `Exploring global open registries (Open Library, Project Gutenberg, Internet Archive, Wikisource, OpenAlex, Crossref, Apple Books)...`;
     }
     if (App.searchAbort) App.searchAbort.abort();
     App.searchAbort = new AbortController();
+    const beforeRunIds = append ? new Set((App.dynamicSearchCache || []).map((x) => x.id)) : new Set();
 
     try {
       const results = await global.HelixAPI.searchGlobalCatalog(
-        query,
+        query || '',
         App.searchAbort.signal,
         (partial) => {
-          if (query !== App.activeSearchQuery) return;
+          if (activeSig !== App.lastGlobalQuery) return;
           if (append) {
             const existingIds = new Set(App.dynamicSearchCache.map((x) => x.id));
-            App.dynamicSearchCache = [...App.dynamicSearchCache, ...partial.filter((x) => !existingIds.has(x.id))];
+            const additions = partial.filter((x) => !existingIds.has(x.id));
+            if (additions.length > 0) {
+              App.dynamicSearchCache = [...App.dynamicSearchCache, ...additions];
+              App.renderBrowsePage();
+            }
           } else {
             App.dynamicSearchCache = partial;
+            App.renderBrowsePage();
           }
-          App.renderBrowsePage();
         },
         {
+          browseMode: !query,
           page,
           field: App.activeSearchField || 'all',
           provider: App.activeSearchProvider || 'all',
           language: App.activeSearchLanguage || 'All',
           yearRange: App.activeSearchYearRange || 'All',
-          genre: App.activeSearchGenre || 'All'
+          genre: App.activeSearchGenre || 'All',
+          country: App.activeSearchCountry || 'All',
+          availability: App.activeSearchAvailability || 'All'
         }
       );
-      if (query !== App.activeSearchQuery) return;
+      if (activeSig !== App.lastGlobalQuery) return;
+      const providersHaveMore = global.HelixAPI && typeof global.HelixAPI.getLastSearchHasMore === 'function'
+        ? global.HelixAPI.getLastSearchHasMore()
+        : false;
       if (append) {
         const existingIds = new Set(App.dynamicSearchCache.map((x) => x.id));
-        const newItems = results.filter((x) => !existingIds.has(x.id));
-        if (newItems.length === 0) App.hasMoreGlobalPages = false;
-        App.dynamicSearchCache = [...App.dynamicSearchCache, ...newItems];
+        const finalAdditions = results.filter((x) => !existingIds.has(x.id));
+        if (finalAdditions.length > 0) {
+          App.dynamicSearchCache = [...App.dynamicSearchCache, ...finalAdditions];
+        }
+        const netAdded = results.filter((x) => !beforeRunIds.has(x.id)).length;
+        App.hasMoreGlobalPages = netAdded > 0 || providersHaveMore;
       } else {
         App.dynamicSearchCache = results;
+        App.hasMoreGlobalPages = results.length > 0 && (providersHaveMore || results.length >= 8);
       }
       App.isGlobalSearching = false;
       if (ind) {
@@ -2291,14 +2374,18 @@
           if (primaryEl && primaryEl.tagName === 'A') {
             const readBtn = document.createElement('button');
             readBtn.type = 'button';
-            readBtn.className = 'btn-primary';
+            readBtn.className = 'btn-primary detail-read-cta';
             readBtn.dataset.bookId = book.id;
             readBtn.textContent = 'Read Full Book';
-            readBtn.onclick = () => global.HelixReader.openBook(book.id);
+            readBtn.onclick = () => App.launchBookWithTransition(book.id);
             primaryEl.parentNode.insertBefore(readBtn, primaryEl);
             primaryEl.className = 'btn-secondary';
           } else if (primaryEl && primaryEl.tagName === 'BUTTON') {
             primaryEl.textContent = 'Read Full Book';
+          }
+          const eyebrowEl = document.querySelector('#book-detail-target .detail-genre-eyebrow');
+          if (eyebrowEl) {
+            eyebrowEl.textContent = `${book.topic} · ${resolved.label || 'Full Book Available'}`;
           }
         }
       }).catch(() => {});
