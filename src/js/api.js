@@ -53,8 +53,8 @@
     providerCircuits.set(provider, { openUntil: Date.now() + cooldownMs, reason: String(reason || 'Unavailable') });
   }
 
-  function resetProviderHealth(clearWindows = true) {
-    providerCircuits.clear();
+  function resetProviderHealth(clearWindows = true, clearCircuits = true) {
+    if (clearCircuits) providerCircuits.clear();
     if (clearWindows) providerWindows.clear();
     lastProviderStats = {};
   }
@@ -118,6 +118,7 @@
       returnedCount: Number(info.returnedCount || 0),
       latencyMs: Number(info.latencyMs || 0),
       ok: Boolean(info.ok),
+      hasMore: Boolean(info.hasMore),
       error: info.error ? String(info.error) : '',
       circuitOpen: Boolean(info.circuitOpen),
       fetchedAt: new Date().toISOString()
@@ -126,6 +127,10 @@
 
   function getLastProviderStats() {
     return { ...lastProviderStats };
+  }
+
+  function getLastSearchHasMore() {
+    return Object.values(lastProviderStats).some((s) => s && s.ok && s.hasMore);
   }
 
   async function trackedFetch(provider, url, options = {}) {
@@ -358,19 +363,127 @@
     return score;
   }
 
-  async function searchInternetArchiveGutenbergMirror(parsed, signal, page = 1) {
-    const t = withTimeoutSignal(signal, 4500);
+  const GENRE_SUBJECT_SLUGS = {
+    Fiction: 'fiction',
+    Philosophy: 'philosophy',
+    Psychology: 'psychology',
+    History: 'history',
+    Science: 'science',
+    Technology: 'technology',
+    Poetry: 'poetry',
+    Mystery: 'mystery_and_detective_stories',
+    Adventure: 'adventure_stories',
+    Romance: 'love_stories',
+    Horror: 'horror',
+    Biography: 'biography',
+    Economics: 'economics',
+    Education: 'education',
+    "Children's Literature": 'childrens_literature',
+    'World Literature': 'literature'
+  };
+
+  function resolveBrowseTopicTerm(parsed, options = {}) {
+    if (parsed && parsed.cleanTerm) return parsed.cleanTerm;
+    if (options.genre && options.genre !== 'All') return options.genre;
+    if (options.country && options.country !== 'All') return options.country;
+    if (options.language && options.language !== 'All') return 'literature';
+    return 'literature';
+  }
+
+  async function searchProjectGutenbergOPDS(parsed, signal, page = 1, options = {}) {
+    const t = withTimeoutSignal(signal, 4200);
     try {
-      const term = parsed.cleanTerm;
-      const clause = parsed.field === 'author'
-        ? `creator:(${term})`
-        : (parsed.field === 'title' ? `title:(${term})` : `(${term})`);
-      const q = `${clause} AND collection:(gutenberg) AND mediatype:(texts)`;
-      const url = `https://archive.org/advancedsearch.php?q=${encodeURIComponent(q)}&fl[]=identifier,title,creator,year,language,subject,publisher&rows=8&page=${Math.max(1, page)}&output=json`;
+      const iso = options.language && options.language !== 'All' ? langNameToIso(options.language) : null;
+      const tokens = [];
+      if (parsed && parsed.cleanTerm) {
+        tokens.push(parsed.cleanTerm);
+      } else if (options.genre && options.genre !== 'All') {
+        tokens.push(options.genre);
+      } else if (options.country && options.country !== 'All') {
+        tokens.push(options.country);
+      }
+      if (iso && iso.bcp) tokens.push(`l.${iso.bcp}`);
+      const startIndex = Math.max(1, (Math.max(1, page) - 1) * 25 + 1);
+      const qStr = tokens.join(' ').trim();
+      const url = qStr
+        ? `https://www.gutenberg.org/ebooks/search.opds/?query=${encodeURIComponent(qStr)}&start_index=${startIndex}`
+        : `https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads&start_index=${startIndex}`;
+      const { res, latencyMs } = await trackedFetch('Project Gutenberg', url, { signal: t.signal });
+      if (!res.ok) return { items: [], ok: false, error: `HTTP ${res.status}`, latencyMs, totalFound: 0, hasMore: false };
+      const xmlText = await res.text();
+      const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+      const hasNextLink = Boolean(doc.querySelector('link[rel="next"]'));
+      const rawEntries = Array.from(doc.querySelectorAll('entry'));
+      const mapped = [];
+      for (const ent of rawEntries) {
+        const idTxt = ent.querySelector('id')?.textContent?.trim() || '';
+        const pgMatch = idTxt.match(/\/ebooks\/(\d+)\.opds/i);
+        if (!pgMatch) continue;
+        const pgId = Number(pgMatch[1]);
+        const title = ent.querySelector('title')?.textContent?.trim() || '';
+        if (!title) continue;
+        const authorTxt = ent.querySelector('content')?.textContent?.trim() || 'Public Domain Author';
+        const author = authorTxt.split('\n')[0].trim() || 'Public Domain Author';
+        const lang = options.language && options.language !== 'All' ? options.language : 'English';
+        const genre = global.HelixCatalog.mapToCanonicalGenre(options.genre && options.genre !== 'All' ? options.genre : 'Fiction', title);
+        const coverUrl = `https://www.gutenberg.org/cache/epub/${pgId}/pg${pgId}.cover.medium.jpg`;
+        mapped.push(global.HelixCatalog.normalizeBook({
+          id: `pg-${pgId}`,
+          title,
+          author,
+          publisher: 'Project Gutenberg',
+          genre,
+          year: 1900,
+          language: lang,
+          pages: 260,
+          gutenberg_id: pgId,
+          editionId: `PG-${pgId}`,
+          public_domain: true,
+          availabilityStatus: 'full_text',
+          availableFormats: ['In-App Reader', 'EPUB', 'Plain Text'],
+          coverUrl: sanitizeUrl(coverUrl),
+          coverSource: 'Project Gutenberg',
+          coverAttribution: 'Cover via Project Gutenberg OPDS',
+          contentSource: 'Project Gutenberg',
+          description: `Public-domain edition from Project Gutenberg (#${pgId}). Verified OPDS catalog record.`,
+          keywords: [genre, 'Project Gutenberg'].filter(Boolean)
+        }));
+      }
+      const items = mapped.filter(validateRemoteRecord).slice(0, 25);
+      const totalApprox = qStr ? (hasNextLink ? Math.max(startIndex + 25, 100) : startIndex + items.length - 1) : 75000;
+      recordProviderSearchStats('Gutendex', {
+        totalFound: totalApprox,
+        returnedCount: items.length,
+        latencyMs,
+        ok: true,
+        hasMore: hasNextLink
+      });
+      return { items, ok: true, latencyMs, totalFound: totalApprox, hasMore: hasNextLink };
+    } catch (err) {
+      return { items: [], ok: false, error: (err && err.message) || 'Unavailable', latencyMs: 0, totalFound: 0, hasMore: false };
+    } finally {
+      t.cleanup();
+    }
+  }
+
+  async function searchInternetArchiveGutenbergMirror(parsed, signal, page = 1, options = {}) {
+    const t = withTimeoutSignal(signal, 5000);
+    try {
+      const term = resolveBrowseTopicTerm(parsed, options);
+      const clause = !parsed.cleanTerm
+        ? ((options.genre && options.genre !== 'All') ? `subject:(${options.genre})` : 'mediatype:(texts)')
+        : (parsed.field === 'author'
+          ? `creator:(${term})`
+          : (parsed.field === 'title' ? `title:(${term})` : `(${term})`));
+      const iso = options.language && options.language !== 'All' ? langNameToIso(options.language) : null;
+      const langClause = iso ? ` AND (language:(${iso.ol}) OR language:(${iso.bcp}))` : '';
+      const q = `${clause} AND collection:(gutenberg) AND mediatype:(texts)${langClause}`;
+      const url = `https://archive.org/advancedsearch.php?q=${encodeURIComponent(q)}&fl[]=identifier,title,creator,year,language,subject,publisher&rows=12&page=${Math.max(1, page)}&output=json`;
       const { res, latencyMs } = await trackedFetch('Internet Archive', url, { signal: t.signal });
       if (!res.ok) return [];
       const data = await res.json();
       const docs = (data.response && data.response.docs) || [];
+      const totalFound = Number((data.response && data.response.numFound) || 0);
       const mapped = docs.map((d) => {
         const subject = Array.isArray(d.subject) ? d.subject[0] : (d.subject || 'Fiction');
         const genre = global.HelixCatalog.mapToCanonicalGenre(subject, d.title);
@@ -399,11 +512,12 @@
         });
       }).filter(validateRemoteRecord);
       recordProviderSearchStats('Gutendex', {
-        totalFound: (data.response && data.response.numFound) || mapped.length,
+        totalFound: totalFound || mapped.length,
         returnedCount: mapped.length,
         latencyMs,
         ok: true,
-        error: 'Recovered via Internet Archive Gutenberg mirror'
+        hasMore: docs.length > 0 && (page * 12) < totalFound,
+        error: 'Using Internet Archive Gutenberg Mirror'
       });
       return mapped;
     } catch (_) {
@@ -414,7 +528,12 @@
   }
 
   async function searchGutendex(queryOrParsed, signal, page = 1, options = {}) {
-    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed, options.field) : queryOrParsed;
+    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed, options.field) : (queryOrParsed || { cleanTerm: '', field: 'all' });
+    // Primary official Project Gutenberg OPDS catalog feed (fast CORS XML)
+    const opdsRes = await searchProjectGutenbergOPDS(parsed, signal, page, options);
+    if (opdsRes.ok) {
+      return opdsRes.items;
+    }
     const t = withTimeoutSignal(signal, 4800);
     try {
       const iso = options.language && options.language !== 'All' ? langNameToIso(options.language) : null;
@@ -422,12 +541,12 @@
       const topicParam = (parsed.field === 'subject' || (options.genre && options.genre !== 'All'))
         ? `&topic=${encodeURIComponent(parsed.field === 'subject' ? parsed.cleanTerm : options.genre)}`
         : '';
-      const searchQ = parsed.field === 'subject' ? '' : `&search=${encodeURIComponent(parsed.cleanTerm)}`;
+      const searchQ = (parsed.field === 'subject' || !parsed.cleanTerm) ? '' : `&search=${encodeURIComponent(parsed.cleanTerm)}`;
       const url = `https://gutendex.com/books/?page=${Math.max(1, page)}${searchQ}${langParam}${topicParam}`;
       const { res, latencyMs } = await trackedFetch('Gutendex', url, { signal: t.signal });
       if (!res.ok) {
         recordProviderSearchStats('Gutendex', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: `HTTP ${res.status}` });
-        return await searchInternetArchiveGutenbergMirror(parsed, signal, page);
+        return await searchInternetArchiveGutenbergMirror(parsed, signal, page, options);
       }
       const data = await res.json();
       const mapped = (data.results || [])
@@ -466,44 +585,113 @@
           });
         })
         .filter(validateRemoteRecord);
-      recordProviderSearchStats('Gutendex', { totalFound: data.count || mapped.length, returnedCount: mapped.length, latencyMs, ok: true });
+      recordProviderSearchStats('Gutendex', {
+        totalFound: data.count || mapped.length,
+        returnedCount: mapped.length,
+        latencyMs,
+        ok: true,
+        hasMore: Boolean(data.next)
+      });
       return mapped;
     } catch (err) {
       if (err && err.name === 'AbortError' && signal && signal.aborted) return [];
       recordProviderSearchStats('Gutendex', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Timeout / unavailable' });
-      return await searchInternetArchiveGutenbergMirror(parsed, signal, page);
+      return await searchInternetArchiveGutenbergMirror(parsed, signal, page, options);
     } finally {
       t.cleanup();
     }
   }
 
   async function searchOpenLibrary(queryOrParsed, signal, page = 1, options = {}) {
-    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed, options.field) : queryOrParsed;
-    const t = withTimeoutSignal(signal, 5500);
+    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed, options.field) : (queryOrParsed || { cleanTerm: '', field: 'all' });
+    const t = withTimeoutSignal(signal, 4200);
     try {
       const isbn = parsed.isbn;
       const iso = options.language && options.language !== 'All' ? langNameToIso(options.language) : null;
       const yearBounds = getYearBounds(options.yearRange);
+      const wantPdOnly = options.availability === 'full_text' || options.availability === 'public_domain';
+      const genreSlug = options.genre && options.genre !== 'All' ? (GENRE_SUBJECT_SLUGS[options.genre] || String(options.genre).toLowerCase().replace(/[^a-z0-9]+/g, '_')) : '';
+
+      // Browse without query via /subjects/*.json when clean subject browse applies cleanly
+      if (!parsed.cleanTerm && genreSlug && (!options.country || options.country === 'All') && !iso && !yearBounds && !wantPdOnly) {
+        const limit = 16;
+        const offset = (Math.max(1, page) - 1) * limit;
+        const subjUrl = `https://openlibrary.org/subjects/${encodeURIComponent(genreSlug)}.json?limit=${limit}&offset=${offset}`;
+        const { res, latencyMs } = await trackedFetch('Open Library', subjUrl, { signal: t.signal });
+        if (res.ok) {
+          const data = await res.json();
+          const works = Array.isArray(data.works) ? data.works : [];
+          const mapped = works.map((w, idx) => {
+            const author = (w.authors && w.authors[0] && w.authors[0].name) || 'Unknown Author';
+            const iaId = w.ia || (Array.isArray(w.ia_collection) && w.ia_collection.length ? w.lending_edition : '') || '';
+            const yr = w.first_publish_year || 1950;
+            const isPd = Boolean(w.public_scan_b && yr < 1928) || Boolean(w.has_fulltext && w.lending_edition && yr < 1928);
+            const availStatus = isPd && iaId ? 'full_text' : (iaId ? 'externally_borrowable' : 'unavailable');
+            const subj = (w.subject && w.subject[0]) || options.genre || 'Fiction';
+            return global.HelixCatalog.normalizeBook({
+              id: `ol-${String(w.key || '/works/OLS' + idx).replace(/[^a-zA-Z0-9_-]/g, '')}`,
+              title: w.title,
+              author,
+              genre: options.genre || global.HelixCatalog.mapToCanonicalGenre(subj, w.title),
+              year: yr,
+              language: 'English',
+              coverId: w.cover_id || null,
+              olid: w.cover_edition_key || '',
+              editionId: w.cover_edition_key || '',
+              ol_work_url: `https://openlibrary.org${w.key || ''}`,
+              archive_id: iaId,
+              public_domain: isPd,
+              availabilityStatus: availStatus,
+              availableFormats: isPd && iaId ? ['In-App Reader', 'Archive Scan'] : (iaId ? ['Open Library Borrow', 'Archive Scan'] : ['Catalog Record']),
+              coverSource: w.cover_id ? 'Open Library' : 'Typography Fallback',
+              contentSource: iaId ? 'Open Library / Internet Archive' : 'Open Library',
+              description: `Cataloged under ${data.name || options.genre} in Open Library (${yr}).`,
+              keywords: (w.subject || []).slice(0, 4)
+            });
+          }).filter(validateRemoteRecord);
+          const totalWorks = Number(data.work_count || mapped.length);
+          recordProviderSearchStats('Open Library', {
+            totalFound: totalWorks,
+            returnedCount: mapped.length,
+            latencyMs,
+            ok: true,
+            hasMore: works.length > 0 && (offset + limit) < totalWorks
+          });
+          return mapped;
+        }
+      }
+
       const yrClause = yearBounds ? ` first_publish_year:[${Math.max(0, yearBounds.min)} TO ${yearBounds.max}]` : '';
+      const pdClause = wantPdOnly ? ' ebook_access:public' : '';
+      const countryClause = options.country && options.country !== 'All' ? ` place:"${options.country.replace(/"/g, '')}"` : '';
+      const genreClause = (!parsed.cleanTerm && options.genre && options.genre !== 'All') ? ` subject:"${options.genre.replace(/"/g, '')}"` : '';
       let baseParam = '';
       if (isbn) {
         baseParam = `isbn=${encodeURIComponent(isbn)}`;
-      } else if (parsed.field === 'title') {
+      } else if (parsed.cleanTerm && parsed.field === 'title') {
         baseParam = `title=${encodeURIComponent(parsed.cleanTerm)}`;
-      } else if (parsed.field === 'author') {
+      } else if (parsed.cleanTerm && parsed.field === 'author') {
         baseParam = `author=${encodeURIComponent(parsed.cleanTerm)}`;
-      } else if (parsed.field === 'subject') {
+      } else if (parsed.cleanTerm && parsed.field === 'subject') {
         baseParam = `subject=${encodeURIComponent(parsed.cleanTerm)}`;
-      } else if (parsed.field === 'publisher') {
+      } else if (parsed.cleanTerm && parsed.field === 'publisher') {
         baseParam = `publisher=${encodeURIComponent(parsed.cleanTerm)}`;
       } else {
-        baseParam = `q=${encodeURIComponent(parsed.cleanTerm + yrClause)}`;
+        const coreQ = parsed.cleanTerm || genreClause.trim() || countryClause.trim() || (iso ? 'language:' + iso.ol : '') || 'subject:literature';
+        const extraFilters = [
+          parsed.cleanTerm ? genreClause : '',
+          parsed.cleanTerm || !coreQ.startsWith('place:') ? countryClause : '',
+          yrClause,
+          pdClause
+        ].filter(Boolean).join('');
+        baseParam = `q=${encodeURIComponent((coreQ + extraFilters).trim())}`;
       }
-      if (!isbn && iso) baseParam += `&language=${iso.ol}`;
-      const url = `https://openlibrary.org/search.json?${baseParam}&page=${Math.max(1, page)}&limit=16&fields=key,title,author_name,publisher,first_publish_year,cover_i,isbn,edition_key,subject,ia,public_scan_b,number_of_pages_median,language`;
+      if (!isbn && iso && !baseParam.includes('language=')) baseParam += `&language=${iso.ol}`;
+      const limit = 16;
+      const url = `https://openlibrary.org/search.json?${baseParam}&page=${Math.max(1, page)}&limit=${limit}&fields=key,title,author_name,publisher,first_publish_year,cover_i,isbn,edition_key,subject,ia,public_scan_b,ebook_access,number_of_pages_median,language,place`;
       const { res, latencyMs } = await trackedFetch('Open Library', url, { signal: t.signal });
       if (!res.ok) {
-        recordProviderSearchStats('Open Library', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: `HTTP ${res.status}` });
+        recordProviderSearchStats('Open Library', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: `HTTP ${res.status}`, hasMore: false });
         return [];
       }
       const data = await res.json();
@@ -514,11 +702,12 @@
           const docIsbn = (doc.isbn && doc.isbn[0]) || '';
           const olid = (doc.edition_key && doc.edition_key[0]) || (doc.key || '').split('/').pop();
           const iaId = Array.isArray(doc.ia) && doc.ia.length ? doc.ia[0] : '';
-          const subject = (doc.subject && doc.subject[0]) || 'Fiction';
+          const subject = (doc.subject && doc.subject[0]) || (options.genre && options.genre !== 'All' ? options.genre : 'Fiction');
           const genre = global.HelixCatalog.mapToCanonicalGenre(subject, doc.title);
           const workKey = doc.key || `/works/OL${idx}`;
-          const isPd = Boolean(doc.public_scan_b && doc.first_publish_year && doc.first_publish_year < 1928);
+          const isPd = Boolean((doc.ebook_access === 'public' || doc.public_scan_b) && (!doc.first_publish_year || doc.first_publish_year < 1928 || doc.ebook_access === 'public'));
           const availStatus = isPd && iaId ? 'full_text' : (iaId ? 'externally_borrowable' : 'unavailable');
+          const placeStr = Array.isArray(doc.place) ? doc.place.join(' ') : (doc.place || '');
 
           return global.HelixCatalog.normalizeBook({
             id: `ol-${workKey.replace(/[^a-zA-Z0-9_-]/g, '')}`,
@@ -528,6 +717,7 @@
             genre,
             year: doc.first_publish_year || 1950,
             language: (doc.language && doc.language[0]) ? doc.language[0].toUpperCase() : 'English',
+            originCountry: (global.HelixCatalog.inferOriginCountry && global.HelixCatalog.inferOriginCountry({ title: doc.title, author, publisher, keywords: doc.subject || [], description: placeStr })) || '',
             pages: doc.number_of_pages_median || 240,
             isbn: docIsbn,
             olid,
@@ -545,10 +735,17 @@
           });
         })
         .filter(validateRemoteRecord);
-      recordProviderSearchStats('Open Library', { totalFound: data.numFound || mapped.length, returnedCount: mapped.length, latencyMs, ok: true });
+      const numFound = Number(data.numFound || mapped.length);
+      recordProviderSearchStats('Open Library', {
+        totalFound: numFound,
+        returnedCount: mapped.length,
+        latencyMs,
+        ok: true,
+        hasMore: (data.docs || []).length > 0 && (page * limit) < numFound
+      });
       return mapped;
     } catch (err) {
-      recordProviderSearchStats('Open Library', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Unavailable' });
+      recordProviderSearchStats('Open Library', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Unavailable', hasMore: false });
       return [];
     } finally {
       t.cleanup();
@@ -556,26 +753,40 @@
   }
 
   async function searchInternetArchive(queryOrParsed, signal, page = 1, options = {}) {
-    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed, options.field) : queryOrParsed;
-    const t = withTimeoutSignal(signal, 5000);
+    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed, options.field) : (queryOrParsed || { cleanTerm: '', field: 'all' });
+    const t = withTimeoutSignal(signal, 4200);
     try {
       const iso = options.language && options.language !== 'All' ? langNameToIso(options.language) : null;
       const yb = getYearBounds(options.yearRange);
-      let coreClause = parsed.cleanTerm;
+      const wantPdOnly = options.availability === 'full_text' || options.availability === 'public_domain';
+      let coreClause = '';
       if (parsed.isbn) coreClause = `isbn:(${parsed.isbn})`;
-      else if (parsed.field === 'title') coreClause = `title:(${parsed.cleanTerm})`;
-      else if (parsed.field === 'author') coreClause = `creator:(${parsed.cleanTerm})`;
-      else if (parsed.field === 'subject') coreClause = `subject:(${parsed.cleanTerm})`;
-      else if (parsed.field === 'publisher') coreClause = `publisher:(${parsed.cleanTerm})`;
+      else if (parsed.cleanTerm && parsed.field === 'title') coreClause = `title:(${parsed.cleanTerm})`;
+      else if (parsed.cleanTerm && parsed.field === 'author') coreClause = `creator:(${parsed.cleanTerm})`;
+      else if (parsed.cleanTerm && parsed.field === 'subject') coreClause = `subject:(${parsed.cleanTerm})`;
+      else if (parsed.cleanTerm && parsed.field === 'publisher') coreClause = `publisher:(${parsed.cleanTerm})`;
+      else if (parsed.cleanTerm) coreClause = `(${parsed.cleanTerm})`;
 
-      const parts = [coreClause, 'mediatype:(texts)'];
+      const parts = ['mediatype:(texts)'];
+      if (coreClause) parts.push(coreClause);
+      else if (options.genre && options.genre !== 'All') parts.push(`subject:(${options.genre})`);
+      else if (options.country && options.country !== 'All') parts.push(`subject:(${options.country})`);
+      else parts.push(wantPdOnly ? 'collection:(gutenberg)' : 'collection:(gutenberg OR americana OR universallibrary)');
+
       if (iso) parts.push(`(language:(${iso.ol}) OR language:(${iso.bcp}))`);
       if (yb) parts.push(`year:[${Math.max(0, yb.min)} TO ${yb.max}]`);
+      if (wantPdOnly) {
+        if (parts.indexOf('collection:(gutenberg)') === -1) {
+          parts.push('(collection:(gutenberg) OR year:[1000 TO 1927])');
+        }
+        parts.push('-access-restricted-item:true');
+      }
 
-      const url = `https://archive.org/advancedsearch.php?q=${encodeURIComponent(parts.join(' AND '))}&fl[]=identifier,title,creator,year,language,subject,publisher,licenseurl&rows=12&page=${Math.max(1, page)}&output=json`;
+      const rows = 14;
+      const url = `https://archive.org/advancedsearch.php?q=${encodeURIComponent(parts.join(' AND '))}&fl[]=identifier,title,creator,year,language,subject,publisher,licenseurl,collection&rows=${rows}&page=${Math.max(1, page)}&output=json`;
       const { res, latencyMs } = await trackedFetch('Internet Archive', url, { signal: t.signal });
       if (!res.ok) {
-        recordProviderSearchStats('Internet Archive', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: `HTTP ${res.status}` });
+        recordProviderSearchStats('Internet Archive', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: `HTTP ${res.status}`, hasMore: false });
         return [];
       }
       const data = await res.json();
@@ -583,9 +794,10 @@
       const mapped = docs.map((d) => {
         const yr = parseInt(String(d.year || '').slice(0, 4), 10);
         const lic = String(d.licenseurl || '').toLowerCase();
-        const isPd = Boolean(/publicdomain|cc0|zero\/1\.0/.test(lic) || (!isNaN(yr) && yr < 1928));
+        const collections = Array.isArray(d.collection) ? d.collection.join(' ').toLowerCase() : String(d.collection || '').toLowerCase();
+        const isPd = Boolean(collections.includes('gutenberg') || /publicdomain|cc0|zero\/1\.0/.test(lic) || (!isNaN(yr) && yr < 1928));
         const isOa = Boolean(!isPd && /creativecommons\.org\/licenses/.test(lic));
-        const subject = Array.isArray(d.subject) ? d.subject[0] : (d.subject || 'History');
+        const subject = Array.isArray(d.subject) ? d.subject[0] : (d.subject || (options.genre && options.genre !== 'All' ? options.genre : 'History'));
         const genre = global.HelixCatalog.mapToCanonicalGenre(subject, d.title);
         const author = Array.isArray(d.creator) ? d.creator[0] : (d.creator || 'Internet Archive Contributor');
         const availStatus = isPd ? 'full_text' : (isOa ? 'open_access' : 'externally_borrowable');
@@ -614,10 +826,17 @@
           keywords: Array.isArray(d.subject) ? d.subject.slice(0, 4) : []
         });
       }).filter(validateRemoteRecord);
-      recordProviderSearchStats('Internet Archive', { totalFound: (data.response && data.response.numFound) || mapped.length, returnedCount: mapped.length, latencyMs, ok: true });
+      const numFound = Number((data.response && data.response.numFound) || mapped.length);
+      recordProviderSearchStats('Internet Archive', {
+        totalFound: numFound,
+        returnedCount: mapped.length,
+        latencyMs,
+        ok: true,
+        hasMore: docs.length > 0 && (page * rows) < numFound
+      });
       return mapped;
     } catch (err) {
-      recordProviderSearchStats('Internet Archive', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Unavailable' });
+      recordProviderSearchStats('Internet Archive', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Unavailable', hasMore: false });
       return [];
     } finally {
       t.cleanup();
@@ -625,19 +844,26 @@
   }
 
   async function searchAppleBooks(queryOrParsed, signal, page = 1, options = {}) {
-    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed, options.field) : queryOrParsed;
+    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed, options.field) : (queryOrParsed || { cleanTerm: '', field: 'all' });
+    const term = parsed.isbn || parsed.cleanTerm || resolveBrowseTopicTerm(parsed, options);
     const t = withTimeoutSignal(signal, 4200);
     try {
-      const entityParam = parsed.field === 'author' ? '&attribute=authorTerm' : (parsed.field === 'title' ? '&attribute=titleTerm' : '');
-      const offsetParam = page > 1 ? `&offset=${(page - 1) * 8}` : '';
-      const url = `https://itunes.apple.com/search?term=${encodeURIComponent(parsed.isbn || parsed.cleanTerm)}&media=ebook${entityParam}&limit=8${offsetParam}`;
+      const entityParam = parsed.cleanTerm && parsed.field === 'author' ? '&attribute=authorTerm' : (parsed.cleanTerm && parsed.field === 'title' ? '&attribute=titleTerm' : '');
+      const offset = (Math.max(1, page) - 1) * 8;
+      if (offset >= 200) {
+        recordProviderSearchStats('Apple Books', { totalFound: 200, returnedCount: 0, latencyMs: 0, ok: true, hasMore: false });
+        return [];
+      }
+      const offsetParam = page > 1 ? `&offset=${offset}` : '';
+      const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=ebook${entityParam}&limit=8${offsetParam}`;
       const { res, latencyMs } = await trackedFetch('Apple Books', url, { signal: t.signal });
       if (!res.ok) {
-        recordProviderSearchStats('Apple Books', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: `HTTP ${res.status}` });
+        recordProviderSearchStats('Apple Books', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: `HTTP ${res.status}`, hasMore: false });
         return [];
       }
       const data = await res.json();
-      const mapped = (data.results || [])
+      const rawResults = data.results || [];
+      const mapped = rawResults
         .map((item) => {
           const yr = item.releaseDate ? parseInt(item.releaseDate.slice(0, 4), 10) : 2020;
           const genreRaw = (item.genres || []).find((g) => g !== 'Books') || 'Fiction';
@@ -669,10 +895,16 @@
           });
         })
         .filter(validateRemoteRecord);
-      recordProviderSearchStats('Apple Books', { totalFound: data.resultCount || mapped.length, returnedCount: mapped.length, latencyMs, ok: true });
+      recordProviderSearchStats('Apple Books', {
+        totalFound: data.resultCount || mapped.length,
+        returnedCount: mapped.length,
+        latencyMs,
+        ok: true,
+        hasMore: rawResults.length === 8 && (offset + 8) < 200
+      });
       return mapped;
     } catch (err) {
-      recordProviderSearchStats('Apple Books', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Unavailable' });
+      recordProviderSearchStats('Apple Books', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Unavailable', hasMore: false });
       return [];
     } finally {
       t.cleanup();
@@ -680,27 +912,29 @@
   }
 
   async function searchGoogleBooksMetadata(queryOrParsed, signal, page = 1, options = {}) {
-    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed, options.field) : queryOrParsed;
+    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed, options.field) : (queryOrParsed || { cleanTerm: '', field: 'all' });
     const t = withTimeoutSignal(signal, 4800);
     try {
       const startIndex = Math.max(0, (Math.max(1, page) - 1) * 8);
       const isbn = parsed.isbn;
       const iso = options.language && options.language !== 'All' ? langNameToIso(options.language) : null;
-      let qExpr = parsed.cleanTerm;
+      let qExpr = parsed.cleanTerm || `subject:${options.genre && options.genre !== 'All' ? options.genre : 'literature'}`;
       if (isbn) qExpr = `isbn:${isbn}`;
-      else if (parsed.field === 'title') qExpr = `intitle:${parsed.cleanTerm}`;
-      else if (parsed.field === 'author') qExpr = `inauthor:${parsed.cleanTerm}`;
-      else if (parsed.field === 'subject') qExpr = `subject:${parsed.cleanTerm}`;
-      else if (parsed.field === 'publisher') qExpr = `inpublisher:${parsed.cleanTerm}`;
+      else if (parsed.cleanTerm && parsed.field === 'title') qExpr = `intitle:${parsed.cleanTerm}`;
+      else if (parsed.cleanTerm && parsed.field === 'author') qExpr = `inauthor:${parsed.cleanTerm}`;
+      else if (parsed.cleanTerm && parsed.field === 'subject') qExpr = `subject:${parsed.cleanTerm}`;
+      else if (parsed.cleanTerm && parsed.field === 'publisher') qExpr = `inpublisher:${parsed.cleanTerm}`;
       const langParam = iso ? `&langRestrict=${iso.bcp}` : '';
-      const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(qExpr)}${langParam}&startIndex=${startIndex}&maxResults=8&fields=totalItems,items(id,saleInfo(buyLink,saleability),accessInfo(viewability),volumeInfo(title,authors,publisher,categories,publishedDate,language,pageCount,description,industryIdentifiers,infoLink,imageLinks))`;
+      const filterParam = (options.availability === 'full_text' || options.availability === 'public_domain') ? '&filter=free-ebooks' : '';
+      const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(qExpr)}${langParam}${filterParam}&startIndex=${startIndex}&maxResults=8&fields=totalItems,items(id,saleInfo(buyLink,saleability),accessInfo(viewability,publicDomain),volumeInfo(title,authors,publisher,categories,publishedDate,language,pageCount,description,industryIdentifiers,infoLink,imageLinks))`;
       const { res, latencyMs } = await trackedFetch('Google Books', url, { signal: t.signal });
       if (!res.ok) {
-        recordProviderSearchStats('Google Books', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: `HTTP ${res.status}` });
+        recordProviderSearchStats('Google Books', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: res.status === 429 ? 'HTTP 429 (Anonymous quota limit)' : `HTTP ${res.status}`, hasMore: false });
         return [];
       }
       const data = await res.json();
-      const mapped = (data.items || [])
+      const items = data.items || [];
+      const mapped = items
         .map((item) => {
           const info = item.volumeInfo || {};
           const ids = info.industryIdentifiers || [];
@@ -710,7 +944,8 @@
           const genre = global.HelixCatalog.mapToCanonicalGenre((info.categories && info.categories[0]) || 'Fiction', info.title);
           const buyUrl = item.saleInfo && item.saleInfo.buyLink ? sanitizeUrl(item.saleInfo.buyLink) : '';
           const viewability = (item.accessInfo && item.accessInfo.viewability) || '';
-          const availStatus = viewability === 'NO_PAGES' ? (buyUrl ? 'purchase_available' : 'unavailable') : 'preview_only';
+          const isPd = Boolean(item.accessInfo && item.accessInfo.publicDomain);
+          const availStatus = isPd && viewability === 'ALL_PAGES' ? 'open_access' : (viewability === 'NO_PAGES' ? (buyUrl ? 'purchase_available' : 'unavailable') : 'preview_only');
 
           return global.HelixCatalog.normalizeBook({
             id: `gb-${item.id}`,
@@ -723,12 +958,13 @@
             pages: info.pageCount || 240,
             isbn: isbn13,
             editionId: item.id,
+            openAccessUrl: isPd ? sanitizeUrl(info.infoLink || `https://books.google.com/books?id=${item.id}`) : '',
             googleInfoUrl: sanitizeUrl(info.infoLink || `https://books.google.com/books?id=${item.id}`),
             purchaseUrl: buyUrl,
             coverUrl: sanitizeUrl(rawThumb),
             coverSource: rawThumb ? 'Google Books' : 'Typography Fallback',
             coverAttribution: rawThumb ? 'Metadata & Cover via Google Books' : '',
-            public_domain: false,
+            public_domain: isPd,
             availabilityStatus: availStatus,
             availableFormats: buyUrl ? ['Google Books Preview', 'Purchase Edition'] : (availStatus === 'preview_only' ? ['Google Books Preview'] : ['Catalog Record']),
             contentSource: 'Google Books',
@@ -737,10 +973,17 @@
           });
         })
         .filter(validateRemoteRecord);
-      recordProviderSearchStats('Google Books', { totalFound: data.totalItems || mapped.length, returnedCount: mapped.length, latencyMs, ok: true });
+      const totalItems = Number(data.totalItems || mapped.length);
+      recordProviderSearchStats('Google Books', {
+        totalFound: totalItems,
+        returnedCount: mapped.length,
+        latencyMs,
+        ok: true,
+        hasMore: items.length === 8 && (startIndex + 8) < totalItems
+      });
       return mapped;
     } catch (err) {
-      recordProviderSearchStats('Google Books', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Unavailable' });
+      recordProviderSearchStats('Google Books', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Unavailable', hasMore: false });
       return [];
     } finally {
       t.cleanup();
@@ -750,28 +993,30 @@
   const WIKISOURCE_SUBDOMAINS = new Set(['en', 'fr', 'es', 'de', 'it', 'pt', 'ru', 'ar', 'zh', 'ja', 'hi', 'la', 'el']);
 
   async function searchWikisourceBooks(queryOrParsed, signal, page = 1, options = {}) {
-    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed, options.field) : queryOrParsed;
-    const t = withTimeoutSignal(signal, 4000);
+    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed, options.field) : (queryOrParsed || { cleanTerm: '', field: 'all' });
+    const t = withTimeoutSignal(signal, 4200);
     try {
       const iso = options.language && options.language !== 'All' ? langNameToIso(options.language) : null;
       const sub = iso && WIKISOURCE_SUBDOMAINS.has(iso.bcp) ? iso.bcp : 'en';
-      const sroffset = Math.max(0, (Math.max(1, page) - 1) * 6);
-      const url = `https://${sub}.wikisource.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(parsed.cleanTerm)}&srlimit=6&sroffset=${sroffset}&format=json&origin=*`;
+      const sroffset = Math.max(0, (Math.max(1, page) - 1) * 8);
+      const searchTerm = parsed.cleanTerm || resolveBrowseTopicTerm(parsed, options);
+      const url = `https://${sub}.wikisource.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(searchTerm)}&srlimit=8&sroffset=${sroffset}&format=json&origin=*`;
       const { res, latencyMs } = await trackedFetch('Wikisource', url, { signal: t.signal });
       if (!res.ok) {
-        recordProviderSearchStats('Wikisource', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: `HTTP ${res.status}` });
+        recordProviderSearchStats('Wikisource', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: `HTTP ${res.status}`, hasMore: false });
         return [];
       }
       const data = await res.json();
-      const mapped = ((data.query && data.query.search) || [])
-        .filter((h) => !h.title.includes('/') && !h.title.startsWith('Author:'))
+      const hits = (data.query && data.query.search) || [];
+      const mapped = hits
+        .filter((h) => h.title && !h.title.includes('/') && !/^(Author|Portal|Index|Category|Wikisource):/i.test(h.title))
         .map((h, idx) =>
           global.HelixCatalog.normalizeBook({
             id: `ws-${sub}-${h.pageid || idx}`,
             title: h.title,
             author: 'Wikisource Public Domain',
             publisher: `Wikisource (${sub.toUpperCase()})`,
-            genre: 'World Literature',
+            genre: options.genre && options.genre !== 'All' ? options.genre : 'World Literature',
             year: 1900,
             language: options.language && options.language !== 'All' ? options.language : 'English',
             pages: 220,
@@ -785,11 +1030,17 @@
           })
         )
         .filter(validateRemoteRecord);
-      const totalHits = (data.query && data.query.searchinfo && data.query.searchinfo.totalhits) || mapped.length;
-      recordProviderSearchStats('Wikisource', { totalFound: totalHits, returnedCount: mapped.length, latencyMs, ok: true });
+      const totalHits = Number((data.query && data.query.searchinfo && data.query.searchinfo.totalhits) || mapped.length);
+      recordProviderSearchStats('Wikisource', {
+        totalFound: totalHits,
+        returnedCount: mapped.length,
+        latencyMs,
+        ok: true,
+        hasMore: Boolean(data.continue && data.continue.sroffset) || (sroffset + 8) < totalHits
+      });
       return mapped;
     } catch (err) {
-      recordProviderSearchStats('Wikisource', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Unavailable' });
+      recordProviderSearchStats('Wikisource', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Unavailable', hasMore: false });
       return [];
     } finally {
       t.cleanup();
@@ -797,26 +1048,30 @@
   }
 
   async function searchOpenAlexBooks(queryOrParsed, signal, page = 1, options = {}) {
-    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed, options.field) : queryOrParsed;
-    const t = withTimeoutSignal(signal, 4800);
+    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed, options.field) : (queryOrParsed || { cleanTerm: '', field: 'all' });
+    const t = withTimeoutSignal(signal, 5000);
     try {
       const filters = ['type:book', 'is_oa:true'];
       const yb = getYearBounds(options.yearRange);
       if (yb && yb.min > 0) filters.push(`publication_year:${yb.min}-${yb.max}`);
       const iso = options.language && options.language !== 'All' ? langNameToIso(options.language) : null;
       if (iso) filters.push(`language:${iso.bcp}`);
-      const url = `https://api.openalex.org/works?search=${encodeURIComponent(parsed.cleanTerm)}&filter=${filters.join(',')}&page=${Math.max(1, page)}&per-page=6`;
+      const qTerm = parsed.cleanTerm || (options.genre && options.genre !== 'All' ? options.genre : '');
+      const searchParam = qTerm ? `search=${encodeURIComponent(qTerm)}&` : '';
+      const perPage = 8;
+      const url = `https://api.openalex.org/works?${searchParam}filter=${filters.join(',')}&page=${Math.max(1, page)}&per-page=${perPage}`;
       const { res, latencyMs } = await trackedFetch('OpenAlex', url, { signal: t.signal });
       if (!res.ok) {
-        recordProviderSearchStats('OpenAlex', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: `HTTP ${res.status}` });
+        recordProviderSearchStats('OpenAlex', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: `HTTP ${res.status}`, hasMore: false });
         return [];
       }
       const data = await res.json();
-      const mapped = (data.results || []).map((w) => {
+      const rawResults = data.results || [];
+      const mapped = rawResults.map((w) => {
         const authors = (w.authorships || []).slice(0, 3).map((a) => a.author && a.author.display_name).filter(Boolean);
         const oaUrl = sanitizeUrl((w.open_access && w.open_access.oa_url) || w.doi || w.id || '');
         const publisher = (w.primary_location && w.primary_location.source && w.primary_location.source.display_name) || 'OpenAlex Open Access';
-        const topic = (w.primary_topic && w.primary_topic.display_name) || 'Science';
+        const topic = (w.primary_topic && w.primary_topic.display_name) || (options.genre && options.genre !== 'All' ? options.genre : 'Science');
         return global.HelixCatalog.normalizeBook({
           id: `oa-${String(w.id || '').split('/').pop()}`,
           title: w.title,
@@ -838,10 +1093,17 @@
           keywords: [topic].filter(Boolean)
         });
       }).filter(validateRemoteRecord);
-      recordProviderSearchStats('OpenAlex', { totalFound: (data.meta && data.meta.count) || mapped.length, returnedCount: mapped.length, latencyMs, ok: true });
+      const count = Number((data.meta && data.meta.count) || mapped.length);
+      recordProviderSearchStats('OpenAlex', {
+        totalFound: count,
+        returnedCount: mapped.length,
+        latencyMs,
+        ok: true,
+        hasMore: rawResults.length === perPage && (page * perPage) < count
+      });
       return mapped;
     } catch (err) {
-      recordProviderSearchStats('OpenAlex', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Unavailable' });
+      recordProviderSearchStats('OpenAlex', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Unavailable', hasMore: false });
       return [];
     } finally {
       t.cleanup();
@@ -849,19 +1111,23 @@
   }
 
   async function searchCrossrefBooks(queryOrParsed, signal, page = 1, options = {}) {
-    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed, options.field) : queryOrParsed;
-    const t = withTimeoutSignal(signal, 4800);
+    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed, options.field) : (queryOrParsed || { cleanTerm: '', field: 'all' });
+    const t = withTimeoutSignal(signal, 5000);
     try {
-      const offset = Math.max(0, (Math.max(1, page) - 1) * 6);
-      const qParam = parsed.field === 'author'
-        ? `query.author=${encodeURIComponent(parsed.cleanTerm)}`
-        : (parsed.field === 'title' ? `query.title=${encodeURIComponent(parsed.cleanTerm)}` : `query=${encodeURIComponent(parsed.isbn || parsed.cleanTerm)}`);
+      const rows = 8;
+      const offset = Math.max(0, (Math.max(1, page) - 1) * rows);
+      const qTerm = parsed.isbn || parsed.cleanTerm || (options.genre && options.genre !== 'All' ? options.genre : '');
+      const qParam = !qTerm
+        ? ''
+        : (parsed.cleanTerm && parsed.field === 'author'
+          ? `query.author=${encodeURIComponent(qTerm)}&`
+          : (parsed.cleanTerm && parsed.field === 'title' ? `query.title=${encodeURIComponent(qTerm)}&` : `query=${encodeURIComponent(qTerm)}&`));
       const yb = getYearBounds(options.yearRange);
       const dateFilter = yb && yb.min > 0 ? `,from-pub-date:${yb.min},until-pub-date:${yb.max}` : '';
-      const url = `https://api.crossref.org/works?${qParam}&filter=type:book,type:monograph${dateFilter}&rows=6&offset=${offset}`;
+      const url = `https://api.crossref.org/works?${qParam}filter=type:book,type:monograph${dateFilter}&rows=${rows}&offset=${offset}`;
       const { res, latencyMs } = await trackedFetch('Crossref', url, { signal: t.signal });
       if (!res.ok) {
-        recordProviderSearchStats('Crossref', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: `HTTP ${res.status}` });
+        recordProviderSearchStats('Crossref', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: `HTTP ${res.status}`, hasMore: false });
         return [];
       }
       const data = await res.json();
@@ -879,7 +1145,7 @@
           title,
           author: authors.join(', ') || item.publisher || 'Academic Contributor',
           publisher: item.publisher || 'Crossref Registry',
-          genre: global.HelixCatalog.mapToCanonicalGenre('Education', title),
+          genre: global.HelixCatalog.mapToCanonicalGenre(options.genre && options.genre !== 'All' ? options.genre : 'Education', title),
           year: yr || 2020,
           language: item.language || 'English',
           pages: 260,
@@ -895,10 +1161,17 @@
           description: String(item.abstract || '').replace(/<[^>]*>/g, '').slice(0, 380) || `Crossref DOI bibliographic record${item.publisher ? ` · ${item.publisher}` : ''}.`
         });
       }).filter(validateRemoteRecord);
-      recordProviderSearchStats('Crossref', { totalFound: (data.message && data.message['total-results']) || mapped.length, returnedCount: mapped.length, latencyMs, ok: true });
+      const totalResults = Number((data.message && data.message['total-results']) || mapped.length);
+      recordProviderSearchStats('Crossref', {
+        totalFound: totalResults,
+        returnedCount: mapped.length,
+        latencyMs,
+        ok: true,
+        hasMore: items.length === rows && (offset + rows) < totalResults
+      });
       return mapped;
     } catch (err) {
-      recordProviderSearchStats('Crossref', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Unavailable' });
+      recordProviderSearchStats('Crossref', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Unavailable', hasMore: false });
       return [];
     } finally {
       t.cleanup();
@@ -1040,14 +1313,21 @@
   }
 
   async function searchGlobalCatalog(query, signal, onPartial, options = {}) {
-    const parsed = parseSearchQuery(query, options.field || 'all');
+    const parsed = parseSearchQuery(query || '', options.field || 'all');
     const cleanQ = parsed.cleanTerm;
-    if (!cleanQ) return [];
+    const browseMode = Boolean(options.browseMode);
+    if (!cleanQ && !browseMode) return [];
     const page = Math.max(1, Number(options.page || 1));
     const providerFilter = String(options.provider || 'all').toLowerCase();
+    if (providerFilter === 'local' || providerFilter === 'curated local catalog') return [];
     const langOpt = String(options.language || 'All');
     const yearRange = String(options.yearRange || 'All');
-    const cacheKey = `${cleanQ.toLowerCase()}::f=${parsed.field}::p${page}::${providerFilter}::${langOpt.toLowerCase()}::y=${yearRange}`;
+    const genreOpt = String(options.genre || 'All');
+    const countryOpt = String(options.country || 'All');
+    const availOpt = String(options.availability || 'All');
+    if (availOpt === 'imported') return [];
+
+    const cacheKey = `${cleanQ.toLowerCase()}::bm=${browseMode ? 1 : 0}::f=${parsed.field}::p${page}::${providerFilter}::${langOpt.toLowerCase()}::y=${yearRange}::g=${genreOpt.toLowerCase()}::c=${countryOpt.toLowerCase()}::av=${availOpt.toLowerCase()}`;
 
     if (remoteSearchCache.has(cacheKey)) {
       const cached = remoteSearchCache.get(cacheKey);
@@ -1104,7 +1384,7 @@
         b.editions = [makeEditionEntry(b)];
         if (isbnKey) seenMap.set(isbnKey, b);
         seenMap.set(textKey, b);
-        b._searchScore = computeFuzzyScore(b, cleanQ);
+        b._searchScore = cleanQ ? computeFuzzyScore(b, cleanQ) : ((availPriority[b.availabilityStatus] || 0) * 10 + (b.coverUrl ? 4 : 0));
         combined.push(b);
         added = true;
       }
@@ -1116,21 +1396,33 @@
 
     const tasks = [];
     const wantAll = providerFilter === 'all' || providerFilter === 'all sources';
-    const providerOpts = { language: langOpt, yearRange, field: parsed.field, genre: options.genre };
+    const providerOpts = { language: langOpt, yearRange, field: parsed.field, genre: genreOpt, country: countryOpt, availability: availOpt, browseMode };
     const expEnabled = getTelemetry()?.isFlag('experimentalFederatedSources');
+    const wantFullOnly = availOpt === 'full_text' || availOpt === 'public_domain';
+    const wantOaOnly = availOpt === 'open_access';
+    const wantBorrowOnly = availOpt === 'externally_borrowable';
+    const wantPreviewOnly = availOpt === 'preview_only';
+    const wantPurchaseOnly = availOpt === 'purchase_available';
 
-    if (wantAll || providerFilter.includes('wikisource')) tasks.push(searchWikisourceBooks(parsed, signal, page, providerOpts).then(mergeAndNotify));
-    if (wantAll || providerFilter.includes('open library')) tasks.push(searchOpenLibrary(parsed, signal, page, providerOpts).then(mergeAndNotify));
-    if (wantAll || providerFilter.includes('internet archive') || providerFilter === 'archive') tasks.push(searchInternetArchive(parsed, signal, page, providerOpts).then(mergeAndNotify));
-    if (wantAll || providerFilter.includes('gutenberg') || providerFilter.includes('gutendex')) tasks.push(searchGutendex(parsed, signal, page, providerOpts).then(mergeAndNotify));
-    if (wantAll || providerFilter.includes('google')) tasks.push(searchGoogleBooksMetadata(parsed, signal, page, providerOpts).then(mergeAndNotify));
-    if (wantAll || providerFilter.includes('apple')) tasks.push(searchAppleBooks(parsed, signal, page, providerOpts).then(mergeAndNotify));
-    if ((wantAll && expEnabled !== false) || providerFilter.includes('openalex')) tasks.push(searchOpenAlexBooks(parsed, signal, page, providerOpts).then(mergeAndNotify));
-    if ((wantAll && expEnabled !== false) || providerFilter.includes('crossref')) tasks.push(searchCrossrefBooks(parsed, signal, page, providerOpts).then(mergeAndNotify));
-    if ((wantAll && expEnabled) || providerFilter.includes('doab')) {
+    const allowPdProviders = !wantPurchaseOnly && !wantPreviewOnly && !wantBorrowOnly && !wantOaOnly;
+    const allowMixedRepoProviders = !wantFullOnly && !wantPurchaseOnly && !wantPreviewOnly;
+    const allowStoreProviders = !wantFullOnly && !wantOaOnly && !wantBorrowOnly;
+    const allowAcademicOa = !wantFullOnly && !wantPurchaseOnly && !wantPreviewOnly && !wantBorrowOnly;
+
+    if ((wantAll && allowPdProviders) || providerFilter.includes('wikisource')) tasks.push(searchWikisourceBooks(parsed, signal, page, providerOpts).then(mergeAndNotify));
+    if ((wantAll && !wantPurchaseOnly && !wantPreviewOnly) || providerFilter.includes('open library')) tasks.push(searchOpenLibrary(parsed, signal, page, providerOpts).then(mergeAndNotify));
+    if ((wantAll && !wantPurchaseOnly && !wantPreviewOnly) || providerFilter.includes('internet archive') || providerFilter === 'archive') tasks.push(searchInternetArchive(parsed, signal, page, providerOpts).then(mergeAndNotify));
+    if ((wantAll && allowPdProviders) || providerFilter.includes('gutenberg') || providerFilter.includes('gutendex')) tasks.push(searchGutendex(parsed, signal, page, providerOpts).then(mergeAndNotify));
+    if ((wantAll && !wantBorrowOnly && !wantOaOnly) || providerFilter.includes('google')) tasks.push(searchGoogleBooksMetadata(parsed, signal, page, providerOpts).then(mergeAndNotify));
+    if ((wantAll && allowStoreProviders) || providerFilter.includes('apple')) tasks.push(searchAppleBooks(parsed, signal, page, providerOpts).then(mergeAndNotify));
+    if ((wantAll && allowAcademicOa && expEnabled !== false) || providerFilter.includes('openalex')) tasks.push(searchOpenAlexBooks(parsed, signal, page, providerOpts).then(mergeAndNotify));
+    if ((wantAll && allowMixedRepoProviders && expEnabled !== false) || providerFilter.includes('crossref')) tasks.push(searchCrossrefBooks(parsed, signal, page, providerOpts).then(mergeAndNotify));
+    // Note: DOAB REST returns HTTP 403 (no CORS ACAO) and Standard Ebooks OPDS returns HTTP 401 (Patron auth) to browsers;
+    // run them when explicitly selected in the Provider filter so passive All-Sources Browse never triggers browser CORS errors.
+    if (providerFilter.includes('doab')) {
       tasks.push(searchDoabBooks(parsed, signal).then(mergeAndNotify));
     }
-    if ((wantAll && expEnabled) || providerFilter.includes('standard')) {
+    if (providerFilter.includes('standard')) {
       tasks.push(searchStandardEbooks(parsed, signal).then(mergeAndNotify));
     }
 
@@ -1218,51 +1510,64 @@
   function parseChaptersFromPlainText(rawText, fallbackTitle) {
     const cleaned = String(rawText || '')
       .replace(/\r\n/g, '\n')
-      .replace(/\*\*\*\s*START OF (THE|THIS) PROJECT GUTENBERG[\s\S]*?\*\*\*/i, '')
+      .replace(/^[\s\S]{0,6000}?\*\*\*\s*START OF (THE|THIS) PROJECT GUTENBERG[\s\S]{0,300}?\*\*\*\s*/i, '')
       .replace(/\*\*\*\s*END OF (THE|THIS) PROJECT GUTENBERG[\s\S]*/i, '')
       .trim();
     if (!cleaned) return [];
 
     const lines = cleaned.split('\n');
-    const headingRe = /^(chapter\s+[ivxlcdm0-9]+.*|book\s+[ivxlcdm0-9]+.*|part\s+[ivxlcdm0-9]+.*|letter\s+[ivxlcdm0-9]+.*|act\s+[ivxlcdm0-9]+.*|prologue|epilogue|introduction|preface|section\s+[ivxlcdm0-9]+.*)$/i;
+    const headingRe = /^\s*(chapter\s+[ivxlcdm0-9]+.*|book\s+[ivxlcdm0-9]+.*|part\s+[ivxlcdm0-9]+.*|letter\s+[ivxlcdm0-9]+.*|act\s+[ivxlcdm0-9]+.*|prologue\b.*|epilogue\b.*|introduction\b.*|preface\b.*|section\s+[ivxlcdm0-9]+.*)$/i;
     const chapters = [];
-    let currentTitle = fallbackTitle || 'Full Text';
+    let currentTitle = fallbackTitle || 'Opening Section';
     let buffer = [];
 
     const flushChapter = () => {
       const body = buffer.join('\n').trim();
-      if (body.length > 40) {
+      if (body.length >= 220) {
         const paragraphs = body
           .split(/\n{2,}/)
           .map((p) => p.replace(/\n+/g, ' ').replace(/\s+/g, ' ').trim())
           .filter(Boolean);
         if (paragraphs.length > 0) chapters.push({ title: currentTitle, paragraphs });
+        buffer = [];
       }
-      buffer = [];
     };
 
     for (const line of lines) {
       const trimmed = line.trim();
-      if (trimmed.length > 0 && trimmed.length < 90 && headingRe.test(trimmed)) {
+      const accumulatedLen = buffer.join('\n').trim().length;
+      if (accumulatedLen >= 220 && trimmed.length > 0 && trimmed.length < 90 && headingRe.test(trimmed)) {
         flushChapter();
         currentTitle = trimmed;
       } else {
         buffer.push(line);
       }
     }
-    flushChapter();
-
-    if (chapters.length === 0) {
-      const paras = cleaned
+    const tailBody = buffer.join('\n').trim();
+    if (tailBody.length > 40) {
+      const tailParas = tailBody
         .split(/\n{2,}/)
         .map((p) => p.replace(/\n+/g, ' ').replace(/\s+/g, ' ').trim())
         .filter(Boolean);
-      for (let i = 0; i < paras.length; i += 25) {
-        const idx = Math.floor(i / 25) + 1;
-        chapters.push({
-          title: paras.length > 25 ? `Section ${idx}` : (fallbackTitle || 'Text'),
-          paragraphs: paras.slice(i, i + 25)
-        });
+      if (tailParas.length > 0) chapters.push({ title: currentTitle, paragraphs: tailParas });
+    }
+
+    // If a plain-text / OCR file has many paragraphs without standardized headings, paginate into clean readable sections
+    if (chapters.length <= 2) {
+      const allParas = chapters.length > 0
+        ? chapters.flatMap((c) => c.paragraphs || [])
+        : cleaned.split(/\n{2,}/).map((p) => p.replace(/\n+/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+      if (allParas.length > 35) {
+        chapters.length = 0;
+        for (let i = 0; i < allParas.length; i += 25) {
+          const idx = Math.floor(i / 25) + 1;
+          chapters.push({
+            title: `Section ${idx}`,
+            paragraphs: allParas.slice(i, i + 25)
+          });
+        }
+      } else if (chapters.length === 0 && allParas.length > 0) {
+        chapters.push({ title: fallbackTitle || 'Text', paragraphs: allParas });
       }
     }
     return chapters;
@@ -1272,7 +1577,7 @@
     const doc = new DOMParser().parseFromString(htmlString, 'text/html');
     doc.querySelectorAll('.mw-editsection, .ws-noexport, .noprint, table.toc, .headertemplate, style, script').forEach((el) => el.remove());
     const paras = [];
-    doc.querySelectorAll('p, blockquote, h2, h3, h4, .poem').forEach((node) => {
+    doc.querySelectorAll('p, blockquote, dd, h2, h3, h4, .poem').forEach((node) => {
       const text = (node.textContent || '').replace(/\s+/g, ' ').trim();
       if (text.length > 1) paras.push(text);
     });
@@ -1281,7 +1586,7 @@
 
   async function fetchWikisourceSubpage(pageTitle, subLang = 'en') {
     const sub = WIKISOURCE_SUBDOMAINS.has(subLang) ? subLang : 'en';
-    const url = `https://${sub}.wikisource.org/w/api.php?action=parse&page=${encodeURIComponent(pageTitle)}&prop=text&format=json&origin=*`;
+    const url = `https://${sub}.wikisource.org/w/api.php?action=parse&page=${encodeURIComponent(pageTitle)}&redirects=1&prop=text&format=json&origin=*`;
     const res = await fetch(url);
     if (!res.ok) return null;
     const data = await res.json();
@@ -1289,50 +1594,79 @@
     return extractParagraphsFromWikisourceHtml(data.parse.text['*']);
   }
 
+  function verifyFullTextChapters(chapters) {
+    if (!Array.isArray(chapters) || chapters.length === 0) return false;
+    let totalChars = 0;
+    let paraCount = 0;
+    for (const ch of chapters) {
+      if (!ch) continue;
+      if (ch.wikisourcePage && ch.paragraphs === null) return chapters.length >= 2;
+      const paras = Array.isArray(ch.paragraphs) ? ch.paragraphs : [];
+      for (const p of paras) {
+        const s = String(p || '').trim();
+        if (!s || /<!doctype html|<html\b/i.test(s)) continue;
+        totalChars += s.length;
+        paraCount += 1;
+      }
+    }
+    return totalChars >= 450 && paraCount >= 2;
+  }
+
   async function resolveWikisourceTitle(book) {
-    if (book.wikisource_title) return decodeURIComponent(book.wikisource_title);
+    if (!book || !book.title) return null;
     const iso = book.language ? langNameToIso(book.language) : null;
     const sub = book.wikisourceLang || (iso && WIKISOURCE_SUBDOMAINS.has(iso.bcp) ? iso.bcp : 'en');
-    const searchUrl = `https://${sub}.wikisource.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(book.title + ' ' + book.author)}&srlimit=3&format=json&origin=*`;
-    const res = await fetch(searchUrl);
-    if (!res.ok) return '';
+    if (book.wikisource_title) {
+      const clean = decodeURIComponent(book.wikisource_title).replace(/ /g, '_');
+      if (!/^(Author|Portal|Index|Category):/i.test(clean)) return { title: clean, lang: sub };
+    }
+    const searchUrl = `https://${sub}.wikisource.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(book.title + ' ' + (book.author || ''))}&srlimit=5&format=json&origin=*`;
+    const res = await fetch(searchUrl, { signal: AbortSignal.timeout(4500) });
+    if (!res.ok) return null;
     const data = await res.json();
-    const hits = (data.query && data.query.search) || [];
-    const titleLower = book.title.toLowerCase();
-    const match = hits.find((h) => h.title.toLowerCase().includes(titleLower)) || hits[0];
-    return match ? match.title.replace(/ /g, '_') : '';
+    const hits = ((data.query && data.query.search) || []).filter(
+      (h) => h.title && !h.title.includes('/') && !/disambiguation|Author:|Portal:|Index:|Category:/i.test(h.title)
+    );
+    if (!hits.length) return null;
+    const normWanted = String(book.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const exactMatch = hits.find((h) => {
+      const ht = h.title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      return ht === normWanted || (normWanted.length >= 5 && (ht.includes(normWanted) || normWanted.includes(ht)));
+    });
+    if (!exactMatch) return null;
+    return { title: exactMatch.title.replace(/ /g, '_'), lang: sub };
   }
 
   async function fetchFromWikisource(book) {
     try {
-      const iso = book.language ? langNameToIso(book.language) : null;
-      const sub = book.wikisourceLang || (iso && WIKISOURCE_SUBDOMAINS.has(iso.bcp) ? iso.bcp : 'en');
-      const rootTitle = await resolveWikisourceTitle(book);
-      if (!rootTitle) return null;
+      const resolvedWs = await resolveWikisourceTitle(book);
+      if (!resolvedWs || !resolvedWs.title) return null;
+      const rootTitle = resolvedWs.title;
+      const sub = resolvedWs.lang || 'en';
 
-      const prefixUrl = `https://${sub}.wikisource.org/w/api.php?action=query&list=allpages&apprefix=${encodeURIComponent(rootTitle + '/')}&aplimit=40&format=json&origin=*`;
-      const prefixRes = await fetch(prefixUrl);
+      const prefixUrl = `https://${sub}.wikisource.org/w/api.php?action=query&list=allpages&apprefix=${encodeURIComponent(rootTitle + '/')}&aplimit=60&format=json&origin=*`;
+      const prefixRes = await fetch(prefixUrl, { signal: AbortSignal.timeout(5000) });
       let subpages = [];
       if (prefixRes.ok) {
         const prefixData = await prefixRes.json();
         subpages = ((prefixData.query && prefixData.query.allpages) || [])
           .map((p) => p.title)
-          .filter((t) => !/\/(Index|Notes|Preface|Cover|Illustrations)$/i.test(t));
+          .filter((t) => !/\/(Index|Notes|Preface|Cover|Illustrations|Navigation)$/i.test(t));
       }
 
       if (subpages.length > 0) {
         const fetched = await Promise.all(
-          subpages.slice(0, 15).map(async (subTitle) => {
+          subpages.slice(0, 2).map(async (subTitle) => {
             const paras = await fetchWikisourceSubpage(subTitle, sub);
             if (!paras || paras.length === 0) return null;
             return { title: subTitle.split('/').slice(1).join(' · ') || subTitle, paragraphs: paras, wikisourcePage: subTitle, wikisourceLang: sub };
           })
         );
         const chapters = fetched.filter(Boolean);
-        for (const remTitle of subpages.slice(15)) {
+        for (const remTitle of subpages.slice(2)) {
           chapters.push({ title: remTitle.split('/').slice(1).join(' · ') || remTitle, paragraphs: null, wikisourcePage: remTitle, wikisourceLang: sub });
         }
-        if (chapters.length > 0) {
+        if (verifyFullTextChapters(chapters)) {
           return {
             sourceLabel: 'Wikisource Public Domain Edition',
             sourceUrl: `https://${sub}.wikisource.org/wiki/${encodeURIComponent(rootTitle)}`,
@@ -1342,9 +1676,9 @@
       }
 
       const rootParas = await fetchWikisourceSubpage(rootTitle, sub);
-      if (rootParas && rootParas.length >= 4) {
+      if (rootParas && rootParas.length >= 3) {
         const chapters = parseChaptersFromPlainText(rootParas.join('\n\n'), book.title);
-        if (chapters.length > 0) {
+        if (verifyFullTextChapters(chapters)) {
           return {
             sourceLabel: 'Wikisource Public Domain Edition',
             sourceUrl: `https://${sub}.wikisource.org/wiki/${encodeURIComponent(rootTitle)}`,
@@ -1356,39 +1690,115 @@
     return null;
   }
 
-  async function fetchFromInternetArchive(archiveId, bookTitle, authorName = '') {
+  function titleTokensMatch(candidateTitle, wantedTitle) {
+    const clean = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 3);
+    const wToks = clean(wantedTitle);
+    const cToks = clean(candidateTitle);
+    if (!wToks.length || !cToks.length) return false;
+    const cSet = new Set(cToks);
+    const overlap = wToks.filter((t) => cSet.has(t)).length;
+    return overlap >= Math.min(2, wToks.length) || cToks.join(' ').includes(wToks.join(' '));
+  }
+
+  async function inspectInternetArchiveTextFile(targetId) {
+    const metaRes = await fetch(`https://archive.org/metadata/${encodeURIComponent(targetId)}`, { signal: AbortSignal.timeout(5500) });
+    if (!metaRes.ok) return { allowed: false, reason: `HTTP ${metaRes.status}` };
+    const meta = await metaRes.json();
+    const md = meta.metadata || {};
+    if (String(md['access-restricted-item'] || '').toLowerCase() === 'true') {
+      return { allowed: false, reason: 'access-restricted-item' };
+    }
+    const files = Array.isArray(meta.files) ? meta.files : [];
+    const publicTxtFiles = files.filter((f) => {
+      const name = String(f.name || '');
+      if (!name.toLowerCase().endsWith('.txt')) return false;
+      if (/_meta\.txt$/i.test(name) || /files\.xml$/i.test(name)) return false;
+      if (String(f.private || '').toLowerCase() === 'true') return false;
+      return true;
+    });
+    const txtFile =
+      publicTxtFiles.find((f) => /-0\.txt$/i.test(f.name)) ||
+      publicTxtFiles.find((f) => /^pg\d+\.txt$/i.test(f.name)) ||
+      publicTxtFiles.find((f) => /^\d+(-8)?\.txt$/i.test(f.name)) ||
+      publicTxtFiles.find((f) => /_djvu\.txt$/i.test(f.name)) ||
+      publicTxtFiles[0];
+    if (!txtFile) return { allowed: false, reason: 'no_public_txt' };
+    return { allowed: true, fileName: txtFile.name, metadata: md };
+  }
+
+  async function fetchFromInternetArchive(archiveId, bookTitle, authorName = '', gutenbergId = null) {
     let targetId = archiveId;
-    if (!targetId && bookTitle) {
+    if (!targetId && gutenbergId && bookTitle) {
       try {
-        const qStr = `title:(${bookTitle}) AND mediatype:(texts)${authorName ? ` AND creator:(${authorName})` : ''}`;
-        const srRes = await fetch(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(qStr)}&fl[]=identifier&rows=3&output=json`, {
-          signal: AbortSignal.timeout(4500)
+        const shortTitle = String(bookTitle).split(/[:;(]/)[0].replace(/[^a-zA-Z0-9\s]/g, ' ').trim();
+        const cleanAuthor = String(authorName || '').split(',')[0].replace(/[^a-zA-Z0-9\s]/g, ' ').trim();
+        const pgQ = `collection:(gutenberg) AND title:(${shortTitle || bookTitle})${cleanAuthor && !/public domain/i.test(cleanAuthor) ? ` AND creator:(${cleanAuthor})` : ''}`;
+        const srRes = await fetch(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(pgQ)}&fl[]=identifier,title,creator&rows=5&output=json`, {
+          signal: AbortSignal.timeout(5000)
         });
         if (srRes.ok) {
           const srData = await srRes.json();
           const docs = (srData.response && srData.response.docs) || [];
-          if (docs[0] && docs[0].identifier) targetId = docs[0].identifier;
+          const match = docs.find((d) => String(d.identifier || '').includes(String(gutenbergId))) || docs.find((d) => titleTokensMatch(d.title, bookTitle)) || docs[0];
+          if (match && match.identifier) targetId = match.identifier;
+        }
+      } catch (_) {}
+    }
+    if (!targetId && bookTitle) {
+      try {
+        const cleanTitle = String(bookTitle).replace(/[()":]/g, ' ').trim();
+        const cleanAuthor = String(authorName || '').split(',')[0].replace(/[()":]/g, ' ').trim();
+        const authorClause = cleanAuthor && !/unknown|contributor|public domain/i.test(cleanAuthor) ? ` AND creator:(${cleanAuthor})` : '';
+        const qStr = `title:(${cleanTitle}) AND mediatype:(texts)${authorClause} AND (collection:(gutenberg) OR year:[1000 TO 1927]) AND -access-restricted-item:true`;
+        const srRes = await fetch(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(qStr)}&fl[]=identifier,title,creator&rows=5&output=json`, {
+          signal: AbortSignal.timeout(5000)
+        });
+        if (srRes.ok) {
+          const srData = await srRes.json();
+          const docs = (srData.response && srData.response.docs) || [];
+          const matched = docs.find((d) => titleTokensMatch(d.title, bookTitle));
+          if (matched && matched.identifier) targetId = matched.identifier;
         }
       } catch (_) {}
     }
     if (!targetId) return null;
     try {
-      const metaRes = await fetch(`https://archive.org/metadata/${encodeURIComponent(targetId)}`);
-      if (!metaRes.ok) return null;
-      const meta = await metaRes.json();
-      const files = meta.files || [];
-      const txtFile = files.find((f) => f.name && f.name.endsWith('_djvu.txt')) || files.find((f) => f.name && f.name.endsWith('.txt'));
-      if (!txtFile) return null;
+      const check = await inspectInternetArchiveTextFile(targetId);
+      if (!check.allowed || !check.fileName) return null;
 
-      const txtRes = await fetch(`https://archive.org/download/${encodeURIComponent(targetId)}/${encodeURIComponent(txtFile.name)}`);
+      const txtRes = await fetch(`https://archive.org/download/${encodeURIComponent(targetId)}/${encodeURIComponent(check.fileName)}`, {
+        signal: AbortSignal.timeout(8500)
+      });
       if (!txtRes.ok) return null;
-      const rawText = await txtRes.text();
-      if (!rawText || rawText.length < 300) return null;
+      let rawText = '';
+      if (txtRes.body && typeof txtRes.body.getReader === 'function') {
+        const reader = txtRes.body.getReader();
+        const chunks = [];
+        let bytesRead = 0;
+        const MAX_STREAM_BYTES = 262144;
+        while (bytesRead < MAX_STREAM_BYTES) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          bytesRead += value.byteLength;
+        }
+        try { await reader.cancel(); } catch (_) {}
+        const merged = new Uint8Array(bytesRead);
+        let offset = 0;
+        for (const c of chunks) {
+          merged.set(c, offset);
+          offset += c.byteLength;
+        }
+        rawText = new TextDecoder('utf-8', { fatal: false }).decode(merged);
+      } else {
+        rawText = (await txtRes.text()).slice(0, 560000);
+      }
+      if (!rawText || rawText.length < 600 || /<!doctype html/i.test(rawText.slice(0, 180))) return null;
 
-      const chapters = parseChaptersFromPlainText(rawText.slice(0, 600000), bookTitle);
-      if (chapters.length > 0) {
+      const chapters = parseChaptersFromPlainText(rawText, bookTitle);
+      if (verifyFullTextChapters(chapters)) {
         return {
-          sourceLabel: 'Internet Archive Public Domain Text',
+          sourceLabel: gutenbergId || String(targetId).endsWith('gut') ? 'Project Gutenberg (Archive Mirror Verified Full Text)' : 'Internet Archive Public Domain Text',
           sourceUrl: `https://archive.org/details/${encodeURIComponent(targetId)}`,
           chapters
         };
@@ -1481,33 +1891,46 @@
     const matchedLocal = (global.HelixApp && Array.isArray(global.HelixApp.masterBooks))
       ? findMatchingLocalCompleteBook(book, global.HelixApp.masterBooks)
       : null;
-    if (book.public_domain || matchedLocal) {
+    const eligiblePd = Boolean(book.public_domain || book.gutenberg_id || book.wikisource_title || (book.archive_id && book.availabilityStatus === 'full_text'));
+    if (eligiblePd || matchedLocal) {
       const bundled = await fetchBundledFullText(matchedLocal || book);
-      if (bundled && bundled.chapters.length > 0) {
+      if (bundled && verifyFullTextChapters(bundled.chapters)) {
+        book.verifiedRemoteContent = true;
         sessionBookTextCache.set(book.id, bundled);
         return bundled;
       }
 
-      // 4. Live CORS-friendly Wikisource / Internet Archive for dynamic remote search books
-      const wsResult = await fetchFromWikisource(book);
-      if (wsResult && wsResult.chapters.length > 0) {
-        const resPayload = {
-          isFullText: true,
-          sourceLabel: wsResult.sourceLabel,
-          sourceUrl: wsResult.sourceUrl,
-          copyrightStatus: book.copyrightStatus || 'Public Domain',
-          copyrightScope: book.copyrightScope || '',
-          licenceNotice: book.licenceInfo || '',
-          chapters: wsResult.chapters,
-          externalLinks: buildLegalLinks(book)
-        };
-        sessionBookTextCache.set(book.id, resPayload);
-        return resPayload;
-      }
-
-      if (book.public_domain || book.availabilityStatus === 'public_domain' || book.availabilityStatus === 'full_text') {
-        const iaResult = await fetchFromInternetArchive(book.archive_id, book.title, book.author);
-        if (iaResult && iaResult.chapters.length > 0) {
+      // 4. Route cleanly to the book's primary verified remote source first, with automatic cross-provider fallback
+      const preferArchiveFirst = Boolean(book.archive_id || (book.gutenberg_id && !book.wikisource_title));
+      const tryWikisource = async () => {
+        const wsResult = await fetchFromWikisource(book);
+        if (wsResult && verifyFullTextChapters(wsResult.chapters)) {
+          book.verifiedRemoteContent = true;
+          book.fullTextAvailable = true;
+          book.availabilityStatus = 'full_text';
+          book.availabilityLabel = 'Full Book Available';
+          const resPayload = {
+            isFullText: true,
+            sourceLabel: wsResult.sourceLabel,
+            sourceUrl: wsResult.sourceUrl,
+            copyrightStatus: book.copyrightStatus || 'Public Domain',
+            copyrightScope: book.copyrightScope || '',
+            licenceNotice: book.licenceInfo || '',
+            chapters: wsResult.chapters,
+            externalLinks: buildLegalLinks(book)
+          };
+          sessionBookTextCache.set(book.id, resPayload);
+          return resPayload;
+        }
+        return null;
+      };
+      const tryArchive = async () => {
+        const iaResult = await fetchFromInternetArchive(book.archive_id, book.title, book.author, book.gutenberg_id || book.gutenbergId || null);
+        if (iaResult && verifyFullTextChapters(iaResult.chapters)) {
+          book.verifiedRemoteContent = true;
+          book.fullTextAvailable = true;
+          book.availabilityStatus = 'full_text';
+          book.availabilityLabel = 'Full Book Available';
           const resPayload = {
             isFullText: true,
             sourceLabel: iaResult.sourceLabel,
@@ -1521,7 +1944,13 @@
           sessionBookTextCache.set(book.id, resPayload);
           return resPayload;
         }
-      }
+        return null;
+      };
+
+      const firstPayload = preferArchiveFirst ? await tryArchive() : await tryWikisource();
+      if (firstPayload) return firstPayload;
+      const fallbackPayload = preferArchiveFirst ? await tryWikisource() : await tryArchive();
+      if (fallbackPayload) return fallbackPayload;
     }
 
     const previewParas = [];
@@ -1801,9 +2230,6 @@
 
     const isLikelyPd = Boolean(book.public_domain || book.gutenberg_id || book.wikisource_title || (book.year && Number(book.year) < 1928));
     if (isLikelyPd) {
-      if (book.gutenberg_id || book.wikisource_title || book.verifiedComplete) {
-        return { status: 'full_text', label: 'Complete Book Available', canReadInApp: true, source: book.contentSource || 'Public Domain' };
-      }
       try {
         const ws = await resolveWikisourceTitle(book);
         if (ws && ws.title) {
@@ -1816,7 +2242,21 @@
         }
       } catch (_) {}
       if (book.archive_id) {
+        try {
+          const chk = await inspectInternetArchiveTextFile(book.archive_id);
+          if (chk.allowed) {
+            book.public_domain = true;
+            book.verifiedRemoteContent = true;
+            book.availabilityStatus = 'full_text';
+            book.fullTextAvailable = true;
+            return { status: 'full_text', label: 'Full Book Available', canReadInApp: true, source: 'Internet Archive Verified Text' };
+          }
+          return { status: 'externally_borrowable', label: 'Borrow Available', canReadInApp: false, externalUrl: `https://archive.org/details/${encodeURIComponent(book.archive_id)}`, source: 'Internet Archive Lending' };
+        } catch (_) {}
         return { status: 'public_domain', label: 'Public Domain', canReadInApp: true, source: 'Internet Archive' };
+      }
+      if (book.gutenberg_id || book.verifiedComplete) {
+        return { status: 'full_text', label: 'Public Domain', canReadInApp: true, source: book.contentSource || 'Project Gutenberg' };
       }
     }
 
@@ -1844,12 +2284,14 @@
     suggestSpellCorrection,
     parseSearchQuery,
     getLastProviderStats,
+    getLastSearchHasMore,
     resetProviderHealth,
     computeFuzzyScore,
     normalizeIsbnQuery,
     checkRateLimit,
     runProviderConnectivityChecks,
     parseChaptersFromPlainText,
+    verifyFullTextChapters,
     fetchLegalFullText,
     resolveUniversalAccess,
     downloadBookOffline,

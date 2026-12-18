@@ -1,0 +1,201 @@
+{
+  "generatedAt": "2026-12-17T22:41:46.979Z",
+  "initialBrowse": {
+    "heading": "Global Catalog & Curated Collection (81 works loaded)",
+    "coverage": "\n        Honest Coverage: 67 Local Curated · 0 Imported · 14 Loaded Global · 81 Visible Works (81 Editions) · 46 Public Domain/In-App Eligible (40 Verified Full Text) · 0 Open Access\n        Provider matching index (largest active registry): ~44,143 records (not deduplicated across registries) · Page 1\n      ",
+    "globalLoaded": 16,
+    "renderedCards": 24,
+    "providerStats": {
+      "OpenAlex": {
+        "totalFound": 0,
+        "returnedCount": 0,
+        "latencyMs": 360,
+        "ok": false,
+        "hasMore": false,
+        "error": "HTTP 429",
+        "circuitOpen": false,
+        "fetchedAt": "2026-12-17T22:37:37.604Z"
+      },
+      "Wikisource": {
+        "totalFound": 44143,
+        "returnedCount": 6,
+        "latencyMs": 728,
+        "ok": true,
+        "hasMore": true,
+        "error": "",
+        "circuitOpen": false,
+        "fetchedAt": "2026-12-17T22:37:37.972Z"
+      },
+      "DOAB": {
+        "totalFound": 0,
+        "returnedCount": 0,
+        "latencyMs": 0,
+        "ok": false,
+        "hasMore": false,
+        "error": "Failed to fetch",
+        "circuitOpen": false,
+        "fetchedAt": "2026-12-17T22:37:38.110Z"
+      },
+      "Apple Books": {
+        "totalFound": 10,
+        "returnedCount": 10,
+        "latencyMs": 901,
+        "ok": true,
+        "hasMore": false,
+        "error": "",
+        "circuitOpen": false,
+        "fetchedAt": "2026-12-17T22:37:38.153Z"
+      }
+    }
+  },
+  "genrePhilosophyLoaded": 75,
+  "fullFilterCount": 24,
+  "franceCount": 24,
+  "paginationPages": [
+    {
+      "page": 2,
+      "cached": 83,
+      "hasMore": true
+    },
+    {
+      "page": 3,
+      "cached": 150,
+      "hasMore": true
+    },
+    {
+      "page": 4,
+      "cached": 218,
+      "hasMore": true
+    },
+    {
+      "page": 5,
+      "cached": 268,
+      "hasMore": true
+    },
+    {
+      "page": 6,
+      "cached": 331,
+      "hasMore": true
+    }
+  ],
+  "copyrightedChecks": [
+    {
+      "query": "Atomic Habits James Clear",
+      "title": "Summary of James Clear's Atomic Habits",
+      "year": 2021,
+      "availabilityStatus": "purchase_available",
+      "resolvedStatus": "purchase_available",
+      "canReadInApp": false
+    },
+    {
+      "query": "Clean Code Robert Martin",
+      "title": "Robert C. Martin Clean Code Collection, The",
+      "year": 2011,
+      "availabilityStatus": "purchase_available",
+      "resolvedStatus": "purchase_available",
+      "canReadInApp": false
+    },
+    {
+      "query": "Dune Frank Herbert",
+      "title": "Dune 1 ( 1965) Frank Herbert",
+      "year": 1965,
+      "availabilityStatus": "externally_borrowable",
+      "resolvedStatus": "externally_borrowable",
+      "canReadInApp": false
+    },
+    {
+      "query": "The Pragmatic Programmer",
+      "title": "The Pragmatic Programmer",
+      "year": 1999,
+      "availabilityStatus": "externally_borrowable",
+      "resolvedStatus": "externally_borrowable",
+      "canReadInApp": false
+    }
+  ],
+  "search210": {
+    "elapsedMs": 192872,
+    "totalQueries": 210,
+    "queriesWithHits": 210,
+    "totalUniqueDiscovered": 4684,
+    "providerHitsCount": {
+      "Apple Books": 80,
+      "Crossref": 208,
+      "Wikisource": 208,
+      "Internet Archive": 53,
+      "Open Library": 207,
+      "Gutendex": 166
+    },
+    "providerTotalsMax": {
+      "Apple Books": 10,
+      "Crossref": 37836,
+      "Wikisource": 52630,
+      "Internet Archive": 1210771,
+      "Open Library": 44668,
+      "Gutendex": 100
+    },
+    "zeroHitQueries": [],
+    "sampleLatenciesMs": [
+      {
+        "q": "Pride and Prejudice",
+        "count": 45,
+        "ms": 2869
+      },
+      {
+        "q": "Moby Dick",
+        "count": 32,
+        "ms": 2002
+      },
+      {
+        "q": "The Odyssey",
+        "count": 63,
+        "ms": 3859
+      },
+      {
+        "q": "Crime and Punishment",
+        "count": 54,
+        "ms": 5930
+      },
+      {
+        "q": "Jane Eyre",
+        "count": 29,
+        "ms": 1491
+      },
+      {
+        "q": "Wuthering Heights",
+        "count": 38,
+        "ms": 3573
+      },
+      {
+        "q": "Great Expectations",
+        "count": 36,
+        "ms": 2001
+      },
+      {
+        "q": "Oliver Twist",
+        "count": 42,
+        "ms": 1742
+      },
+      {
+        "q": "David Copperfield",
+        "count": 35,
+        "ms": 1729
+      },
+      {
+        "q": "Emma",
+        "count": 63,
+        "ms": 3211
+      },
+      {
+        "q": "Sense and Sensibility",
+        "count": 54,
+        "ms": 1494
+      },
+      {
+        "q": "Anna Karenina",
+        "count": 50,
+        "ms": 1242
+      }
+    ]
+  },
+  "consoleErrors": []
+}
