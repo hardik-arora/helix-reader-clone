@@ -1083,6 +1083,9 @@
     updateProgressPct(remStats);
     renderTocDrawer();
     updateBookmarkButton();
+    if (document.getElementById('reader-assist-drawer')?.classList.contains('show')) {
+      renderAssistDrawer();
+    }
     lastRenderDurationMs = Math.max(1, Math.round(performance.now() - renderStart));
     const pagStatus = prefs.mode === 'double'
       ? `Double Spread (${activePageIdx + 1}/${Math.max(1, chapterPages.length)})`
@@ -1469,7 +1472,9 @@
 
   function renderAssistDrawer() {
     const body = document.getElementById('reader-assist-body');
+    const drawerEl = document.getElementById('reader-assist-drawer');
     if (!body || !activeBook || !activePayload) return;
+    if (drawerEl) drawerEl.classList.toggle('companion-wide', assistActiveTab === 'companion');
     const ch = activePayload.chapters[activeChapterIdx] || { title: activeBook.title, paragraphs: [] };
     const paras = ch.paragraphs || [];
     const st = getState();
@@ -1477,11 +1482,12 @@
       { id: 'summary', label: 'Summary' },
       { id: 'vocab', label: 'Vocab' },
       { id: 'characters', label: 'Characters' },
-      { id: 'questions', label: 'Quiz & Study' }
+      { id: 'questions', label: 'Quiz & Study' },
+      { id: 'companion', label: 'AI Companion' }
     ];
 
     const navHtml = `
-      <div class="btn-group" style="margin-bottom:0.85rem;">
+      <div class="btn-group" style="margin-bottom:0.85rem; flex-wrap:wrap;">
         ${tabs.map((t) => `<button class="btn-group-btn ${assistActiveTab === t.id ? 'active' : ''}" onclick="HelixReader.switchAssistTab('${t.id}')">${t.label}</button>`).join('')}
       </div>
     `;
@@ -1493,6 +1499,7 @@
       const bookStudyNotes = (st.notes || []).filter((n) => n.bookId === activeBook.id && n.chapterIdx === activeChapterIdx).slice(0, 3);
       panelHtml = `
         <span class="study-gen-badge">Generated Overview Aid · Does Not Replace Original Text</span>
+        <button type="button" class="btn-secondary btn-sm" style="width:100%; margin:0.45rem 0 0.7rem;" onclick="HelixReader.openCompanion()">Open Book-Aware AI Reading Companion →</button>
         <h4 style="font-family:var(--heading-font); font-size:1.15rem; margin-bottom:0.4rem;">${escapeHtml(ch.title)}</h4>
         <p style="font-size:0.86rem; line-height:1.65; color:var(--text2); background:var(--bg2); padding:0.85rem; border-radius:8px; margin-bottom:0.85rem;">${escapeHtml(summary)}</p>
         ${keywords.length ? `<div style="font-size:0.75rem; font-weight:700; color:var(--text3); margin-bottom:0.35rem;">KEY CHAPTER TERMS (DEFINE)</div><div style="display:flex; flex-wrap:wrap; gap:0.35rem; margin-bottom:0.95rem;">${keywords.map((k) => `<button class="filter-chip" style="font-size:0.76rem; padding:0.2rem 0.55rem;" data-word="${escapeHtml(k)}" onclick="HelixReader.quickDefineWord(this.dataset.word)">${escapeHtml(k)}</button>`).join('')}</div>` : ''}
@@ -1559,6 +1566,13 @@
         </div>
         <button class="btn-secondary btn-sm" style="width:100%;" onclick="HelixReader.closeReader()">View Book Challenge Quiz on Details Page</button>
       `;
+    } else if (assistActiveTab === 'companion') {
+      body.innerHTML = navHtml + '<div id="reader-companion-mount"></div>';
+      const mount = document.getElementById('reader-companion-mount');
+      if (mount && global.HelixReadingCompanion && typeof global.HelixReadingCompanion.renderPanel === 'function') {
+        global.HelixReadingCompanion.renderPanel(mount, getCompanionContext());
+      }
+      return;
     }
 
     body.innerHTML = navHtml + panelHtml;
@@ -1960,6 +1974,71 @@
   async function quickDefineWord(word) {
     lastSelectionText = word;
     await defineSelection();
+  }
+
+  function getCompanionContext() {
+    const chapters = (activePayload && Array.isArray(activePayload.chapters)) ? activePayload.chapters : [];
+    const safeIdx = Math.max(0, Math.min(Math.max(0, chapters.length - 1), activeChapterIdx));
+    // Strictly expose read chapters up to current progress plus title-only stubs for spoiler detection
+    const scopedChapters = chapters.map((ch, idx) => {
+      if (idx <= safeIdx) return ch;
+      return {
+        title: ch?.title || `Chapter ${idx + 1}`,
+        paragraphs: ch?.paragraphs || []
+      };
+    });
+    return {
+      book: activeBook,
+      chapters: scopedChapters,
+      chapterIdx: safeIdx,
+      selectionText: lastSelectionText || '',
+      isPdf: Boolean(activePdfDoc)
+    };
+  }
+
+  function openCompanion(initialSelection) {
+    if (!activeBook || !activePayload) return;
+    if (typeof initialSelection === 'string' && initialSelection.trim() && global.HelixReadingCompanion) {
+      global.HelixReadingCompanion.setSelectionText(initialSelection.trim());
+    }
+    assistActiveTab = 'companion';
+    const target = document.getElementById('reader-assist-drawer');
+    if (target) {
+      closeAllDrawers();
+      target.classList.add('show');
+    }
+    renderAssistDrawer();
+  }
+
+  function explainSelection() {
+    const sel = String(lastSelectionText || (global.getSelection ? global.getSelection().toString() : '') || '').trim();
+    const toolbar = document.getElementById('text-highlight-toolbar');
+    if (toolbar) toolbar.style.display = 'none';
+    openCompanion(sel);
+  }
+
+  async function jumpToCitation(chIdx, paraIdx) {
+    if (!activePayload || chIdx < 0 || chIdx > activeChapterIdx) return;
+    if (chIdx !== activeChapterIdx) {
+      await goToChapter(chIdx);
+    }
+    if (Array.isArray(chapterPages) && chapterPages.length > 0 && Number.isFinite(paraIdx)) {
+      const targetPg = chapterPages.findIndex((pg) => Array.isArray(pg) && pg.some((b) => b.idx === paraIdx));
+      if (targetPg >= 0 && targetPg !== activePageIdx) {
+        activePageIdx = isDoubleSpreadActive(getPrefs()) ? (targetPg - (targetPg % 2)) : targetPg;
+        await renderActiveChapter(false);
+      }
+    }
+    const contentEl = document.getElementById('reader-content-text');
+    if (!contentEl) return;
+    const blockEl = contentEl.querySelector(`[data-block-idx="${paraIdx}"]`);
+    if (blockEl) {
+      blockEl.classList.remove('companion-cited-para');
+      void blockEl.offsetWidth;
+      blockEl.classList.add('companion-cited-para');
+      blockEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => blockEl.classList.remove('companion-cited-para'), 2800);
+    }
   }
 
   function addMarginNote() {
@@ -2630,6 +2709,10 @@
     translateSelection,
     addMarginNote,
     defineSelection,
+    explainSelection,
+    openCompanion,
+    jumpToCitation,
+    getCompanionContext,
     hideDictPopup,
     savePopupVocab,
     speakPopupWord,
