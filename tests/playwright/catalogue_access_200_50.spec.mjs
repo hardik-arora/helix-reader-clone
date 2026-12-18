@@ -143,16 +143,19 @@ test.describe('Helix Global Catalogue & 50+ Remote Full-Text Verification', () =
     const franceCount = await page.evaluate(() => document.querySelectorAll('#browse-results-grid .book-card').length);
     expect(franceCount).toBeGreaterThan(0);
 
-    // 3. Verify Pagination PAST 4 pages (pages 1 -> 6) without query
+    // 3. Verify Seamless Automatic Infinite Scroll PAST 4 pages (pages 1 -> 5+) without manual Load More button
     await page.locator('#browse-country-select').selectOption('All');
     await page.waitForFunction(() => !window.HelixApp.isGlobalSearching, { timeout: 18000 });
+    expect(await page.locator('#browse-load-more-btn').count()).toBe(0);
     const countsPerPage = [];
     for (let p = 2; p <= 6; p++) {
-      const btn = page.locator('#browse-load-more-btn');
-      if (await btn.count()) {
-        await btn.click();
-        await page.waitForFunction((expectedPage) => !window.HelixApp.isGlobalSearching && (window.HelixApp.globalSearchPage || 1) >= expectedPage, p, { timeout: 22000 });
-      }
+      await page.evaluate(() => {
+        const s = document.getElementById('browse-infinite-sentinel');
+        if (s) s.scrollIntoView({ behavior: 'instant', block: 'end' });
+        else window.scrollTo(0, document.documentElement.scrollHeight);
+        window.HelixApp.advanceBrowseStream();
+      });
+      await page.waitForFunction((expectedPage) => !window.HelixApp.isGlobalSearching && (window.HelixApp.globalSearchPage || 1) >= expectedPage, p, { timeout: 22000 });
       countsPerPage.push(await page.evaluate(() => ({
         page: window.HelixApp.globalSearchPage,
         cached: (window.HelixApp.dynamicSearchCache || []).length,

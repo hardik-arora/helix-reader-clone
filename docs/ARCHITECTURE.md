@@ -22,17 +22,17 @@ helix-reader-clone/
 │   └── js/
 │       ├── security.js         # XSS sanitization, sanitizeBookHtml() allowlist, URL safety, PBKDF2 hashing
 │       ├── telemetry.js        # BroadcastChannel cross-tab observability, redaction (emails/tokens/cookies), sync metrics & 7d retention
-│       ├── storage.js          # localStorage + IndexedDB (v3: bookTexts, customBooks, coverCache, bookFiles) & offline quota stats
+│       ├── storage.js          # localStorage + IndexedDB (v4: bookTexts, customBooks, coverCache, bookFiles, catalogCache) & offline quota stats
 │       ├── catalog.js          # Canonical 16-category data model, 8-state availability labels, deduplication
 │       ├── cover_resolver.js   # 5-tier cover matcher, attribution tracker, low-bandwidth & OL rate-limit guard
-│       ├── api.js              # Federated 10-provider adapters (OL, IA, Gutendex+mirror, Google, Apple, Wikisource, OpenAlex, Crossref, DOAB, SE), suggestions & probes
+│       ├── api.js              # Federated adapters (OL, IA, PG OPDS/Gutendex, Wikimedia PDF, Standard Ebooks CC0, OpenStax, OTL, ERIC, HathiTrust, Wikisource, OpenAlex, Crossref, Apple/Google Books), prefetch & deduplication
 │       ├── importer.js         # EPUB (zip bomb guarded, embedded images/CSS), PDF (PDF.js), HTML, MD, TXT importer
-│       ├── reader.js           # Paginated & continuous reader, HUD diagnostics, TOC, highlights, notes, bookmarks, TTS
+│       ├── reader.js           # Paginated & continuous reader, remote/local PDF.js canvas, HUD diagnostics, TOC, highlights, notes, bookmarks, TTS
 │       ├── ai_tools.js         # Flesch-Kincaid NLP readability, summarizer, dictionary, quizzes, citations
 │       ├── copilot.js          # Command palette / AI assistant (incl. developer, telemetry, bionic) & voice control
 │       ├── auth.js             # Local-first salted PBKDF2 accounts, local recovery, Guest mode & non-harvesting OAuth notice
 │       ├── devtools.js         # 5-click Developer Mode unlock & 6-panel Developer Settings control centre
-│       └── app.js              # SPA router (#developer support), Discover, Search & Browse filters, Details, My Library
+│       └── app.js              # SPA router (#developer support), boot catalog preloading, virtualized infinite Browse stream, Details, My Library
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── FEATURE_INVENTORY.md
@@ -47,7 +47,7 @@ helix-reader-clone/
 ### 3.1 Catalog, Taxonomy & Canonical Schema
 1. **Curated 16-Category Local Catalog**: Merges `data/public_domain_catalog.json`, `books.json`, and `digital_library_starter.csv` with deterministic deduplication by normalized `(title, author)`, `title`, and `isbn`, preserving rich public-domain identifiers (`67` curated unique books across all `16` categories, with `40` verified complete public-domain full-text JSON bundles).
 2. **Canonical Book Data Model & 8-State Availability**: Every catalog and federated record normalizes via `normalizeBook()` with `id`, `title`, `author`, `publisher`, `description`, `coverUrl`, `coverSource`, `editionId`, `editions[]`, `isbn`, `publicationYear`, `language`, `genre`, `availableFormats`, `fullTextAvailable`, `availabilityStatus`, `availabilityLabel` (`Full Book Available` | `Public Domain` | `Open Access` | `Preview Available` | `Borrow Available` | `Purchase Available` | `Metadata Only` | `Personal Import`), `contentSource`, `copyrightStatus`, and `licenceInfo`. Strict validation (`validateAvailabilitySource`) prevents marking unverified metadata records as `full_text`.
-3. **Paginated Federated Discovery (`searchGlobalCatalog`)**: Queries **Open Library**, **Google Books**, **Gutendex**, **Wikisource**, **DOAB**, and **Standard Ebooks** concurrently on demand with `300ms` debounce, `AbortController` cancellation, sliding-window rate limits, ISBN routing, ISO language forwarding, typo-tolerant fuzzy scoring, and edition clustering (`editions[]`) selectable inside Book Details — never downloading bulk external datasets into the browser or repository.
+3. **Automatic Boot Preloading, IndexedDB Caching & Seamless Infinite Discovery (`searchGlobalCatalog` + `startAutomaticCataloguePreload`)**: Queries **Open Library**, **Internet Archive**, **Project Gutenberg OPDS / Gutendex**, **Wikisource**, **Wikimedia Commons (PDF)**, **Standard Ebooks (CC0 GitHub)**, **OpenStax**, **Open Textbook Library**, **ERIC**, **HathiTrust**, **OpenAlex**, **Crossref**, **Apple Books**, and **Google Books** with in-flight promise deduplication (`inflightSearchMap`), IndexedDB read-through caching (`catalogCache` 1h fresh / 7d retained stale-while-revalidate), lookahead prefetching (`prefetchCatalogPage`), throttled cover warming (`preloadBookCovers`), sliding-window rate limits, circuit breakers, ISBN/language/country routing, typo-tolerant fuzzy scoring, edition clustering (`editions[]`), and `24`-card virtualized chunk infinite scrolling — never downloading bulk external dumps into RAM.
 
 ### 3.2 Real Book Cover Resolution & Licensing Compliance
 Implemented in `src/js/cover_resolver.js` using a 5-tier accuracy pipeline that rejects mismatched editions via `titlesMatch()` and `authorsMatch()`:
@@ -67,7 +67,7 @@ Additional safeguards:
    - **Personal / Imported Books**: EPUB (native ZIP parser + sanitized chapter HTML + embedded raster cover & base64 images + CFI base), PDF (`PDF.js` canvas pages with `isEvalSupported: false` + searchable text index from `bookFiles`), HTML, Markdown, and Plain Text.
    - **IndexedDB Offline Editions (`bookTexts`)**: Explicitly downloaded public-domain editions saved via `ReadableStream` progress + `AbortController` cancellation within a `150 MB` soft quota.
    - **Verified Static Bundles (`data/books/{id}.json`)**: Relative-path static JSON loaded cleanly under both root and `/helix-reader-clone/` GitHub Pages base paths without external CORS issues.
-   - **Live Public-Domain APIs**: Wikisource (`origin=*`) and Internet Archive fallbacks for newly discovered search results.
+   - **Live Public-Domain & Open-Access APIs**: Wikisource (`origin=*`, paginated up to `1,200` subpages), Internet Archive public-domain texts (up to `6 MB` unabridged streams), Wikimedia Commons CORS PDFs rendered in Studio `PDF.js` canvas, Standard Ebooks CC0 XHTML chapters + offline caching, and HathiTrust / OpenStax / Open Textbook Library / ERIC authorized links.
    - **Copyrighted Titles**: Preview metadata/excerpt plus authorized external library borrowing links (`Open Library Borrow`, `Google Books`) — offline caching is blocked.
 
 ## 4. Reading Engine (Distraction-Free Accessible Reading Studio)

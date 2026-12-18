@@ -6,12 +6,16 @@
   'use strict';
 
   const DB_NAME = 'HelixReaderV2DB';
-  const DB_VERSION = 3;
+  const DB_VERSION = 4;
   const STORE_TEXTS = 'bookTexts';
   const STORE_CUSTOM = 'customBooks';
   const STORE_COVERS = 'coverCache';
   const STORE_FILES = 'bookFiles';
+  const STORE_CATALOG = 'catalogCache';
   const COVER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  const CATALOG_FRESH_MS = 60 * 60 * 1000; // 1 hour fresh window before silent background refresh
+  const CATALOG_EXPIRE_MS = 7 * 24 * 60 * 60 * 1000; // Prune after 7 days
+  const CATALOG_MAX_ENTRIES = 28;
   const OFFLINE_SOFT_QUOTA_BYTES = 150 * 1024 * 1024; // 150 MB safe browser quota
 
   const safeStore = {
@@ -58,6 +62,9 @@
           }
           if (!db.objectStoreNames.contains(STORE_FILES)) {
             db.createObjectStore(STORE_FILES, { keyPath: 'id' });
+          }
+          if (!db.objectStoreNames.contains(STORE_CATALOG)) {
+            db.createObjectStore(STORE_CATALOG, { keyPath: 'key' });
           }
         };
         req.onsuccess = (e) => resolve(e.target.result);
@@ -309,7 +316,7 @@
     const db = await openDb();
     if (db) {
       await Promise.all(
-        [STORE_TEXTS, STORE_CUSTOM, STORE_COVERS, STORE_FILES].map(
+        [STORE_TEXTS, STORE_CUSTOM, STORE_COVERS, STORE_FILES, STORE_CATALOG].map(
           (store) =>
             new Promise((resolve) => {
               try {
@@ -465,6 +472,83 @@
     return { ok, byteLength };
   }
 
+  async function getCatalogCache(key) {
+    if (!key) return null;
+    const rec = await idbGet(STORE_CATALOG, key);
+    if (!rec || !Array.isArray(rec.books)) return null;
+    const age = Date.now() - Number(rec.fetchedAt || 0);
+    if (age > CATALOG_EXPIRE_MS) {
+      await idbDelete(STORE_CATALOG, key);
+      return null;
+    }
+    return {
+      ...rec,
+      ageMs: age,
+      isFresh: age <= CATALOG_FRESH_MS
+    };
+  }
+
+  async function saveCatalogCache(key, payload = {}) {
+    if (!key || !Array.isArray(payload.books) || payload.books.length === 0) return false;
+    const trimmedBooks = payload.books.slice(0, 120).map((b) => {
+      const copy = { ...b };
+      delete copy.chapters;
+      delete copy.fullText;
+      return copy;
+    });
+    const ok = await idbPut(STORE_CATALOG, {
+      key,
+      books: trimmedBooks,
+      providerStats: payload.providerStats || {},
+      hasMore: Boolean(payload.hasMore),
+      page: Number(payload.page || 1),
+      fetchedAt: Date.now()
+    });
+    // Enforce bounded entry count asynchronously to avoid IndexedDB bloat
+    idbGetAll(STORE_CATALOG).then((all) => {
+      if (Array.isArray(all) && all.length > CATALOG_MAX_ENTRIES) {
+        const sorted = [...all].sort((a, b) => Number(b.fetchedAt || 0) - Number(a.fetchedAt || 0));
+        sorted.slice(CATALOG_MAX_ENTRIES).forEach((old) => idbDelete(STORE_CATALOG, old.key));
+      }
+    }).catch(() => {});
+    return ok;
+  }
+
+  async function getCachedBrowseSnapshot() {
+    const all = await idbGetAll(STORE_CATALOG);
+    if (!Array.isArray(all) || !all.length) return { books: [], maxPage: 0, hasStale: false, hasMore: true };
+    const now = Date.now();
+    const browseSlices = all
+      .filter((r) => {
+        const lk = String(r.key || '').toLowerCase();
+        return lk.startsWith('::bm=1::f=all::') && lk.includes('::all::y=all::g=all::c=all::av=all');
+      })
+      .filter((r) => (now - Number(r.fetchedAt || 0)) <= CATALOG_EXPIRE_MS)
+      .sort((a, b) => Number(a.page || 1) - Number(b.page || 1));
+    if (!browseSlices.length) return { books: [], maxPage: 0, hasStale: false, hasMore: true };
+    const seen = new Set();
+    const books = [];
+    let maxPage = 0;
+    let hasStale = false;
+    let hasMore = false;
+    let providerStats = {};
+    for (const slice of browseSlices) {
+      maxPage = Math.max(maxPage, Number(slice.page || 1));
+      if ((now - Number(slice.fetchedAt || 0)) > CATALOG_FRESH_MS) hasStale = true;
+      if (slice.hasMore) hasMore = true;
+      if (slice.providerStats && Object.keys(slice.providerStats).length) {
+        providerStats = { ...providerStats, ...slice.providerStats };
+      }
+      for (const b of (slice.books || [])) {
+        if (b && b.id && !seen.has(b.id)) {
+          seen.add(b.id);
+          books.push(b);
+        }
+      }
+    }
+    return { books, maxPage, hasStale, hasMore, providerStats };
+  }
+
   global.HelixStorage = {
     STATE_SCHEMA_VERSION,
     safeStore,
@@ -490,6 +574,9 @@
     deleteCustomBook: (id) => idbDelete(STORE_CUSTOM, id),
     getAllCustomBooks: () => idbGetAll(STORE_CUSTOM),
     getCachedCover,
-    saveCachedCover
+    saveCachedCover,
+    getCatalogCache,
+    saveCatalogCache,
+    getCachedBrowseSnapshot
   };
 })(window);
