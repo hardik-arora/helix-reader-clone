@@ -112,3 +112,18 @@ Independent security, static-analysis, and live Firebase/browser testing identif
   - Initial `data/books/` full-text fetches on boot: `0` (`0 B` eagerly loaded)
   - Uncompressed asset sizes: `index.html` `85.9 KB`, `monitor.html` `43.8 KB`, `src/css/*.css` `57.6 KB`, `src/js/*.js` `619.4 KB` (split across deferred modular scripts).
   - Spark Free Plan compliance: RTDB telemetry throttled at max `60 events/min` (`MAX_BATCH_SIZE = 10`) gated on consent + active session; cover lookups throttled (`4` max concurrent) with IndexedDB caching.
+
+---
+
+## 8. V3.3 Release Addendum (2026-12-18 · `helix-v3-premium`)
+
+Updated verification scope after visual overhaul ("Helix — Beyond the Page"), 100k+ multi-source catalogue expansion, and automatic catalogue preloading + seamless virtualized infinite scrolling:
+
+| Check | Status | Verified Result |
+| :--- | :---: | :--- |
+| Full Playwright Suite (`17` spec files) | **PASS** | `31/31` tests passing (`a11y_perf`, `asset_acceptance_v3`, `auto_catalogue_prefetch`, `bookshelf_v3`, `catalogue_300_multiformat`, `catalogue_access_200_50`, `developer_studio_v3`, `helix`, `homepage_v3`, `passport_v3`, `perf_offline_v3`, `reader_v3`, `search_v3`, `universe_v3`, `vault_v3`, `visual_overhaul_beyond_page`, `wrapped_v3`). |
+| Automatic Preloading & Infinite Scroll | **PASS** | `auto_catalogue_prefetch.spec.mjs`: `49` global works preloaded prior to Browse open, `111` total loaded on entry, `324` unique works after seamless scroll (`60` virtualized DOM cards across `8` chunks, `0` manual buttons, `0` console errors), immediate IndexedDB hydration on reload, 2h stale refresh, `390px` mobile zero-overflow. |
+| Global Search & Multi-Format Complete Books | **PASS** | `315/315` diverse search queries (`210` + `105`), `52` non-bundled remote complete books + `40` bundled classics verified start/mid/end inside Studio Reader, Wikimedia Commons PDF in Studio `PDF.js` canvas, Standard Ebooks CC0 XHTML + offline save, and `>500`-page *War and Peace* (`370` chapters). |
+| Controls, Python, RBAC & Live Security | **PASS** | `audit_controls_v3.mjs` (`47/47`, `1,127` buttons, `0` unlabeled, `has158MClaim: false`); `verify_flow.py` (`5/5`); `firebase_rules_test.mjs` (`13/13`); `security_contexts_test.mjs` (`3/3` live `helix-reader-v2` contexts). |
+| Core Web Vitals & 7-Viewport Parity | **PASS** | `perf_audit_runner.mjs`: Desktop `1440×900` FCP `56ms`, LCP `208ms`, CLS `0.0036`, `0` broken covers (`131` checked); Mobile `375px` 4× CPU FCP `92ms`, LCP `344ms`, CLS `0.0005`; `0` overflow across `375..1920px`. |
+| Upstream / Auth API Limitations (Honest Boundary) | **BLOCKED** | Interactive Google/GitHub 2FA credentials remain manual; direct `DOAB` & `OAPEN` `/rest/search` APIs return browser `HTTP 403` (surfaced via OpenAlex OA); unauthenticated `Google Books` returns shared-IP `HTTP 429` cleanly trapped by circuit breaker. |
