@@ -204,6 +204,24 @@
     return `${Math.max(1, months)} month${months === 1 ? '' : 's'} ago`;
   }
 
+  function formatChRanges(nums) {
+    if (!Array.isArray(nums) || !nums.length) return '';
+    const sorted = [...new Set(nums)].sort((a, b) => a - b);
+    const parts = [];
+    let s = sorted[0];
+    let prev = sorted[0];
+    for (let i = 1; i < sorted.length; i++) {
+      if (sorted[i] === prev + 1) prev = sorted[i];
+      else {
+        parts.push(s === prev ? `${s}` : `${s}–${prev}`);
+        s = sorted[i];
+        prev = sorted[i];
+      }
+    }
+    parts.push(s === prev ? `${s}` : `${s}–${prev}`);
+    return parts.join(', ');
+  }
+
   function collectAccessedEntries(ctx = {}) {
     const h = H();
     const rawChapters = Array.isArray(ctx.chapters) ? ctx.chapters : [];
@@ -212,32 +230,47 @@
     const entries = [];
     let currentAccessedParaCount = 0;
     let currentChapterTotalParas = Number(ctx.currentChapterTotalParagraphs) || 0;
+    const visitedChapterSet = new Set();
 
-    for (let c = 0; c <= safeIdx; c++) {
+    for (let c = 0; c < rawChapters.length; c++) {
       const ch = rawChapters[c];
-      if (!ch || !Array.isArray(ch.paragraphs) || ch.paragraphs.length === 0) continue;
+      if (!ch) continue;
+      const hasScopedItems = Array.isArray(ch.accessedItems);
+      if (!hasScopedItems && c > safeIdx) continue;
       const chTitle = ch.title || `Chapter ${c + 1}`;
-      let limit = ch.paragraphs.length;
 
-      if (c === safeIdx) {
-        if (Number.isFinite(ctx.currentChapterMaxBlockIdx)) {
-          limit = Math.min(limit, Math.max(0, ctx.currentChapterMaxBlockIdx + 1));
+      let listForCh = [];
+      if (hasScopedItems) {
+        listForCh = ch.accessedItems.map(it => ({ paraIdx: it.paraIdx, text: it.text }));
+        if (c === safeIdx) {
+          currentAccessedParaCount = listForCh.length;
+          if (!currentChapterTotalParas) currentChapterTotalParas = ch.totalCount || listForCh.length;
         }
-        currentAccessedParaCount = limit;
-        if (!currentChapterTotalParas) currentChapterTotalParas = ch.totalCount || ch.paragraphs.length;
-      } else if (Number.isFinite(maxMap[String(c)]) && maxMap[String(c)] >= 0) {
-        limit = Math.min(limit, maxMap[String(c)] + 1);
+      } else {
+        const paras = Array.isArray(ch.paragraphs) ? ch.paragraphs : [];
+        let limit = paras.length;
+        if (c === safeIdx) {
+          if (Number.isFinite(ctx.currentChapterMaxBlockIdx)) {
+            limit = Math.min(limit, Math.max(0, ctx.currentChapterMaxBlockIdx + 1));
+          }
+          currentAccessedParaCount = limit;
+          if (!currentChapterTotalParas) currentChapterTotalParas = ch.totalCount || paras.length;
+        } else if (Number.isFinite(maxMap[String(c)]) && maxMap[String(c)] >= 0) {
+          limit = Math.min(limit, maxMap[String(c)] + 1);
+        }
+        listForCh = paras.slice(0, limit).map((text, p) => ({ paraIdx: p, text }));
       }
 
-      for (let p = 0; p < limit; p++) {
-        const text = String(ch.paragraphs[p] || '').trim();
+      for (const item of listForCh) {
+        const text = String(item.text || '').trim();
         if (!text || /^\[Illustration:/i.test(text)) continue;
+        visitedChapterSet.add(c + 1);
         entries.push({
           chapterIdx: c,
           chapterNumber: c + 1,
           chapterTitle: chTitle,
-          paraIdx: p,
-          paraNumber: p + 1,
+          paraIdx: item.paraIdx,
+          paraNumber: item.paraIdx + 1,
           text,
           lower: text.toLowerCase(),
           sentences: h.splitSentences(text),
@@ -249,9 +282,15 @@
     const totalBookChapters = Number(ctx.totalChapters) || rawChapters.length || 1;
     const isPartialCurrentCh = currentChapterTotalParas > 0 && currentAccessedParaCount > 0 && currentAccessedParaCount < currentChapterTotalParas;
     const lastEntry = entries[entries.length - 1] || null;
+    const visitedChapterNums = [...visitedChapterSet].sort((a, b) => a - b);
+    const skippedChapterNums = Array.isArray(ctx.skippedChapters) ? ctx.skippedChapters : [];
+    const visitedLabel = formatChRanges(visitedChapterNums);
+    const skippedNote = skippedChapterNums.length ? ` · Skipped Ch. ${formatChRanges(skippedChapterNums)} excluded` : '';
+    const legacyNote = ctx.isLegacyConservative ? ' · Conservative legacy mode' : '';
+
     const scopeSummary = lastEntry
-      ? `Ch. 1–${safeIdx + 1} of ${totalBookChapters} · Stopped at Ch. ${lastEntry.chapterNumber}, ¶${lastEntry.paraNumber}${isPartialCurrentCh ? ` of ${currentChapterTotalParas} (unread chapter tail hidden)` : ''}`
-      : `Ch. ${safeIdx + 1} of ${totalBookChapters}`;
+      ? `Visited Ch. ${visitedLabel} of ${totalBookChapters} · Current Ch. ${safeIdx + 1} (stopped at Ch. ${lastEntry.chapterNumber}, ¶${lastEntry.paraNumber}${isPartialCurrentCh ? ` of ${currentChapterTotalParas} · unread chapter tail hidden` : ''})${skippedNote}${legacyNote}`
+      : `Ch. ${safeIdx + 1} of ${totalBookChapters}${skippedNote}${legacyNote}`;
 
     return {
       entries,
@@ -260,6 +299,8 @@
       currentAccessedParaCount,
       currentChapterTotalParas,
       isPartialCurrentCh,
+      visitedChapterNums,
+      skippedChapterNums,
       scopeSummary
     };
   }
@@ -879,6 +920,9 @@
     const curPara = Number.isFinite(ctx.currentChapterMaxBlockIdx) && ctx.currentChapterMaxBlockIdx >= 0
       ? ctx.currentChapterMaxBlockIdx + 1
       : 1;
+    const skippedArr = Array.isArray(ctx.skippedChapters) ? ctx.skippedChapters : [];
+    const skippedBanner = skippedArr.length ? ` · Skipped Ch. ${formatChRanges(skippedArr)} excluded` : '';
+    const legacyBanner = ctx.isLegacyConservative ? ' · Conservative legacy guard' : '';
     const totalParas = Number(ctx.currentChapterTotalParagraphs) || 0;
     const returnSince = formatRelativeReturn(ctx.lastSession?.endedAt || ctx.lastReadAt);
 
@@ -916,7 +960,7 @@
             <span class="companion-book-title">${h.escapeHtml(book.title || 'Active Book')}</span>
             <span class="companion-progress-pill" id="recap-position-pill">Ch. ${chNum}/${totalCh} · ¶${curPara}${totalParas ? `/${totalParas}` : ''}</span>
           </div>
-          <div class="companion-ch-subtitle">Returned: ${h.escapeHtml(returnSince)} · Zero unread text included</div>
+          <div class="companion-ch-subtitle">Returned: ${h.escapeHtml(returnSince)}${h.escapeHtml(skippedBanner)}${h.escapeHtml(legacyBanner)}</div>
           <div class="companion-controls-grid">
             <label class="companion-select-wrap">
               <span>Format</span>

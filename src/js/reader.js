@@ -462,25 +462,71 @@
     return activeAnchorBlockIdx || 0;
   }
 
-  function captureFurthestVisibleBlockIdx() {
-    if (activeBook && activeBook.importFormat === 'pdf') return activePdfPage;
+  function parseRangesStr(str, maxValidIdx) {
+    return String(str || '')
+      .split(',')
+      .map(seg => seg.split('-').map(n => parseInt(n, 10)))
+      .filter(p => p.length === 2 && Number.isInteger(p[0]) && Number.isInteger(p[1]) && p[1] >= 0 && p[1] >= p[0])
+      .map(p => [
+        Math.max(0, p[0]),
+        Number.isFinite(maxValidIdx) && maxValidIdx >= 0 ? Math.min(maxValidIdx, p[1]) : p[1]
+      ])
+      .filter(p => p[1] >= p[0]);
+  }
+
+  function mergeRangeList(existingStr, newRange, maxValidIdx) {
+    const pairs = parseRangesStr(existingStr, maxValidIdx);
+    if (Array.isArray(newRange) && newRange.length === 2) {
+      const s = Math.max(0, Number(newRange[0]) || 0);
+      const eRaw = Number(newRange[1]) || 0;
+      const e = Number.isFinite(maxValidIdx) && maxValidIdx >= 0 ? Math.min(maxValidIdx, eRaw) : eRaw;
+      if (e >= s) pairs.push([s, e]);
+    }
+    if (!pairs.length) return '';
+    pairs.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const merged = [pairs[0].slice()];
+    for (let i = 1; i < pairs.length; i++) {
+      const last = merged[merged.length - 1];
+      if (pairs[i][0] <= last[1] + 1) {
+        last[1] = Math.max(last[1], pairs[i][1]);
+      } else {
+        merged.push(pairs[i].slice());
+      }
+    }
+    return merged.slice(-20).map(p => `${p[0]}-${p[1]}`).join(',');
+  }
+
+  function isIdxInRanges(idx, pairs) {
+    for (let i = 0; i < pairs.length; i++) {
+      if (idx >= pairs[i][0] && idx <= pairs[i][1]) return true;
+    }
+    return false;
+  }
+
+  function captureVisibleBlockRange() {
+    if (activeBook && activeBook.importFormat === 'pdf') return [activePdfPage, activePdfPage];
     const ch = activePayload && activePayload.chapters && activePayload.chapters[activeChapterIdx];
     const maxParaIdx = ch && Array.isArray(ch.paragraphs) ? Math.max(0, ch.paragraphs.length - 1) : 0;
     const prefs = getPrefs();
     if ((prefs.mode === 'paginated' || prefs.mode === 'double') && chapterPages.length > 0) {
+      const startSlice = chapterPages[activePageIdx] || [];
       const endPageIdx = isDoubleSpreadActive(prefs)
         ? Math.min(chapterPages.length - 1, activePageIdx + 1)
         : Math.min(chapterPages.length - 1, activePageIdx);
-      const endSlice = chapterPages[endPageIdx] || chapterPages[activePageIdx] || [];
-      if (endSlice.length) {
-        return Math.min(maxParaIdx, Math.max(0, endSlice[endSlice.length - 1].idx || 0));
+      const endSlice = chapterPages[endPageIdx] || startSlice || [];
+      if (endSlice.length && startSlice.length) {
+        const s = Math.min(maxParaIdx, Math.max(0, startSlice[0].idx || 0));
+        const e = Math.min(maxParaIdx, Math.max(s, endSlice[endSlice.length - 1].idx || s));
+        return [s, e];
       }
     }
     if (prefs.easyMode) {
-      return Math.min(maxParaIdx, Math.max(0, easyActiveIdx || 0));
+      const e = Math.min(maxParaIdx, Math.max(0, easyActiveIdx || 0));
+      return [e, e];
     }
 
     const nodes = document.querySelectorAll('#reader-content-text [data-block-idx]');
+    let minVisible = Infinity;
     let maxVisible = -1;
     let hasLayout = false;
     const viewLimit = Math.max(220, (window.innerHeight || 900) - 12);
@@ -488,16 +534,24 @@
       const rect = n.getBoundingClientRect();
       if (rect.height > 0) {
         hasLayout = true;
-        if (rect.top <= viewLimit) {
+        if (rect.bottom >= 60 && rect.top <= viewLimit) {
           const val = parseInt(n.dataset.blockIdx, 10);
-          if (!isNaN(val) && val > maxVisible) maxVisible = val;
+          if (!isNaN(val)) {
+            if (val < minVisible) minVisible = val;
+            if (val > maxVisible) maxVisible = val;
+          }
         }
       }
     }
-    if (hasLayout && maxVisible >= 0) {
-      return Math.min(maxParaIdx, maxVisible);
+    if (hasLayout && maxVisible >= 0 && minVisible <= maxVisible) {
+      return [Math.max(0, minVisible), Math.min(maxParaIdx, maxVisible)];
     }
-    return Math.min(maxParaIdx, Math.max(0, activeAnchorBlockIdx || 0));
+    const anchor = Math.min(maxParaIdx, Math.max(0, activeAnchorBlockIdx || 0));
+    return [anchor, anchor];
+  }
+
+  function captureFurthestVisibleBlockIdx() {
+    return captureVisibleBlockRange()[1];
   }
 
   function persistReadingLocation(pct) {
@@ -511,17 +565,29 @@
     const prevMap = (prevLoc.chapterMaxBlocks && typeof prevLoc.chapterMaxBlocks === 'object')
       ? { ...prevLoc.chapterMaxBlocks }
       : {};
+    const prevRanges = (prevLoc.accessedRanges && typeof prevLoc.accessedRanges === 'object')
+      ? { ...prevLoc.accessedRanges }
+      : {};
 
+    const ch = activePayload.chapters[activeChapterIdx] || {};
+    const maxParaIdx = Array.isArray(ch.paragraphs) && ch.paragraphs.length ? ch.paragraphs.length - 1 : 0;
     const blockIdx = captureVisibleBlockAnchor();
-    const furthestVisible = captureFurthestVisibleBlockIdx();
+    const visibleRange = captureVisibleBlockRange();
+    const furthestVisible = visibleRange[1];
     activeAnchorBlockIdx = blockIdx;
-    const prevForCh = Number.isFinite(prevMap[String(activeChapterIdx)]) ? prevMap[String(activeChapterIdx)] : -1;
-    prevMap[String(activeChapterIdx)] = Math.max(prevForCh, furthestVisible);
 
-    // Keep chapterMaxBlocks bounded safely (<= 400 entries)
-    const mapKeys = Object.keys(prevMap);
-    if (mapKeys.length > 400) {
-      for (const k of mapKeys.slice(0, mapKeys.length - 400)) delete prevMap[k];
+    const chKey = String(activeChapterIdx);
+    prevRanges[chKey] = mergeRangeList(prevRanges[chKey], visibleRange, maxParaIdx);
+    const parsedForCh = parseRangesStr(prevRanges[chKey], maxParaIdx);
+    const highestInCh = parsedForCh.length ? parsedForCh[parsedForCh.length - 1][1] : furthestVisible;
+    prevMap[chKey] = Math.max(Number.isFinite(prevMap[chKey]) ? prevMap[chKey] : -1, highestInCh);
+
+    // Keep maps bounded safely (<= 400 entries)
+    for (const mapObj of [prevMap, prevRanges]) {
+      const mapKeys = Object.keys(mapObj);
+      if (mapKeys.length > 400) {
+        for (const k of mapKeys.slice(0, mapKeys.length - 400)) delete mapObj[k];
+      }
     }
 
     const nowIso = new Date().toISOString();
@@ -530,7 +596,7 @@
         bookId: activeBook.id,
         startedAt: nowIso,
         startChapterIdx: activeChapterIdx,
-        startBlockIdx: blockIdx,
+        startBlockIdx: visibleRange[0],
         startPageIdx: activePageIdx,
         endChapterIdx: activeChapterIdx,
         endBlockIdx: furthestVisible,
@@ -539,12 +605,11 @@
       };
     } else {
       currentSessionState.endChapterIdx = activeChapterIdx;
-      currentSessionState.endBlockIdx = Math.max(currentSessionState.endChapterIdx === activeChapterIdx ? (currentSessionState.endBlockIdx || 0) : 0, furthestVisible);
+      currentSessionState.endBlockIdx = furthestVisible;
       currentSessionState.endPageIdx = activePageIdx;
       currentSessionState.updatedAt = nowIso;
     }
 
-    const ch = activePayload.chapters[activeChapterIdx] || {};
     const cfi = ch.cfiBase ? `${ch.cfiBase}/4/${(blockIdx + 1) * 2}` : '';
 
     st.readingLocations[activeBook.id] = {
@@ -557,6 +622,8 @@
       pct,
       scrollY: Math.round(window.scrollY || 0),
       chapterMaxBlocks: prevMap,
+      accessedRanges: prevRanges,
+      legacyMigratedFromUncertainHistory: Boolean(prevLoc.legacyMigratedFromUncertainHistory),
       currentSession: { ...currentSessionState },
       lastSession: prevLoc.lastSession || null,
       updatedAt: nowIso
@@ -732,6 +799,9 @@
     const nowIso = new Date().toISOString();
     if (savedLoc) {
       if (!st.readingLocations) st.readingLocations = {};
+      if (!savedLoc.accessedRanges && ((savedLoc.chapterIdx || 0) > 0 || (savedLoc.pct || 0) > 0)) {
+        savedLoc.legacyMigratedFromUncertainHistory = true;
+      }
       const prevCurr = savedLoc.currentSession;
       if (prevCurr && (prevCurr.endedAt || (Date.now() - Date.parse(prevCurr.updatedAt || savedLoc.updatedAt || 0) > 15000))) {
         savedLoc.lastSession = {
@@ -1255,7 +1325,16 @@
     }
     if (idx < 0 || idx >= activePayload.chapters.length) return;
     if (activeBook && idx > activeChapterIdx) {
-      markChapterCompleted(activeBook.id, activeChapterIdx);
+      // Only mark the chapter being left completed if the reader actually reached its closing paragraph
+      const st = getState();
+      const prevChObj = activePayload.chapters[activeChapterIdx];
+      const prevLen = (prevChObj && Array.isArray(prevChObj.paragraphs)) ? prevChObj.paragraphs.length : 0;
+      const locPrev = (st.readingLocations && st.readingLocations[activeBook.id]) || {};
+      const prevPairs = parseRangesStr(locPrev.accessedRanges && locPrev.accessedRanges[String(activeChapterIdx)], Math.max(0, prevLen - 1));
+      const reachedEnd = prevLen <= 1 || prevPairs.some((p) => p[1] >= prevLen - 1);
+      if (reachedEnd) {
+        markChapterCompleted(activeBook.id, activeChapterIdx);
+      }
     }
     stopAudio();
     lastTurnDirection = idx < activeChapterIdx ? 'prev' : 'next';
@@ -2116,23 +2195,118 @@
     await defineSelection();
   }
 
-  function getCompanionContext() {
-    const chapters = (activePayload && Array.isArray(activePayload.chapters)) ? activePayload.chapters : [];
-    const safeIdx = Math.max(0, Math.min(Math.max(0, chapters.length - 1), activeChapterIdx));
-    // Strictly expose read chapters up to current progress plus title-only stubs for spoiler detection
-    const scopedChapters = chapters.map((ch, idx) => {
-      if (idx <= safeIdx) return ch;
+  function buildAccessedScopeContext() {
+    const rawChapters = (activePayload && Array.isArray(activePayload.chapters)) ? activePayload.chapters : [];
+    const safeIdx = Math.max(0, Math.min(Math.max(0, rawChapters.length - 1), activeChapterIdx));
+    const st = getState();
+    const loc = (activeBook && st.readingLocations && st.readingLocations[activeBook.id]) || {};
+    const rangesMap = (loc.accessedRanges && typeof loc.accessedRanges === 'object') ? loc.accessedRanges : null;
+    const hasTrackedRanges = Boolean(rangesMap && Object.keys(rangesMap).length > 0);
+    const maxBlocksMap = (loc.chapterMaxBlocks && typeof loc.chapterMaxBlocks === 'object') ? loc.chapterMaxBlocks : {};
+    const completedList = (st.readingStats && Array.isArray(st.readingStats.chaptersCompleted)) ? st.readingStats.chaptersCompleted : [];
+    const isLegacyConservative = (!hasTrackedRanges && safeIdx > 0) || Boolean(loc.legacyMigratedFromUncertainHistory);
+
+    const currentParas = (rawChapters[safeIdx] && Array.isArray(rawChapters[safeIdx].paragraphs)) ? rawChapters[safeIdx].paragraphs : [];
+    const liveVisRange = captureVisibleBlockRange();
+    const unaccessedTerms = new Set();
+    const visitedChapters = [];
+    const skippedChapters = [];
+
+    const scopedChapters = rawChapters.map((ch, idx) => {
+      const title = ch?.title || `Chapter ${idx + 1}`;
+      const paras = Array.isArray(ch?.paragraphs) ? ch.paragraphs : [];
+      const maxParaIdx = Math.max(0, paras.length - 1);
+      let pairs = [];
+
+      if (hasTrackedRanges) {
+        const chStr = rangesMap[String(idx)] || '';
+        pairs = parseRangesStr(chStr, maxParaIdx);
+        if (idx === safeIdx && paras.length > 0) {
+          const merged = mergeRangeList(chStr, liveVisRange, maxParaIdx);
+          pairs = parseRangesStr(merged, maxParaIdx);
+        }
+      } else {
+        // Conservative legacy fallback for older saves without accessedRanges:
+        // Do NOT assume skipped unverified chapters before activeChapterIdx were read unless explicitly recorded
+        const isCompleted = activeBook && completedList.includes(`${activeBook.id}::${idx}`);
+        const legacyMax = maxBlocksMap[String(idx)];
+        if (idx === safeIdx && paras.length > 0) {
+          const anchorLo = (loc.blockIdx > 0 && idx === (loc.chapterIdx || 0)) ? Math.min(loc.blockIdx, liveVisRange[0]) : liveVisRange[0];
+          pairs = [[Math.max(0, anchorLo), Math.min(maxParaIdx, Math.max(liveVisRange[1], loc.blockIdx || 0))]];
+        } else if (isCompleted && paras.length > 0) {
+          pairs = [[0, maxParaIdx]];
+        } else if (Number.isFinite(legacyMax) && legacyMax >= 0 && paras.length > 0) {
+          pairs = [[0, Math.min(maxParaIdx, legacyMax)]];
+        }
+      }
+
+      const accessedItems = [];
+      for (let p = 0; p < paras.length; p++) {
+        if (isIdxInRanges(p, pairs)) {
+          accessedItems.push({ paraIdx: p, text: paras[p] });
+        } else {
+          // Boolean existence token index ONLY — no unread text snippets ever leave reader.js
+          const rawWords = String(paras[p] || '').match(/[\p{L}\p{N}’'-]+/gu) || [];
+          for (const rw of rawWords) {
+            const clean = rw.toLowerCase().replace(/^[^a-z0-9\u0900-\u097f]+|[^a-z0-9\u0900-\u097f]+$/gi, '');
+            if (clean.length >= 2) unaccessedTerms.add(clean);
+          }
+        }
+      }
+
+      const isVisited = accessedItems.length > 0;
+      const isPartial = isVisited && accessedItems.length < paras.length;
+      const isSkipped = !isVisited && idx < safeIdx;
+
+      if (isVisited) visitedChapters.push(idx + 1);
+      else if (isSkipped) skippedChapters.push(idx + 1);
+
       return {
-        title: ch?.title || `Chapter ${idx + 1}`,
-        paragraphs: ch?.paragraphs || []
+        title,
+        paragraphs: accessedItems.map((it) => it.text),
+        accessedItems,
+        accessedCount: accessedItems.length,
+        totalCount: paras.length,
+        isVisited,
+        isPartial,
+        isSkipped
       };
     });
+
+    const curScoped = scopedChapters[safeIdx] || { accessedItems: [], accessedCount: 0, totalCount: currentParas.length };
+    const curLastPara = curScoped.accessedItems.length
+      ? curScoped.accessedItems[curScoped.accessedItems.length - 1].paraIdx
+      : -1;
+
     return {
       book: activeBook,
       chapters: scopedChapters,
       chapterIdx: safeIdx,
-      selectionText: lastSelectionText || '',
-      isPdf: Boolean(activePdfDoc)
+      totalChapters: rawChapters.length,
+      currentChapterMaxBlockIdx: curLastPara,
+      currentChapterTotalParagraphs: currentParas.length,
+      visitedChapters,
+      skippedChapters,
+      isLegacyConservative,
+      unaccessedTerms,
+      accessedRanges: rangesMap || {},
+      chapterMaxBlocks: { ...maxBlocksMap, [String(safeIdx)]: curLastPara },
+      activePageIdx,
+      totalDisplayPages: chapterPages.length,
+      pdfPage: activePdfPage,
+      isPdf: Boolean(activePdfDoc),
+      pct: loc.pct || (activeBook && st.progress && st.progress[activeBook.id]) || 0,
+      lastSession: loc.lastSession || null,
+      currentSession: currentSessionState || loc.currentSession || null,
+      lastReadAt: loc.updatedAt || null
+    };
+  }
+
+  function getCompanionContext() {
+    const scope = buildAccessedScopeContext();
+    return {
+      ...scope,
+      selectionText: lastSelectionText || ''
     };
   }
 
@@ -2151,55 +2325,7 @@
   }
 
   function getRecapContext() {
-    const rawChapters = (activePayload && Array.isArray(activePayload.chapters)) ? activePayload.chapters : [];
-    const safeIdx = Math.max(0, Math.min(Math.max(0, rawChapters.length - 1), activeChapterIdx));
-    const st = getState();
-    const loc = (activeBook && st.readingLocations && st.readingLocations[activeBook.id]) || {};
-    const maxBlocksMap = (loc.chapterMaxBlocks && typeof loc.chapterMaxBlocks === 'object') ? loc.chapterMaxBlocks : {};
-    const completedList = (st.readingStats && Array.isArray(st.readingStats.chaptersCompleted)) ? st.readingStats.chaptersCompleted : [];
-    const visibleEndBlock = captureFurthestVisibleBlockIdx();
-    const currentParas = (rawChapters[safeIdx] && Array.isArray(rawChapters[safeIdx].paragraphs)) ? rawChapters[safeIdx].paragraphs : [];
-    const currentMaxBlock = currentParas.length > 0
-      ? Math.min(currentParas.length - 1, Math.max(0, Number.isFinite(maxBlocksMap[String(safeIdx)]) ? maxBlocksMap[String(safeIdx)] : visibleEndBlock, visibleEndBlock))
-      : -1;
-
-    // Strictly slice chapters to accessed boundaries: NEVER expose unread chapters or unread tail paragraphs in the active chapter
-    const accessedChapters = rawChapters.map((ch, idx) => {
-      const title = ch?.title || `Chapter ${idx + 1}`;
-      const paras = Array.isArray(ch?.paragraphs) ? ch.paragraphs : [];
-      if (idx > safeIdx) {
-        return { title, paragraphs: [], accessedCount: 0, totalCount: paras.length };
-      }
-      if (idx === safeIdx) {
-        const sliced = currentMaxBlock >= 0 ? paras.slice(0, currentMaxBlock + 1) : [];
-        return { title, paragraphs: sliced, accessedCount: sliced.length, totalCount: paras.length };
-      }
-      const isCompleted = activeBook && completedList.includes(`${activeBook.id}::${idx}`);
-      const recordedMax = maxBlocksMap[String(idx)];
-      if (!isCompleted && Number.isFinite(recordedMax) && recordedMax >= 0 && recordedMax < paras.length - 1) {
-        const sliced = paras.slice(0, recordedMax + 1);
-        return { title, paragraphs: sliced, accessedCount: sliced.length, totalCount: paras.length };
-      }
-      return { title, paragraphs: paras, accessedCount: paras.length, totalCount: paras.length };
-    });
-
-    return {
-      book: activeBook,
-      chapters: accessedChapters,
-      chapterIdx: safeIdx,
-      totalChapters: rawChapters.length,
-      currentChapterMaxBlockIdx: currentMaxBlock,
-      currentChapterTotalParagraphs: currentParas.length,
-      chapterMaxBlocks: { ...maxBlocksMap, [String(safeIdx)]: currentMaxBlock },
-      activePageIdx,
-      totalDisplayPages: chapterPages.length,
-      pdfPage: activePdfPage,
-      isPdf: Boolean(activePdfDoc),
-      pct: loc.pct || (activeBook && st.progress && st.progress[activeBook.id]) || 0,
-      lastSession: loc.lastSession || null,
-      currentSession: currentSessionState || loc.currentSession || null,
-      lastReadAt: loc.updatedAt || null
-    };
+    return buildAccessedScopeContext();
   }
 
   function openRecap() {
@@ -2221,7 +2347,11 @@
   }
 
   async function jumpToCitation(chIdx, paraIdx) {
-    if (!activePayload || chIdx < 0 || chIdx > activeChapterIdx) return;
+    if (!activePayload || chIdx < 0 || chIdx >= activePayload.chapters.length) return;
+    const scope = buildAccessedScopeContext();
+    const targetCh = scope.chapters[chIdx];
+    const isTargetAccessed = Boolean(targetCh && targetCh.accessedItems.some((it) => it.paraIdx === paraIdx));
+    if (!isTargetAccessed) return;
     if (chIdx !== activeChapterIdx) {
       await goToChapter(chIdx);
     }

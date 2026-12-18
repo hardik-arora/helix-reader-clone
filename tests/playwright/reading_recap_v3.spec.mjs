@@ -124,10 +124,19 @@ test.describe('Helix Reader V3 — Phase 3 Spoiler-Free Reading Recaps (55+ Scen
         headline: returnRes.headline
       });
 
-      // ── Suite B: Real Multi-Genre Classics, Long Books, Nonfiction & Position Sync (28 cases) ──
+      // ── Suite B: Real Multi-Genre Classics, Long Books, Nonfiction & Position Sync (26 cases) ──
       async function runBookRecap(bookId, chIdx, mode, format, extra = {}) {
         await Reader.openBook(bookId);
-        if (chIdx > 0) await Reader.goToChapter(chIdx);
+        if (chIdx > 0) {
+          const st = window.HelixApp.state;
+          if (!st.readingLocations[bookId]) st.readingLocations[bookId] = {};
+          if (!st.readingLocations[bookId].accessedRanges) st.readingLocations[bookId].accessedRanges = {};
+          for (let c = 0; c < chIdx; c++) {
+            const pLen = Reader.getRecapContext().chapters[c]?.totalCount || 50;
+            st.readingLocations[bookId].accessedRanges[String(c)] = `0-${Math.max(0, pLen - 1)}`;
+            await Reader.goToChapter(c + 1);
+          }
+        }
         const ctx = Reader.getRecapContext();
         const res = await Recap.generateRecap({ ctx, mode, format, ...extra });
         return { ctx, res };
@@ -185,7 +194,12 @@ test.describe('Helix Reader V3 — Phase 3 Spoiler-Free Reading Recaps (55+ Scen
       }
 
       // ── Suite C: Live Paginated Mode Incomplete-Chapter Guarantee + AI Fallbacks + Missing Text + Privacy ──
-      // Switch to paginated mode on Chapter I of Pride and Prejudice (multiple display pages inside one chapter)
+      // Clear any Suite B sequential history for Pride and Prejudice so Ch. 3 starts genuinely un-paginated at Page 1
+      delete window.HelixApp.state.readingLocations['RES-FIC-0020'];
+      delete window.HelixApp.state.chapterIndex['RES-FIC-0020'];
+      if (window.HelixApp.state.readingStats?.chaptersCompleted) {
+        window.HelixApp.state.readingStats.chaptersCompleted = window.HelixApp.state.readingStats.chaptersCompleted.filter(k => !k.startsWith('RES-FIC-0020::'));
+      }
       await Reader.openBook('RES-FIC-0020');
       Reader.setMode('paginated');
       await Reader.goToChapter(2);
@@ -250,6 +264,140 @@ test.describe('Helix Reader V3 — Phase 3 Spoiler-Free Reading Recaps (55+ Scen
       report.push({
         id: 'AI-PRIVATE-BOOK-BLOCK',
         ok: privateBlockFallback.status === 'ok' && /private imported books are blocked/i.test(privateBlockFallback.fallbackNotice)
+      });
+
+      // ── Suite D: Direct Jump Ch 1 -> Ch 10, Skipped Ch 2-9 Exclusion, Backward Jump, Partial Ranges, Legacy Conservative Guard & Cross-Device Union Sync ──
+      const Companion = window.HelixReadingCompanion;
+      delete window.HelixApp.state.readingLocations['RES-FIC-0021'];
+      delete window.HelixApp.state.chapterIndex['RES-FIC-0021'];
+      if (window.HelixApp.state.readingStats?.chaptersCompleted) {
+        window.HelixApp.state.readingStats.chaptersCompleted = window.HelixApp.state.readingStats.chaptersCompleted.filter(k => !k.startsWith('RES-FIC-0021::'));
+      }
+
+      // 1. Open Frankenstein Ch. 1 (idx 0) -> Jump directly to Ch. 10 (idx 9) WITHOUT visiting Ch. 2-9
+      await Reader.openBook('RES-FIC-0021');
+      Reader.setMode('paginated');
+      await Reader.goToChapter(9);
+
+      const jumpRecapCtx = Reader.getRecapContext();
+      const jumpCompCtx = Reader.getCompanionContext();
+      const jumpRecapRes = await Recap.generateRecap({ ctx: jumpRecapCtx, mode: 'everything', format: 'detailed' });
+      const jumpKeyEvents = await Recap.generateRecap({ ctx: jumpRecapCtx, mode: 'key_events', format: 'bullets' });
+      const jumpRecapText = `${jumpRecapRes.body}\n${jumpRecapRes.bullets.join('\n')}\n${jumpKeyEvents.body}\n${jumpKeyEvents.bullets.join('\n')}`;
+
+      const compSkippedCh5 = await Companion.answerQuestion({ ...jumpCompCtx, activeChapterIdx: jumpCompCtx.chapterIdx, query: 'What happened in Chapter 5?' });
+      const compSkippedKrempe = await Companion.answerQuestion({ ...jumpCompCtx, activeChapterIdx: jumpCompCtx.chapterIdx, query: 'Who is Professor Krempe in Frankenstein?' });
+      const compSkippedBeaufort = await Companion.answerQuestion({ ...jumpCompCtx, activeChapterIdx: jumpCompCtx.chapterIdx, query: 'Who was Beaufort in Chapter 2?' });
+
+      report.push({
+        id: 'JUMP-1-TO-10-SKIPPED-EXCLUDED',
+        ok: jumpRecapCtx.visitedChapters.join(',') === '1,10' &&
+          jumpRecapCtx.skippedChapters.join(',') === '2,3,4,5,6,7,8,9' &&
+          jumpRecapRes.scopeSummary.includes('Skipped Ch. 2–9 excluded') &&
+          !jumpRecapText.includes('Krempe') &&
+          !jumpRecapText.includes('Waldman') &&
+          !jumpRecapText.includes('Beaufort') &&
+          compSkippedCh5.status === 'spoiler_blocked' &&
+          compSkippedKrempe.status === 'spoiler_blocked' &&
+          compSkippedBeaufort.status === 'spoiler_blocked',
+        visited: jumpRecapCtx.visitedChapters,
+        skipped: jumpRecapCtx.skippedChapters,
+        ch5Status: compSkippedCh5.status,
+        krempeStatus: compSkippedKrempe.status
+      });
+
+      // 2. Backward jump from Ch. 10 -> Ch. 5 (idx 4) preserves Ch. 1 & Ch. 10 while keeping Ch. 2-4 and Ch. 6-9 strictly skipped
+      await Reader.goToChapter(4);
+      const backCtx = Reader.getRecapContext();
+      const backCompCtx = Reader.getCompanionContext();
+      const compBackCh8 = await Companion.answerQuestion({ ...backCompCtx, activeChapterIdx: backCompCtx.chapterIdx, query: 'What happened in Chapter 8?' });
+      report.push({
+        id: 'BACKWARD-JUMP-PRESERVES-VISITED',
+        ok: backCtx.visitedChapters.join(',') === '1,5,10' &&
+          backCtx.skippedChapters.includes(2) &&
+          backCtx.skippedChapters.includes(3) &&
+          !backCtx.skippedChapters.includes(5) &&
+          compBackCh8.status === 'spoiler_blocked',
+        visited: backCtx.visitedChapters,
+        skipped: backCtx.skippedChapters,
+        ch8Status: compBackCh8.status
+      });
+
+      // 3. Reopen book after closing preserves accessedRanges & skippedChapters
+      Reader.closeReader();
+      await Reader.openBook('RES-FIC-0021');
+      const reopenJumpCtx = Reader.getRecapContext();
+      report.push({
+        id: 'REOPEN-PRESERVES-RANGES',
+        ok: reopenJumpCtx.visitedChapters.join(',') === '1,5,10' &&
+          reopenJumpCtx.chapters[2].isSkipped === true &&
+          Boolean(reopenJumpCtx.lastSession)
+      });
+
+      // 4. Legacy progress record (old user save WITHOUT accessedRanges) triggers conservative spoiler-free fallback
+      const stLegacy = window.HelixApp.state;
+      stLegacy.readingLocations['RES-FIC-0021'] = {
+        chapterIdx: 9,
+        blockIdx: 0,
+        pageIdx: 0,
+        pct: 36,
+        updatedAt: '2025-05-01T10:00:00.000Z'
+      };
+      await Reader.openBook('RES-FIC-0021');
+      const legacyRecapCtx = Reader.getRecapContext();
+      const legacyCompCtx = Reader.getCompanionContext();
+      const legacyRecap = await Recap.generateRecap({ ctx: legacyRecapCtx, mode: 'everything', format: 'short' });
+      const legacyCompJustine = await Companion.answerQuestion({ ...legacyCompCtx, activeChapterIdx: legacyCompCtx.chapterIdx, query: 'Why was Justine accused?' });
+      report.push({
+        id: 'LEGACY-CONSERVATIVE-GUARD',
+        ok: legacyRecapCtx.isLegacyConservative === true &&
+          legacyRecapCtx.skippedChapters.includes(5) &&
+          legacyRecap.scopeSummary.includes('Conservative legacy mode') &&
+          legacyCompJustine.status === 'spoiler_blocked',
+        isLegacy: legacyRecapCtx.isLegacyConservative,
+        legacyCompJustine: legacyCompJustine.status
+      });
+
+      // 5. Cross-device synchronization merges visited chapter/paragraph intervals across Device A & Device B without dropping either or unlocking skipped chapters
+      const deviceA = {
+        updatedAt: '2026-12-18T10:00:00.000Z',
+        readingLocations: {
+          'RES-FIC-0021': {
+            chapterIdx: 0,
+            blockIdx: 3,
+            pct: 4,
+            accessedRanges: { '0': '0-3' },
+            chapterMaxBlocks: { '0': 3 },
+            updatedAt: '2026-12-18T10:00:00.000Z'
+          }
+        },
+        progress: { 'RES-FIC-0021': 4 },
+        chapterIndex: { 'RES-FIC-0021': 0 }
+      };
+      const deviceB = {
+        updatedAt: '2026-12-18T12:00:00.000Z',
+        readingLocations: {
+          'RES-FIC-0021': {
+            chapterIdx: 9,
+            blockIdx: 2,
+            pct: 36,
+            accessedRanges: { '0': '4-6', '9': '0-2' },
+            chapterMaxBlocks: { '0': 6, '9': 2 },
+            updatedAt: '2026-12-18T12:00:00.000Z'
+          }
+        },
+        progress: { 'RES-FIC-0021': 36 },
+        chapterIndex: { 'RES-FIC-0021': 9 }
+      };
+      const mergedSync = window.HelixFirebase.mergeStatesWithConflictResolution(deviceA, deviceB);
+      const syncedLoc = mergedSync.readingLocations['RES-FIC-0021'];
+      report.push({
+        id: 'CROSS-DEVICE-UNION-SYNC',
+        ok: syncedLoc.chapterIdx === 9 &&
+          syncedLoc.accessedRanges['0'] === '0-6' &&
+          syncedLoc.accessedRanges['9'] === '0-2' &&
+          syncedLoc.accessedRanges['4'] === undefined,
+        syncedRanges: syncedLoc.accessedRanges
       });
 
       return report;
