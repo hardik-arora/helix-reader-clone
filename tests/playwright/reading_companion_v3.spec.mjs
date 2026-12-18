@@ -28,9 +28,17 @@ test.describe('Helix Reader V3 — Phase 2 AI Reading Companion Verification (55
 
       async function askInOpenReader(bookId, chapterIdx, spec) {
         await Reader.openBook(bookId);
-        if (chapterIdx > 0) {
-          await Reader.goToChapter(chapterIdx);
+        const st = window.HelixApp.state;
+        if (!st.readingLocations[bookId]) st.readingLocations[bookId] = {};
+        if (!st.readingLocations[bookId].accessedRanges) st.readingLocations[bookId].accessedRanges = {};
+        for (let c = 0; c <= chapterIdx; c++) {
+          if (c > 0) await Reader.goToChapter(c);
+          const curCh = Reader.getCompanionContext().chapters[c];
+          if (curCh && curCh.totalCount > 0) {
+            st.readingLocations[bookId].accessedRanges[String(c)] = `0-${curCh.totalCount - 1}`;
+          }
         }
+        window.scrollTo(0, 0);
         const ctx = Reader.getCompanionContext();
         const res = await Companion.answerQuestion({
           ...ctx,

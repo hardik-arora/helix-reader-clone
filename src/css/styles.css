@@ -6207,6 +6207,12 @@ body:not(.reader-open) .status-tag.preview {
   background: color-mix(in srgb, var(--accent) 12%, var(--bg2));
 }
 
+.companion-chip-btn.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
 .companion-ask-form textarea {
   width: 100%;
   box-sizing: border-box;

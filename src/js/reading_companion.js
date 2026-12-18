@@ -377,6 +377,25 @@
     return clean.slice(0, maxChars - 1).replace(/\s+\S*$/, '') + '…';
   }
 
+  function formatChapterRangesLabel(nums) {
+    if (!Array.isArray(nums) || !nums.length) return '';
+    const sorted = [...new Set(nums)].sort((a, b) => a - b);
+    const groups = [];
+    let start = sorted[0];
+    let prev = sorted[0];
+    for (let i = 1; i < sorted.length; i++) {
+      if (sorted[i] === prev + 1) {
+        prev = sorted[i];
+      } else {
+        groups.push(start === prev ? `${start}` : `${start}–${prev}`);
+        start = sorted[i];
+        prev = sorted[i];
+      }
+    }
+    groups.push(start === prev ? `${start}` : `${start}–${prev}`);
+    return groups.join(', ');
+  }
+
   function buildReadIndex(chapters, activeChapterIdx) {
     const list = Array.isArray(chapters) ? chapters : [];
     const maxIdx = Math.max(0, Math.min(list.length - 1, Number(activeChapterIdx) || 0));
@@ -384,15 +403,23 @@
     const readVocab = new Set();
     const readStems = new Set();
 
-    for (let c = 0; c <= maxIdx; c++) {
+    for (let c = 0; c < list.length; c++) {
       const ch = list[c];
-      if (!ch || !Array.isArray(ch.paragraphs)) continue;
+      if (!ch) continue;
+      const hasScopedItems = Array.isArray(ch.accessedItems);
+      if (!hasScopedItems && c > maxIdx) continue;
       const chTitle = ch.title || `Chapter ${c + 1}`;
-      for (let p = 0; p < ch.paragraphs.length; p++) {
-        const text = String(ch.paragraphs[p] || '').trim();
+      const entriesForCh = hasScopedItems
+        ? ch.accessedItems.map(it => ({ paraIdx: it.paraIdx, text: it.text }))
+        : (Array.isArray(ch.paragraphs) ? ch.paragraphs.map((text, p) => ({ paraIdx: p, text })) : []);
+      if (!entriesForCh.length) continue;
+
+      const titleTokens = tokenize(chTitle);
+      for (const item of entriesForCh) {
+        const text = String(item.text || '').trim();
         if (!text) continue;
+        const p = Number.isFinite(item.paraIdx) ? item.paraIdx : 0;
         const tokens = tokenize(text);
-        const titleTokens = tokenize(chTitle);
         const tf = new Map();
         for (const t of tokens) {
           readVocab.add(t);
@@ -433,7 +460,9 @@
     const q = String(query || '').trim();
     const list = Array.isArray(chapters) ? chapters : [];
     const currentNum = (Number(activeChapterIdx) || 0) + 1;
-    if (!q || list.length <= currentNum) return { isSpoiler: false };
+    const skippedSet = new Set(Array.isArray(opts.skippedChapters) ? opts.skippedChapters : []);
+    const visitedSet = new Set(Array.isArray(opts.visitedChapters) ? opts.visitedChapters : []);
+    if (!q) return { isSpoiler: false };
 
     // Local analysis on an explicitly selected snippet or stylistic devices cannot spoil later chapters
     if (opts.selectionText && String(opts.selectionText).trim().length > 0) return { isSpoiler: false };
@@ -441,11 +470,17 @@
       return { isSpoiler: false };
     }
 
-    // 1. Explicit future chapter or ending query
+    // 1. Explicit skipped or unread future chapter / ending query
     const explicitChMatches = [...q.matchAll(/\b(?:chapter|ch\.?)\s*(\d+)\b/gi)];
     for (const m of explicitChMatches) {
       const requestedCh = parseInt(m[1], 10);
-      if (requestedCh > currentNum && requestedCh <= list.length + 5) {
+      if (skippedSet.has(requestedCh)) {
+        return {
+          isSpoiler: true,
+          reason: `Chapter ${requestedCh} was skipped and has not been accessed yet.`
+        };
+      }
+      if (requestedCh > currentNum && !visitedSet.has(requestedCh) && requestedCh <= list.length + 5) {
         return {
           isSpoiler: true,
           reason: `Requested Chapter ${requestedCh}, while current progress is Chapter ${currentNum}.`
@@ -460,7 +495,7 @@
       };
     }
 
-    // 2. Boolean check against unread loaded chapters ONLY for unseen proper nouns (future characters/places)
+    // 2. Boolean check against unaccessed chapters/paragraphs ONLY for unseen proper nouns (skipped or future characters/places)
     const bookMeta = new Set([
       ...tokenize(opts.book?.title || ''),
       ...tokenize(opts.book?.author || '')
@@ -475,26 +510,31 @@
     }
     if (!properNounsInQuery.length) return { isSpoiler: false };
 
-    const unreadTerms = new Set();
-    for (let c = currentNum; c < list.length; c++) {
-      const ch = list[c];
-      if (!ch || !Array.isArray(ch.paragraphs)) continue;
-      // Boolean membership index ONLY; never extract unread snippets or quotes
-      for (const p of ch.paragraphs) {
-        const toks = tokenize(p);
-        for (const t of toks) unreadTerms.add(t);
+    const unaccessedPool = (opts.unaccessedTerms && typeof opts.unaccessedTerms.has === 'function')
+      ? opts.unaccessedTerms
+      : new Set();
+    const rawUnreadTerms = new Set();
+    if (!unaccessedPool.size) {
+      for (let c = currentNum; c < list.length; c++) {
+        const ch = list[c];
+        if (!ch || !Array.isArray(ch.paragraphs)) continue;
+        for (const p of ch.paragraphs) {
+          const toks = tokenize(p);
+          for (const t of toks) rawUnreadTerms.add(t);
+        }
       }
     }
 
     const futureProperHit = properNounsInQuery.find(pn =>
       !readIndex.readVocab.has(pn) &&
       !readIndex.readStems.has(stemWord(pn)) &&
-      unreadTerms.has(pn)
+      (unaccessedPool.has(pn) || rawUnreadTerms.has(pn))
     );
     if (futureProperHit) {
+      const skippedHint = skippedSet.size ? ' (or lies in skipped chapters)' : '';
       return {
         isSpoiler: true,
-        reason: `"${futureProperHit}" does not appear in Chapters 1–${currentNum} yet.`
+        reason: `"${futureProperHit}" does not appear in your visited passages yet${skippedHint}.`
       };
     }
 
@@ -797,7 +837,7 @@
     return { summary, details };
   }
 
-  function buildExtractiveAnswer({ query, mode, level, language, book, chapters, activeChapterIdx, selectionText, preferredParaIdx, readIndex, wordData }) {
+  function buildExtractiveAnswer({ query, mode, level, language, book, chapters, activeChapterIdx, selectionText, preferredParaIdx, readIndex, wordData, skippedChapters, visitedChapters, unaccessedTerms, isLegacyConservative }) {
     const i18n = UI_I18N[language] || UI_I18N.en;
     const chNum = (Number(activeChapterIdx) || 0) + 1;
     const totalChapters = Array.isArray(chapters) ? chapters.length : 1;
@@ -822,7 +862,14 @@
     }
 
     // Check spoiler first
-    const spoilerCheck = detectSpoilerAttempt(query, chapters, activeChapterIdx, readIndex, { mode, book, selectionText });
+    const spoilerCheck = detectSpoilerAttempt(query, chapters, activeChapterIdx, readIndex, {
+      mode,
+      book,
+      selectionText,
+      skippedChapters,
+      visitedChapters,
+      unaccessedTerms
+    });
     if (spoilerCheck.isSpoiler) {
       return {
         status: 'spoiler_blocked',
@@ -1245,10 +1292,18 @@
       selectionText,
       preferredParaIdx,
       readIndex,
-      wordData
+      wordData,
+      skippedChapters: params.skippedChapters,
+      visitedChapters: params.visitedChapters,
+      unaccessedTerms: params.unaccessedTerms,
+      isLegacyConservative: params.isLegacyConservative
     });
 
-    baseResult.spoilerScope = i18n.scopeNote(chNum, totalChapters);
+    const skippedNote = (Array.isArray(params.skippedChapters) && params.skippedChapters.length)
+      ? ` · Visited Ch. ${formatChapterRangesLabel(params.visitedChapters || []) || chNum} (skipped Ch. ${formatChapterRangesLabel(params.skippedChapters)} excluded)`
+      : '';
+    const legacyNote = params.isLegacyConservative ? ' · Conservative legacy mode' : '';
+    baseResult.spoilerScope = i18n.scopeNote(chNum, totalChapters) + skippedNote + legacyNote;
 
     // Log privacy-safe companion event ONLY (never query text, never quotes, never private book content)
     if (typeof global.logTelemetry === 'function') {
@@ -1449,12 +1504,19 @@
             </article>
           `;
         }).join('')
-      : `<div class="companion-empty-intro">
-          <div style="font-weight:700;margin-bottom:0.35rem;">Book-Aware & Spoiler-Safe</div>
-          <p style="margin:0;font-size:0.82rem;line-height:1.5;opacity:0.85;">
-            Ask anything about <strong>${escapeHtml(book.title || 'this book')}</strong>. Every answer is verified strictly against <strong>Chapters 1–${chNum}</strong> so later plot events stay hidden.
-          </p>
-        </div>`;
+      : (() => {
+          const skippedArr = Array.isArray(ctx.skippedChapters) ? ctx.skippedChapters : [];
+          const visitedArr = Array.isArray(ctx.visitedChapters) ? ctx.visitedChapters : [];
+          const scopeHint = skippedArr.length
+            ? `visited chapters (${formatChapterRangesLabel(visitedArr)}) only — skipped Ch. ${formatChapterRangesLabel(skippedArr)} & unread pages excluded`
+            : `Chapters 1–${chNum}`;
+          return `<div class="companion-empty-intro">
+            <div style="font-weight:700;margin-bottom:0.35rem;">Book-Aware & Spoiler-Safe</div>
+            <p style="margin:0;font-size:0.82rem;line-height:1.5;opacity:0.85;">
+              Ask anything about <strong>${escapeHtml(book.title || 'this book')}</strong>. Every answer is verified strictly against <strong>${escapeHtml(scopeHint)}</strong> so later plot events stay hidden.
+            </p>
+          </div>`;
+        })();
 
     container.innerHTML = `
       <div class="companion-shell" id="helix-reading-companion">
@@ -1676,6 +1738,27 @@
     renderPanel,
     setSelectionText,
     clearHistory,
-    detectChromeOnDeviceAI
+    detectChromeOnDeviceAI,
+    helpers: {
+      escapeHtml,
+      normalizeToken,
+      stemWord,
+      tokenize,
+      splitSentences,
+      trimQuote,
+      STOPWORDS,
+      NON_SPOILER_PROPER_NOUNS,
+      LITERARY_LEXICON,
+      UI_I18N,
+      findGlossaryMatches,
+      findHistoricalMatches,
+      detectLiteraryDevices,
+      getStoredConfig,
+      hasPrivateCloudConsent,
+      isCloudAllowedForBook,
+      tryChromeAISynthesis,
+      tryGeminiBYOKSynthesis,
+      translateExtractiveResultIfOnline
+    }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

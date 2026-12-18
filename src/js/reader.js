@@ -17,6 +17,7 @@
   let activeAnchorBlockIdx = 0;
   let chapterPages = []; // Array of arrays of { idx, text, html? }
   let easyActiveIdx = 0;
+  let currentSessionState = null;
 
   // PDF State
   let activePdfDoc = null;
@@ -461,6 +462,98 @@
     return activeAnchorBlockIdx || 0;
   }
 
+  function parseRangesStr(str, maxValidIdx) {
+    return String(str || '')
+      .split(',')
+      .map(seg => seg.split('-').map(n => parseInt(n, 10)))
+      .filter(p => p.length === 2 && Number.isInteger(p[0]) && Number.isInteger(p[1]) && p[1] >= 0 && p[1] >= p[0])
+      .map(p => [
+        Math.max(0, p[0]),
+        Number.isFinite(maxValidIdx) && maxValidIdx >= 0 ? Math.min(maxValidIdx, p[1]) : p[1]
+      ])
+      .filter(p => p[1] >= p[0]);
+  }
+
+  function mergeRangeList(existingStr, newRange, maxValidIdx) {
+    const pairs = parseRangesStr(existingStr, maxValidIdx);
+    if (Array.isArray(newRange) && newRange.length === 2) {
+      const s = Math.max(0, Number(newRange[0]) || 0);
+      const eRaw = Number(newRange[1]) || 0;
+      const e = Number.isFinite(maxValidIdx) && maxValidIdx >= 0 ? Math.min(maxValidIdx, eRaw) : eRaw;
+      if (e >= s) pairs.push([s, e]);
+    }
+    if (!pairs.length) return '';
+    pairs.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const merged = [pairs[0].slice()];
+    for (let i = 1; i < pairs.length; i++) {
+      const last = merged[merged.length - 1];
+      if (pairs[i][0] <= last[1] + 1) {
+        last[1] = Math.max(last[1], pairs[i][1]);
+      } else {
+        merged.push(pairs[i].slice());
+      }
+    }
+    return merged.slice(-20).map(p => `${p[0]}-${p[1]}`).join(',');
+  }
+
+  function isIdxInRanges(idx, pairs) {
+    for (let i = 0; i < pairs.length; i++) {
+      if (idx >= pairs[i][0] && idx <= pairs[i][1]) return true;
+    }
+    return false;
+  }
+
+  function captureVisibleBlockRange() {
+    if (activeBook && activeBook.importFormat === 'pdf') return [activePdfPage, activePdfPage];
+    const ch = activePayload && activePayload.chapters && activePayload.chapters[activeChapterIdx];
+    const maxParaIdx = ch && Array.isArray(ch.paragraphs) ? Math.max(0, ch.paragraphs.length - 1) : 0;
+    const prefs = getPrefs();
+    if ((prefs.mode === 'paginated' || prefs.mode === 'double') && chapterPages.length > 0) {
+      const startSlice = chapterPages[activePageIdx] || [];
+      const endPageIdx = isDoubleSpreadActive(prefs)
+        ? Math.min(chapterPages.length - 1, activePageIdx + 1)
+        : Math.min(chapterPages.length - 1, activePageIdx);
+      const endSlice = chapterPages[endPageIdx] || startSlice || [];
+      if (endSlice.length && startSlice.length) {
+        const s = Math.min(maxParaIdx, Math.max(0, startSlice[0].idx || 0));
+        const e = Math.min(maxParaIdx, Math.max(s, endSlice[endSlice.length - 1].idx || s));
+        return [s, e];
+      }
+    }
+    if (prefs.easyMode) {
+      const e = Math.min(maxParaIdx, Math.max(0, easyActiveIdx || 0));
+      return [e, e];
+    }
+
+    const nodes = document.querySelectorAll('#reader-content-text [data-block-idx]');
+    let minVisible = Infinity;
+    let maxVisible = -1;
+    let hasLayout = false;
+    const viewLimit = Math.max(220, (window.innerHeight || 900) - 12);
+    for (const n of nodes) {
+      const rect = n.getBoundingClientRect();
+      if (rect.height > 0) {
+        hasLayout = true;
+        if (rect.bottom >= 60 && rect.top <= viewLimit) {
+          const val = parseInt(n.dataset.blockIdx, 10);
+          if (!isNaN(val)) {
+            if (val < minVisible) minVisible = val;
+            if (val > maxVisible) maxVisible = val;
+          }
+        }
+      }
+    }
+    if (hasLayout && maxVisible >= 0 && minVisible <= maxVisible) {
+      return [Math.max(0, minVisible), Math.min(maxParaIdx, maxVisible)];
+    }
+    const anchor = Math.min(maxParaIdx, Math.max(0, activeAnchorBlockIdx || 0));
+    return [anchor, anchor];
+  }
+
+  function captureFurthestVisibleBlockIdx() {
+    return captureVisibleBlockRange()[1];
+  }
+
   function persistReadingLocation(pct) {
     if (!activeBook || !activePayload) return;
     const st = getState();
@@ -468,9 +561,55 @@
     if (!st.chapterIndex) st.chapterIndex = {};
     st.chapterIndex[activeBook.id] = activeChapterIdx;
 
-    const blockIdx = captureVisibleBlockAnchor();
-    activeAnchorBlockIdx = blockIdx;
+    const prevLoc = st.readingLocations[activeBook.id] || {};
+    const prevMap = (prevLoc.chapterMaxBlocks && typeof prevLoc.chapterMaxBlocks === 'object')
+      ? { ...prevLoc.chapterMaxBlocks }
+      : {};
+    const prevRanges = (prevLoc.accessedRanges && typeof prevLoc.accessedRanges === 'object')
+      ? { ...prevLoc.accessedRanges }
+      : {};
+
     const ch = activePayload.chapters[activeChapterIdx] || {};
+    const maxParaIdx = Array.isArray(ch.paragraphs) && ch.paragraphs.length ? ch.paragraphs.length - 1 : 0;
+    const blockIdx = captureVisibleBlockAnchor();
+    const visibleRange = captureVisibleBlockRange();
+    const furthestVisible = visibleRange[1];
+    activeAnchorBlockIdx = blockIdx;
+
+    const chKey = String(activeChapterIdx);
+    prevRanges[chKey] = mergeRangeList(prevRanges[chKey], visibleRange, maxParaIdx);
+    const parsedForCh = parseRangesStr(prevRanges[chKey], maxParaIdx);
+    const highestInCh = parsedForCh.length ? parsedForCh[parsedForCh.length - 1][1] : furthestVisible;
+    prevMap[chKey] = Math.max(Number.isFinite(prevMap[chKey]) ? prevMap[chKey] : -1, highestInCh);
+
+    // Keep maps bounded safely (<= 400 entries)
+    for (const mapObj of [prevMap, prevRanges]) {
+      const mapKeys = Object.keys(mapObj);
+      if (mapKeys.length > 400) {
+        for (const k of mapKeys.slice(0, mapKeys.length - 400)) delete mapObj[k];
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    if (!currentSessionState || currentSessionState.bookId !== activeBook.id) {
+      currentSessionState = {
+        bookId: activeBook.id,
+        startedAt: nowIso,
+        startChapterIdx: activeChapterIdx,
+        startBlockIdx: visibleRange[0],
+        startPageIdx: activePageIdx,
+        endChapterIdx: activeChapterIdx,
+        endBlockIdx: furthestVisible,
+        endPageIdx: activePageIdx,
+        updatedAt: nowIso
+      };
+    } else {
+      currentSessionState.endChapterIdx = activeChapterIdx;
+      currentSessionState.endBlockIdx = furthestVisible;
+      currentSessionState.endPageIdx = activePageIdx;
+      currentSessionState.updatedAt = nowIso;
+    }
+
     const cfi = ch.cfiBase ? `${ch.cfiBase}/4/${(blockIdx + 1) * 2}` : '';
 
     st.readingLocations[activeBook.id] = {
@@ -482,7 +621,12 @@
       cfi,
       pct,
       scrollY: Math.round(window.scrollY || 0),
-      updatedAt: new Date().toISOString()
+      chapterMaxBlocks: prevMap,
+      accessedRanges: prevRanges,
+      legacyMigratedFromUncertainHistory: Boolean(prevLoc.legacyMigratedFromUncertainHistory),
+      currentSession: { ...currentSessionState },
+      lastSession: prevLoc.lastSession || null,
+      updatedAt: nowIso
     };
     st.progress[activeBook.id] = pct;
     getApp().saveCurrentState();
@@ -650,6 +794,47 @@
     activePageIdx = savedLoc ? (savedLoc.pageIdx || 0) : 0;
     activePdfPage = savedLoc ? (savedLoc.pdfPage || 1) : 1;
     easyActiveIdx = savedLoc && getPrefs().easyMode ? (savedLoc.blockIdx || 0) : 0;
+
+    // Archive prior session if book is being reopened after closing or an idle gap
+    const nowIso = new Date().toISOString();
+    if (savedLoc) {
+      if (!st.readingLocations) st.readingLocations = {};
+      if (!savedLoc.accessedRanges && ((savedLoc.chapterIdx || 0) > 0 || (savedLoc.pct || 0) > 0)) {
+        savedLoc.legacyMigratedFromUncertainHistory = true;
+      }
+      const prevCurr = savedLoc.currentSession;
+      if (prevCurr && (prevCurr.endedAt || (Date.now() - Date.parse(prevCurr.updatedAt || savedLoc.updatedAt || 0) > 15000))) {
+        savedLoc.lastSession = {
+          ...prevCurr,
+          endedAt: prevCurr.endedAt || prevCurr.updatedAt || savedLoc.updatedAt || nowIso
+        };
+      }
+      currentSessionState = {
+        bookId,
+        startedAt: nowIso,
+        startChapterIdx: activeChapterIdx,
+        startBlockIdx: activeAnchorBlockIdx,
+        startPageIdx: activePageIdx,
+        endChapterIdx: activeChapterIdx,
+        endBlockIdx: activeAnchorBlockIdx,
+        endPageIdx: activePageIdx,
+        updatedAt: nowIso
+      };
+      savedLoc.currentSession = { ...currentSessionState };
+      st.readingLocations[bookId] = savedLoc;
+    } else {
+      currentSessionState = {
+        bookId,
+        startedAt: nowIso,
+        startChapterIdx: activeChapterIdx,
+        startBlockIdx: activeAnchorBlockIdx,
+        startPageIdx: activePageIdx,
+        endChapterIdx: activeChapterIdx,
+        endBlockIdx: activeAnchorBlockIdx,
+        endPageIdx: activePageIdx,
+        updatedAt: nowIso
+      };
+    }
     app.saveCurrentState();
 
     document.body.classList.add('in-reader');
@@ -1140,7 +1325,16 @@
     }
     if (idx < 0 || idx >= activePayload.chapters.length) return;
     if (activeBook && idx > activeChapterIdx) {
-      markChapterCompleted(activeBook.id, activeChapterIdx);
+      // Only mark the chapter being left completed if the reader actually reached its closing paragraph
+      const st = getState();
+      const prevChObj = activePayload.chapters[activeChapterIdx];
+      const prevLen = (prevChObj && Array.isArray(prevChObj.paragraphs)) ? prevChObj.paragraphs.length : 0;
+      const locPrev = (st.readingLocations && st.readingLocations[activeBook.id]) || {};
+      const prevPairs = parseRangesStr(locPrev.accessedRanges && locPrev.accessedRanges[String(activeChapterIdx)], Math.max(0, prevLen - 1));
+      const reachedEnd = prevLen <= 1 || prevPairs.some((p) => p[1] >= prevLen - 1);
+      if (reachedEnd) {
+        markChapterCompleted(activeBook.id, activeChapterIdx);
+      }
     }
     stopAudio();
     lastTurnDirection = idx < activeChapterIdx ? 'prev' : 'next';
@@ -1182,6 +1376,13 @@
         await renderActiveChapter(false);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else if (activeChapterIdx < activePayload.chapters.length - 1) {
+        // Reaching the end of the current chapter marks its paragraphs fully accessed
+        const st = getState();
+        const chObj = activePayload.chapters[activeChapterIdx];
+        if (activeBook && st.readingLocations?.[activeBook.id] && chObj && Array.isArray(chObj.paragraphs)) {
+          if (!st.readingLocations[activeBook.id].chapterMaxBlocks) st.readingLocations[activeBook.id].chapterMaxBlocks = {};
+          st.readingLocations[activeBook.id].chapterMaxBlocks[String(activeChapterIdx)] = Math.max(0, chObj.paragraphs.length - 1);
+        }
         await goToChapter(activeChapterIdx + 1);
       }
     } else if (activeChapterIdx < activePayload.chapters.length - 1) {
@@ -1265,6 +1466,16 @@
     hideOpeningCurtain();
     clearTimeout(scrollPersistTimer);
     updateProgressPct(null, false);
+    if (activeBook && getState().readingLocations?.[activeBook.id]) {
+      const loc = getState().readingLocations[activeBook.id];
+      const endIso = new Date().toISOString();
+      if (currentSessionState && currentSessionState.bookId === activeBook.id) {
+        currentSessionState.endedAt = endIso;
+        loc.lastSession = { ...currentSessionState };
+        loc.currentSession = { ...currentSessionState };
+        getApp().saveCurrentState();
+      }
+    }
     stopAudio();
     closeAllDrawers();
     if (document.fullscreenElement && document.exitFullscreen) {
@@ -1474,7 +1685,7 @@
     const body = document.getElementById('reader-assist-body');
     const drawerEl = document.getElementById('reader-assist-drawer');
     if (!body || !activeBook || !activePayload) return;
-    if (drawerEl) drawerEl.classList.toggle('companion-wide', assistActiveTab === 'companion');
+    if (drawerEl) drawerEl.classList.toggle('companion-wide', assistActiveTab === 'companion' || assistActiveTab === 'recap');
     const ch = activePayload.chapters[activeChapterIdx] || { title: activeBook.title, paragraphs: [] };
     const paras = ch.paragraphs || [];
     const st = getState();
@@ -1483,7 +1694,8 @@
       { id: 'vocab', label: 'Vocab' },
       { id: 'characters', label: 'Characters' },
       { id: 'questions', label: 'Quiz & Study' },
-      { id: 'companion', label: 'AI Companion' }
+      { id: 'companion', label: 'AI Companion' },
+      { id: 'recap', label: 'Recap' }
     ];
 
     const navHtml = `
@@ -1571,6 +1783,13 @@
       const mount = document.getElementById('reader-companion-mount');
       if (mount && global.HelixReadingCompanion && typeof global.HelixReadingCompanion.renderPanel === 'function') {
         global.HelixReadingCompanion.renderPanel(mount, getCompanionContext());
+      }
+      return;
+    } else if (assistActiveTab === 'recap') {
+      body.innerHTML = navHtml + '<div id="reader-recap-mount"></div>';
+      const mount = document.getElementById('reader-recap-mount');
+      if (mount && global.HelixReadingRecap && typeof global.HelixReadingRecap.renderPanel === 'function') {
+        global.HelixReadingRecap.renderPanel(mount, getRecapContext());
       }
       return;
     }
@@ -1976,23 +2195,118 @@
     await defineSelection();
   }
 
-  function getCompanionContext() {
-    const chapters = (activePayload && Array.isArray(activePayload.chapters)) ? activePayload.chapters : [];
-    const safeIdx = Math.max(0, Math.min(Math.max(0, chapters.length - 1), activeChapterIdx));
-    // Strictly expose read chapters up to current progress plus title-only stubs for spoiler detection
-    const scopedChapters = chapters.map((ch, idx) => {
-      if (idx <= safeIdx) return ch;
+  function buildAccessedScopeContext() {
+    const rawChapters = (activePayload && Array.isArray(activePayload.chapters)) ? activePayload.chapters : [];
+    const safeIdx = Math.max(0, Math.min(Math.max(0, rawChapters.length - 1), activeChapterIdx));
+    const st = getState();
+    const loc = (activeBook && st.readingLocations && st.readingLocations[activeBook.id]) || {};
+    const rangesMap = (loc.accessedRanges && typeof loc.accessedRanges === 'object') ? loc.accessedRanges : null;
+    const hasTrackedRanges = Boolean(rangesMap && Object.keys(rangesMap).length > 0);
+    const maxBlocksMap = (loc.chapterMaxBlocks && typeof loc.chapterMaxBlocks === 'object') ? loc.chapterMaxBlocks : {};
+    const completedList = (st.readingStats && Array.isArray(st.readingStats.chaptersCompleted)) ? st.readingStats.chaptersCompleted : [];
+    const isLegacyConservative = (!hasTrackedRanges && safeIdx > 0) || Boolean(loc.legacyMigratedFromUncertainHistory);
+
+    const currentParas = (rawChapters[safeIdx] && Array.isArray(rawChapters[safeIdx].paragraphs)) ? rawChapters[safeIdx].paragraphs : [];
+    const liveVisRange = captureVisibleBlockRange();
+    const unaccessedTerms = new Set();
+    const visitedChapters = [];
+    const skippedChapters = [];
+
+    const scopedChapters = rawChapters.map((ch, idx) => {
+      const title = ch?.title || `Chapter ${idx + 1}`;
+      const paras = Array.isArray(ch?.paragraphs) ? ch.paragraphs : [];
+      const maxParaIdx = Math.max(0, paras.length - 1);
+      let pairs = [];
+
+      if (hasTrackedRanges) {
+        const chStr = rangesMap[String(idx)] || '';
+        pairs = parseRangesStr(chStr, maxParaIdx);
+        if (idx === safeIdx && paras.length > 0) {
+          const merged = mergeRangeList(chStr, liveVisRange, maxParaIdx);
+          pairs = parseRangesStr(merged, maxParaIdx);
+        }
+      } else {
+        // Conservative legacy fallback for older saves without accessedRanges:
+        // Do NOT assume skipped unverified chapters before activeChapterIdx were read unless explicitly recorded
+        const isCompleted = activeBook && completedList.includes(`${activeBook.id}::${idx}`);
+        const legacyMax = maxBlocksMap[String(idx)];
+        if (idx === safeIdx && paras.length > 0) {
+          const anchorLo = (loc.blockIdx > 0 && idx === (loc.chapterIdx || 0)) ? Math.min(loc.blockIdx, liveVisRange[0]) : liveVisRange[0];
+          pairs = [[Math.max(0, anchorLo), Math.min(maxParaIdx, Math.max(liveVisRange[1], loc.blockIdx || 0))]];
+        } else if (isCompleted && paras.length > 0) {
+          pairs = [[0, maxParaIdx]];
+        } else if (Number.isFinite(legacyMax) && legacyMax >= 0 && paras.length > 0) {
+          pairs = [[0, Math.min(maxParaIdx, legacyMax)]];
+        }
+      }
+
+      const accessedItems = [];
+      for (let p = 0; p < paras.length; p++) {
+        if (isIdxInRanges(p, pairs)) {
+          accessedItems.push({ paraIdx: p, text: paras[p] });
+        } else {
+          // Boolean existence token index ONLY — no unread text snippets ever leave reader.js
+          const rawWords = String(paras[p] || '').match(/[\p{L}\p{N}’'-]+/gu) || [];
+          for (const rw of rawWords) {
+            const clean = rw.toLowerCase().replace(/^[^a-z0-9\u0900-\u097f]+|[^a-z0-9\u0900-\u097f]+$/gi, '');
+            if (clean.length >= 2) unaccessedTerms.add(clean);
+          }
+        }
+      }
+
+      const isVisited = accessedItems.length > 0;
+      const isPartial = isVisited && accessedItems.length < paras.length;
+      const isSkipped = !isVisited && idx < safeIdx;
+
+      if (isVisited) visitedChapters.push(idx + 1);
+      else if (isSkipped) skippedChapters.push(idx + 1);
+
       return {
-        title: ch?.title || `Chapter ${idx + 1}`,
-        paragraphs: ch?.paragraphs || []
+        title,
+        paragraphs: accessedItems.map((it) => it.text),
+        accessedItems,
+        accessedCount: accessedItems.length,
+        totalCount: paras.length,
+        isVisited,
+        isPartial,
+        isSkipped
       };
     });
+
+    const curScoped = scopedChapters[safeIdx] || { accessedItems: [], accessedCount: 0, totalCount: currentParas.length };
+    const curLastPara = curScoped.accessedItems.length
+      ? curScoped.accessedItems[curScoped.accessedItems.length - 1].paraIdx
+      : -1;
+
     return {
       book: activeBook,
       chapters: scopedChapters,
       chapterIdx: safeIdx,
-      selectionText: lastSelectionText || '',
-      isPdf: Boolean(activePdfDoc)
+      totalChapters: rawChapters.length,
+      currentChapterMaxBlockIdx: curLastPara,
+      currentChapterTotalParagraphs: currentParas.length,
+      visitedChapters,
+      skippedChapters,
+      isLegacyConservative,
+      unaccessedTerms,
+      accessedRanges: rangesMap || {},
+      chapterMaxBlocks: { ...maxBlocksMap, [String(safeIdx)]: curLastPara },
+      activePageIdx,
+      totalDisplayPages: chapterPages.length,
+      pdfPage: activePdfPage,
+      isPdf: Boolean(activePdfDoc),
+      pct: loc.pct || (activeBook && st.progress && st.progress[activeBook.id]) || 0,
+      lastSession: loc.lastSession || null,
+      currentSession: currentSessionState || loc.currentSession || null,
+      lastReadAt: loc.updatedAt || null
+    };
+  }
+
+  function getCompanionContext() {
+    const scope = buildAccessedScopeContext();
+    return {
+      ...scope,
+      selectionText: lastSelectionText || ''
     };
   }
 
@@ -2010,6 +2324,21 @@
     renderAssistDrawer();
   }
 
+  function getRecapContext() {
+    return buildAccessedScopeContext();
+  }
+
+  function openRecap() {
+    if (!activeBook || !activePayload) return;
+    assistActiveTab = 'recap';
+    const target = document.getElementById('reader-assist-drawer');
+    if (target) {
+      closeAllDrawers();
+      target.classList.add('show');
+    }
+    renderAssistDrawer();
+  }
+
   function explainSelection() {
     const sel = String(lastSelectionText || (global.getSelection ? global.getSelection().toString() : '') || '').trim();
     const toolbar = document.getElementById('text-highlight-toolbar');
@@ -2018,7 +2347,11 @@
   }
 
   async function jumpToCitation(chIdx, paraIdx) {
-    if (!activePayload || chIdx < 0 || chIdx > activeChapterIdx) return;
+    if (!activePayload || chIdx < 0 || chIdx >= activePayload.chapters.length) return;
+    const scope = buildAccessedScopeContext();
+    const targetCh = scope.chapters[chIdx];
+    const isTargetAccessed = Boolean(targetCh && targetCh.accessedItems.some((it) => it.paraIdx === paraIdx));
+    if (!isTargetAccessed) return;
     if (chIdx !== activeChapterIdx) {
       await goToChapter(chIdx);
     }
@@ -2711,8 +3044,10 @@
     defineSelection,
     explainSelection,
     openCompanion,
+    openRecap,
     jumpToCitation,
     getCompanionContext,
+    getRecapContext,
     hideDictPopup,
     savePopupVocab,
     speakPopupWord,

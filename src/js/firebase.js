@@ -875,7 +875,56 @@
         const rScore = (rLoc.chapterIdx || 0) * 10000 + (rLoc.blockIdx || 0) * 10 + (rLoc.pageIdx || 0);
         if (lScore !== rScore || lTime !== rTime) conflictResolved = true;
         const win = rTime > lTime || (rTime === lTime && rScore >= lScore) ? rLoc : lLoc;
-        mergedLocations[bid] = win;
+
+        // Union-merge per-chapter accessedRanges & chapterMaxBlocks across devices so visited chapters/paragraphs are never lost
+        const parseRangesStr = (str) => String(str || '')
+          .split(',')
+          .map(seg => seg.split('-').map(n => parseInt(n, 10)))
+          .filter(pair => pair.length === 2 && Number.isInteger(pair[0]) && Number.isInteger(pair[1]) && pair[1] >= pair[0]);
+        const mergeRangePairs = (pairs) => {
+          if (!pairs.length) return '';
+          const sorted = pairs.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+          const merged = [sorted[0].slice()];
+          for (let i = 1; i < sorted.length; i++) {
+            const last = merged[merged.length - 1];
+            if (sorted[i][0] <= last[1] + 1) {
+              last[1] = Math.max(last[1], sorted[i][1]);
+            } else {
+              merged.push(sorted[i].slice());
+            }
+          }
+          return merged.slice(-20).map(p => `${p[0]}-${p[1]}`).join(',');
+        };
+
+        const mergedRanges = {};
+        const lRanges = (lLoc.accessedRanges && typeof lLoc.accessedRanges === 'object') ? lLoc.accessedRanges : {};
+        const rRanges = (rLoc.accessedRanges && typeof rLoc.accessedRanges === 'object') ? rLoc.accessedRanges : {};
+        for (const chKey of new Set([...Object.keys(lRanges), ...Object.keys(rRanges)])) {
+          const comb = mergeRangePairs([...parseRangesStr(lRanges[chKey]), ...parseRangesStr(rRanges[chKey])]);
+          if (comb) mergedRanges[chKey] = comb;
+        }
+
+        const mergedMaxBlocks = {};
+        const lMax = (lLoc.chapterMaxBlocks && typeof lLoc.chapterMaxBlocks === 'object') ? lLoc.chapterMaxBlocks : {};
+        const rMax = (rLoc.chapterMaxBlocks && typeof rLoc.chapterMaxBlocks === 'object') ? rLoc.chapterMaxBlocks : {};
+        for (const chKey of new Set([...Object.keys(lMax), ...Object.keys(rMax)])) {
+          const lv = Number.isFinite(lMax[chKey]) ? lMax[chKey] : -1;
+          const rv = Number.isFinite(rMax[chKey]) ? rMax[chKey] : -1;
+          if (Math.max(lv, rv) >= 0) mergedMaxBlocks[chKey] = Math.max(lv, rv);
+        }
+
+        const mergedLoc = { ...win };
+        if (Object.keys(mergedRanges).length) mergedLoc.accessedRanges = mergedRanges;
+        if (Object.keys(mergedMaxBlocks).length) mergedLoc.chapterMaxBlocks = mergedMaxBlocks;
+        if (lLoc.lastSession && rLoc.lastSession) {
+          const lt = Date.parse(lLoc.lastSession.endedAt || lLoc.lastSession.updatedAt || '') || 0;
+          const rt = Date.parse(rLoc.lastSession.endedAt || rLoc.lastSession.updatedAt || '') || 0;
+          mergedLoc.lastSession = rt >= lt ? rLoc.lastSession : lLoc.lastSession;
+        } else {
+          mergedLoc.lastSession = win.lastSession || lLoc.lastSession || rLoc.lastSession || null;
+        }
+
+        mergedLocations[bid] = mergedLoc;
         mergedChapterIdx[bid] = win.chapterIdx || 0;
       }
     }
