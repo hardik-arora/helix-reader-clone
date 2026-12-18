@@ -22,11 +22,19 @@
     'Apple Books': { max: 30, windowMs: 60000 },
     'Gutendex': { max: 30, windowMs: 60000 },
     'Wikisource': { max: 45, windowMs: 60000 },
+    'Wikimedia Commons': { max: 35, windowMs: 60000 },
+    'OpenStax': { max: 25, windowMs: 60000 },
+    'Open Textbook Library': { max: 25, windowMs: 60000 },
+    'ERIC': { max: 30, windowMs: 60000 },
+    'HathiTrust': { max: 30, windowMs: 60000 },
     'OpenAlex': { max: 30, windowMs: 60000 },
     'Crossref': { max: 40, windowMs: 60000 },
     'DOAB': { max: 25, windowMs: 60000 },
     'Standard Ebooks': { max: 20, windowMs: 60000 }
   };
+
+  let openStaxCatalogCache = null;
+  const openTextbookCache = new Map();
 
   function checkRateLimit(provider) {
     const rule = PROVIDER_RATE_LIMITS[provider];
@@ -771,14 +779,15 @@
       if (coreClause) parts.push(coreClause);
       else if (options.genre && options.genre !== 'All') parts.push(`subject:(${options.genre})`);
       else if (options.country && options.country !== 'All') parts.push(`subject:(${options.country})`);
-      else parts.push(wantPdOnly ? 'collection:(gutenberg)' : 'collection:(gutenberg OR americana OR universallibrary)');
+      else parts.push(wantPdOnly ? 'collection:(gutenberg OR americana OR toronto OR biodiversity)' : 'collection:(gutenberg OR americana OR universallibrary OR biodiversity)');
 
       if (iso) parts.push(`(language:(${iso.ol}) OR language:(${iso.bcp}))`);
       if (yb) parts.push(`year:[${Math.max(0, yb.min)} TO ${yb.max}]`);
       if (wantPdOnly) {
-        if (parts.indexOf('collection:(gutenberg)') === -1) {
-          parts.push('(collection:(gutenberg) OR year:[1000 TO 1927])');
+        if (!parts.some((p) => p.includes('collection:(gutenberg'))) {
+          parts.push('(collection:(gutenberg OR americana OR toronto OR biodiversity) OR year:[1000 TO 1927])');
         }
+        parts.push('format:(DjVuTXT)');
         parts.push('-access-restricted-item:true');
       }
 
@@ -1231,53 +1240,287 @@
     }
   }
 
-  async function searchStandardEbooks(queryOrParsed, signal) {
-    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed) : queryOrParsed;
-    const t = withTimeoutSignal(signal, 4200);
+  async function searchWikimediaCommonsBooks(queryOrParsed, signal, page = 1, options = {}) {
+    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed, options.field) : (queryOrParsed || { cleanTerm: '', field: 'all' });
+    const t = withTimeoutSignal(signal, 4800);
     try {
-      const url = `https://standardebooks.org/opds/all?query=${encodeURIComponent(parsed.cleanTerm)}`;
-      const { res, latencyMs } = await trackedFetch('Standard Ebooks', url, { signal: t.signal });
+      const term = parsed.cleanTerm || resolveBrowseTopicTerm(parsed, options);
+      const sroffset = Math.max(0, (Math.max(1, page) - 1) * 6);
+      const url = `https://commons.wikimedia.org/w/api.php?action=query&list=search&srnamespace=6&srsearch=${encodeURIComponent(`filemime:pdf ${term}`)}&srlimit=6&sroffset=${sroffset}&format=json&origin=*`;
+      const { res, latencyMs } = await trackedFetch('Wikimedia Commons', url, { signal: t.signal });
       if (!res.ok) {
-        recordProviderSearchStats('Standard Ebooks', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: `HTTP ${res.status} (Patron auth required)` });
+        recordProviderSearchStats('Wikimedia Commons', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: `HTTP ${res.status}`, hasMore: false });
         return [];
       }
-      const xmlText = await res.text();
-      const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
-      const entries = Array.from(doc.querySelectorAll('entry')).slice(0, 6);
-      const mapped = entries.map((ent, idx) => {
-        const title = ent.querySelector('title')?.textContent?.trim() || '';
-        const author = ent.querySelector('author > name')?.textContent?.trim() || 'Standard Ebooks Contributor';
-        const link = ent.querySelector('link[rel="alternate"]')?.getAttribute('href') || ent.querySelector('id')?.textContent?.trim() || '';
-        const coverHref = ent.querySelector('link[rel*="image"]')?.getAttribute('href') || '';
-        const summary = ent.querySelector('summary, content')?.textContent?.trim() || 'Public-domain formatted edition from Standard Ebooks.';
-        const fullUrl = link.startsWith('http') ? link : `https://standardebooks.org${link}`;
-        const fullCover = coverHref ? (coverHref.startsWith('http') ? coverHref : `https://standardebooks.org${coverHref}`) : '';
+      const data = await res.json();
+      const hits = (data.query && data.query.search) || [];
+      if (!hits.length) {
+        recordProviderSearchStats('Wikimedia Commons', { totalFound: 0, returnedCount: 0, latencyMs, ok: true, hasMore: false });
+        return [];
+      }
+      const titlesParam = hits.map((h) => h.title).join('|');
+      const infoUrl = `https://commons.wikimedia.org/w/api.php?action=query&titles=${encodeURIComponent(titlesParam)}&prop=imageinfo&iiprop=url|size|mime&format=json&origin=*`;
+      const infoRes = await fetch(infoUrl, { signal: t.signal });
+      const infoJson = infoRes.ok ? await infoRes.json() : {};
+      const pageMap = new Map();
+      Object.values((infoJson.query && infoJson.query.pages) || {}).forEach((p) => {
+        if (p && p.title && p.imageinfo && p.imageinfo[0]) pageMap.set(p.title, p.imageinfo[0]);
+      });
+
+      const mapped = hits.map((h, idx) => {
+        const ii = pageMap.get(h.title);
+        if (!ii || ii.mime !== 'application/pdf' || !ii.url) return null;
+        const cleanTitle = h.title.replace(/^File:/i, '').replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').trim();
         return global.HelixCatalog.normalizeBook({
-          id: `se-${idx}-${title.toLowerCase().replace(/[^a-z0-9]+/g, '')}`,
-          title,
-          author,
-          publisher: 'Standard Ebooks',
-          genre: 'Fiction',
+          id: `wc-${h.pageid || idx}`,
+          title: cleanTitle,
+          author: 'Wikimedia Commons Public Domain / Open Archive',
+          publisher: 'Wikimedia Commons PDF',
+          genre: global.HelixCatalog.mapToCanonicalGenre(options.genre && options.genre !== 'All' ? options.genre : 'History', cleanTitle),
           year: 1900,
-          language: 'English',
-          pages: 250,
-          editionId: `SE-${idx + 1}`,
-          openAccessUrl: sanitizeUrl(fullUrl),
-          ol_work_url: sanitizeUrl(fullUrl),
-          coverUrl: sanitizeUrl(fullCover),
-          coverSource: fullCover ? 'Standard Ebooks' : 'Typography Fallback',
+          language: options.language && options.language !== 'All' ? options.language : 'English',
+          pages: Math.max(40, Math.round((ii.size || 2000000) / 35000)),
+          remotePdfUrl: sanitizeUrl(ii.url),
+          openAccessUrl: sanitizeUrl(ii.descriptionurl || `https://commons.wikimedia.org/wiki/${encodeURIComponent(h.title.replace(/ /g, '_'))}`),
           public_domain: true,
-          availabilityStatus: 'open_access',
-          availableFormats: ['Standard Ebooks EPUB / Web'],
-          contentSource: 'Standard Ebooks',
-          copyrightStatus: 'CC0 / Public Domain Edition',
-          description: summary
+          availabilityStatus: 'full_text',
+          availableFormats: ['In-App PDF Reader', 'PDF'],
+          contentSource: 'Wikimedia Commons',
+          copyrightStatus: 'Public Domain / Open License PDF',
+          description: `Public-domain or openly licensed digitized PDF volume hosted on Wikimedia Commons (${Math.round((ii.size || 0) / 1024)} KB).`
         });
-      }).filter(validateRemoteRecord);
-      recordProviderSearchStats('Standard Ebooks', { totalFound: entries.length, returnedCount: mapped.length, latencyMs, ok: true });
+      }).filter(Boolean).filter(validateRemoteRecord);
+
+      const totalHits = Number((data.query && data.query.searchinfo && data.query.searchinfo.totalhits) || mapped.length);
+      recordProviderSearchStats('Wikimedia Commons', {
+        totalFound: totalHits,
+        returnedCount: mapped.length,
+        latencyMs,
+        ok: true,
+        hasMore: Boolean(data.continue && data.continue.sroffset)
+      });
       return mapped;
     } catch (err) {
-      recordProviderSearchStats('Standard Ebooks', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Unavailable / Auth' });
+      recordProviderSearchStats('Wikimedia Commons', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Unavailable', hasMore: false });
+      return [];
+    } finally {
+      t.cleanup();
+    }
+  }
+
+  async function searchOpenStaxBooks(queryOrParsed, signal, page = 1, options = {}) {
+    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed, options.field) : (queryOrParsed || { cleanTerm: '', field: 'all' });
+    const t = withTimeoutSignal(signal, 4800);
+    try {
+      let latencyMs = 0;
+      if (!openStaxCatalogCache) {
+        const url = `https://openstax.org/apps/cms/api/v2/pages/?type=books.Book&fields=title,slug,book_subjects,cnx_id,webview_link,high_resolution_pdf_url&limit=150`;
+        const resObj = await trackedFetch('OpenStax', url, { signal: t.signal });
+        latencyMs = resObj.latencyMs;
+        if (!resObj.res.ok) {
+          recordProviderSearchStats('OpenStax', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: `HTTP ${resObj.res.status}`, hasMore: false });
+          return [];
+        }
+        const data = await resObj.res.json();
+        openStaxCatalogCache = (data.items || []).map((item) => {
+          const subj = (item.book_subjects && item.book_subjects[0] && item.book_subjects[0].subject_name) || 'Education';
+          const webUrl = item.webview_link || (item.meta && item.meta.html_url) || '';
+          return global.HelixCatalog.normalizeBook({
+            id: `os-${item.id || (item.meta && item.meta.slug)}`,
+            title: item.title,
+            author: 'OpenStax · Rice University',
+            publisher: 'OpenStax (CC-BY 4.0)',
+            genre: global.HelixCatalog.mapToCanonicalGenre(subj, item.title),
+            year: 2024,
+            language: 'English',
+            pages: 580,
+            openAccessUrl: sanitizeUrl(webUrl || item.high_resolution_pdf_url || ''),
+            remotePdfUrl: '',
+            public_domain: false,
+            availabilityStatus: 'open_access',
+            availableFormats: ['Open Access Web Textbook', 'PDF (Publisher)'],
+            contentSource: 'OpenStax',
+            copyrightStatus: 'Creative Commons CC-BY 4.0 Open Textbook',
+            description: `Peer-reviewed free open-access college textbook from OpenStax (${subj}).`,
+            keywords: (item.book_subjects || []).map((s) => s.subject_name).filter(Boolean)
+          });
+        }).filter(validateRemoteRecord);
+      }
+      const q = (parsed.cleanTerm || (options.genre && options.genre !== 'All' ? options.genre : '')).toLowerCase();
+      const matched = q
+        ? openStaxCatalogCache.filter((b) => (`${b.title} ${b.genre} ${(b.keywords || []).join(' ')}`).toLowerCase().includes(q))
+        : openStaxCatalogCache;
+      const offset = (Math.max(1, page) - 1) * 8;
+      const sliced = matched.slice(offset, offset + 8);
+      recordProviderSearchStats('OpenStax', {
+        totalFound: matched.length,
+        returnedCount: sliced.length,
+        latencyMs,
+        ok: true,
+        hasMore: (offset + 8) < matched.length
+      });
+      return sliced;
+    } catch (err) {
+      recordProviderSearchStats('OpenStax', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Unavailable', hasMore: false });
+      return [];
+    } finally {
+      t.cleanup();
+    }
+  }
+
+  async function searchOpenTextbookLibrary(queryOrParsed, signal, page = 1, options = {}) {
+    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed, options.field) : (queryOrParsed || { cleanTerm: '', field: 'all' });
+    const t = withTimeoutSignal(signal, 5000);
+    try {
+      const otlPage = Math.max(1, page);
+      let list = openTextbookCache.get(otlPage);
+      let latencyMs = 0;
+      let totalCount = 2061;
+      let hasMore = otlPage < 207;
+      if (!list) {
+        const url = `https://open.umn.edu/opentextbooks/textbooks.json?page=${otlPage}`;
+        const resObj = await trackedFetch('Open Textbook Library', url, { signal: t.signal });
+        latencyMs = resObj.latencyMs;
+        if (!resObj.res.ok) {
+          recordProviderSearchStats('Open Textbook Library', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: `HTTP ${resObj.res.status}`, hasMore: false });
+          return [];
+        }
+        const data = await resObj.res.json();
+        totalCount = Number((data.links && data.links.total_count) || 2061);
+        hasMore = Boolean(data.links && data.links.next);
+        list = (data.data || []).map((item) => {
+          const contribs = Array.isArray(item.contributors) ? item.contributors.map((c) => `${c.first_name || ''} ${c.last_name || ''}`.trim()).filter(Boolean) : [];
+          const subj = (item.subjects && item.subjects[0] && item.subjects[0].name) || 'Education';
+          const formatUrl = (item.formats && item.formats[0] && item.formats[0].url) || `https://open.umn.edu/opentextbooks/textbooks/${item.id}`;
+          return global.HelixCatalog.normalizeBook({
+            id: `otl-${item.id}`,
+            title: item.title,
+            author: contribs.join(', ') || 'Open Textbook Author',
+            publisher: 'Open Textbook Library (UMN)',
+            genre: global.HelixCatalog.mapToCanonicalGenre(subj, item.title),
+            year: item.copyright_year || 2020,
+            language: item.language || 'English',
+            isbn: item.isbn13 || item.isbn10 || '',
+            pages: 320,
+            openAccessUrl: sanitizeUrl(formatUrl),
+            public_domain: false,
+            availabilityStatus: 'open_access',
+            availableFormats: ['Open Access Textbook'],
+            contentSource: 'Open Textbook Library',
+            copyrightStatus: item.license ? `Open License (${item.license})` : 'Open Access Textbook',
+            description: String(item.description || '').replace(/<[^>]*>/g, '').slice(0, 420),
+            keywords: (item.subjects || []).map((s) => s.name).filter(Boolean)
+          });
+        }).filter(validateRemoteRecord);
+        openTextbookCache.set(otlPage, list);
+      }
+      const q = (parsed.cleanTerm || '').toLowerCase();
+      const filtered = q ? list.filter((b) => (`${b.title} ${b.author} ${b.description} ${(b.keywords || []).join(' ')}`).toLowerCase().includes(q)) : list;
+      recordProviderSearchStats('Open Textbook Library', { totalFound: totalCount, returnedCount: filtered.length, latencyMs, ok: true, hasMore });
+      return filtered;
+    } catch (err) {
+      recordProviderSearchStats('Open Textbook Library', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Unavailable', hasMore: false });
+      return [];
+    } finally {
+      t.cleanup();
+    }
+  }
+
+  async function searchEricBooks(queryOrParsed, signal, page = 1, options = {}) {
+    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed, options.field) : (queryOrParsed || { cleanTerm: '', field: 'all' });
+    const t = withTimeoutSignal(signal, 4800);
+    try {
+      const start = Math.max(0, (Math.max(1, page) - 1) * 8);
+      const qTerm = parsed.cleanTerm || resolveBrowseTopicTerm(parsed, options);
+      const ericQ = `${qTerm} AND e_fulltextauth:1 AND publicationtype:(Books)`;
+      const url = `https://api.ies.ed.gov/eric/?search=${encodeURIComponent(ericQ)}&format=json&rows=8&start=${start}`;
+      const { res, latencyMs } = await trackedFetch('ERIC', url, { signal: t.signal });
+      if (!res.ok) {
+        recordProviderSearchStats('ERIC', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: `HTTP ${res.status}`, hasMore: false });
+        return [];
+      }
+      const data = await res.json();
+      const docs = (data.response && data.response.docs) || [];
+      const mapped = docs.map((d) => {
+        const authors = Array.isArray(d.author) ? d.author.slice(0, 3).join(', ') : (d.author || 'ERIC Contributor');
+        return global.HelixCatalog.normalizeBook({
+          id: `eric-${d.id}`,
+          title: d.title,
+          author: authors,
+          publisher: 'ERIC · U.S. Dept. of Education',
+          genre: global.HelixCatalog.mapToCanonicalGenre((d.subject && d.subject[0]) || 'Education', d.title),
+          year: Number(d.publicationdateyear) || 2020,
+          language: Array.isArray(d.language) ? d.language[0] : (d.language || 'English'),
+          pages: 220,
+          openAccessUrl: sanitizeUrl(`https://files.eric.ed.gov/fulltext/${encodeURIComponent(d.id)}.pdf`),
+          ol_work_url: sanitizeUrl(`https://eric.ed.gov/?id=${encodeURIComponent(d.id)}`),
+          public_domain: false,
+          availabilityStatus: 'open_access',
+          availableFormats: ['Open Access PDF (ERIC)'],
+          contentSource: 'ERIC',
+          copyrightStatus: 'ERIC Authorized Open Full Text',
+          description: String(d.description || '').slice(0, 420),
+          keywords: Array.isArray(d.subject) ? d.subject.slice(0, 4) : []
+        });
+      }).filter(validateRemoteRecord);
+      const total = Number((data.response && data.response.numFound) || mapped.length);
+      recordProviderSearchStats('ERIC', { totalFound: total, returnedCount: mapped.length, latencyMs, ok: true, hasMore: (start + 8) < total });
+      return mapped;
+    } catch (err) {
+      recordProviderSearchStats('ERIC', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Unavailable', hasMore: false });
+      return [];
+    } finally {
+      t.cleanup();
+    }
+  }
+
+  async function searchStandardEbooks(queryOrParsed, signal, page = 1) {
+    const parsed = typeof queryOrParsed === 'string' ? parseSearchQuery(queryOrParsed) : (queryOrParsed || { cleanTerm: '' });
+    const t = withTimeoutSignal(signal, 4800);
+    try {
+      // Official Standard Ebooks public open-source GitHub repositories (CC0 editions; replaces patron-gated /opds/all)
+      const qTerm = (parsed.cleanTerm || 'classics').replace(/[^\w\s-]/g, ' ').trim();
+      const qExpr = qTerm && parsed.cleanTerm ? `${qTerm} org:standardebooks` : 'org:standardebooks';
+      const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(qExpr)}&per-page=8&page=${Math.max(1, page)}`;
+      const { res, latencyMs } = await trackedFetch('Standard Ebooks', url, { signal: t.signal });
+      if (!res.ok) {
+        recordProviderSearchStats('Standard Ebooks', { totalFound: 0, returnedCount: 0, latencyMs, ok: false, error: `HTTP ${res.status}`, hasMore: false });
+        return [];
+      }
+      const data = await res.json();
+      const items = (data.items || []).filter((r) => r.name && !/^(\.github|tools|web|manual|corpus)$/i.test(r.name) && r.name.includes('_'));
+      const mapped = items.map((repo) => {
+        const [rawAuthor, ...rawTitleParts] = repo.name.split('_');
+        const fmt = (s) => s.split('-').map((w) => w ? (w[0].toUpperCase() + w.slice(1)) : '').join(' ');
+        const title = fmt(rawTitleParts.join('_') || repo.name);
+        const author = fmt(rawAuthor || 'Standard Ebooks');
+        return global.HelixCatalog.normalizeBook({
+          id: `se-gh-${repo.name.toLowerCase().replace(/[^a-z0-9_-]/g, '')}`,
+          title,
+          author,
+          publisher: 'Standard Ebooks (CC0)',
+          genre: global.HelixCatalog.mapToCanonicalGenre('Fiction', title),
+          year: 1910,
+          language: 'English',
+          pages: 260,
+          editionId: `SE-${repo.id}`,
+          standardEbooksRepo: repo.name,
+          openAccessUrl: sanitizeUrl(`https://standardebooks.org/ebooks/${repo.name.replace(/_/g, '/')}`),
+          coverUrl: sanitizeUrl(`https://raw.githubusercontent.com/standardebooks/${repo.name}/master/src/epub/images/cover.jpg`),
+          coverSource: 'Standard Ebooks',
+          public_domain: true,
+          availabilityStatus: 'full_text',
+          availableFormats: ['In-App Reader', 'Standard Ebooks CC0 XHTML'],
+          contentSource: 'Standard Ebooks',
+          copyrightStatus: 'CC0 / Public Domain Edition',
+          description: repo.description || `Open-source CC0 formatted edition of ${title} from Standard Ebooks.`
+        });
+      }).filter(validateRemoteRecord);
+      const total = Math.min(1560, Number(data.total_count || mapped.length));
+      recordProviderSearchStats('Standard Ebooks', { totalFound: total, returnedCount: mapped.length, latencyMs, ok: true, hasMore: (page * 8) < total });
+      return mapped;
+    } catch (err) {
+      recordProviderSearchStats('Standard Ebooks', { totalFound: 0, returnedCount: 0, latencyMs: 0, ok: false, error: (err && err.message) || 'Unavailable', hasMore: false });
       return [];
     } finally {
       t.cleanup();
@@ -1413,17 +1656,18 @@
     if ((wantAll && !wantPurchaseOnly && !wantPreviewOnly) || providerFilter.includes('open library')) tasks.push(searchOpenLibrary(parsed, signal, page, providerOpts).then(mergeAndNotify));
     if ((wantAll && !wantPurchaseOnly && !wantPreviewOnly) || providerFilter.includes('internet archive') || providerFilter === 'archive') tasks.push(searchInternetArchive(parsed, signal, page, providerOpts).then(mergeAndNotify));
     if ((wantAll && allowPdProviders) || providerFilter.includes('gutenberg') || providerFilter.includes('gutendex')) tasks.push(searchGutendex(parsed, signal, page, providerOpts).then(mergeAndNotify));
+    if ((wantAll && allowPdProviders) || providerFilter.includes('wikimedia')) tasks.push(searchWikimediaCommonsBooks(parsed, signal, page, providerOpts).then(mergeAndNotify));
+    if ((wantAll && allowPdProviders) || providerFilter.includes('standard')) tasks.push(searchStandardEbooks(parsed, signal, page, providerOpts).then(mergeAndNotify));
+    if ((wantAll && allowAcademicOa) || providerFilter.includes('openstax')) tasks.push(searchOpenStaxBooks(parsed, signal, page, providerOpts).then(mergeAndNotify));
+    if ((wantAll && allowAcademicOa) || providerFilter.includes('open textbook') || providerFilter.includes('otl')) tasks.push(searchOpenTextbookLibrary(parsed, signal, page, providerOpts).then(mergeAndNotify));
+    if ((wantAll && allowAcademicOa) || providerFilter.includes('eric')) tasks.push(searchEricBooks(parsed, signal, page, providerOpts).then(mergeAndNotify));
     if ((wantAll && !wantBorrowOnly && !wantOaOnly) || providerFilter.includes('google')) tasks.push(searchGoogleBooksMetadata(parsed, signal, page, providerOpts).then(mergeAndNotify));
     if ((wantAll && allowStoreProviders) || providerFilter.includes('apple')) tasks.push(searchAppleBooks(parsed, signal, page, providerOpts).then(mergeAndNotify));
     if ((wantAll && allowAcademicOa && expEnabled !== false) || providerFilter.includes('openalex')) tasks.push(searchOpenAlexBooks(parsed, signal, page, providerOpts).then(mergeAndNotify));
     if ((wantAll && allowMixedRepoProviders && expEnabled !== false) || providerFilter.includes('crossref')) tasks.push(searchCrossrefBooks(parsed, signal, page, providerOpts).then(mergeAndNotify));
-    // Note: DOAB REST returns HTTP 403 (no CORS ACAO) and Standard Ebooks OPDS returns HTTP 401 (Patron auth) to browsers;
-    // run them when explicitly selected in the Provider filter so passive All-Sources Browse never triggers browser CORS errors.
+    // DOAB REST returns HTTP 403 to browser clients; query only when explicitly selected (OpenAlex already surfaces DOAB OA works)
     if (providerFilter.includes('doab')) {
       tasks.push(searchDoabBooks(parsed, signal).then(mergeAndNotify));
-    }
-    if (providerFilter.includes('standard')) {
-      tasks.push(searchStandardEbooks(parsed, signal).then(mergeAndNotify));
     }
 
     await Promise.allSettled(tasks);
@@ -1644,14 +1888,20 @@
       const rootTitle = resolvedWs.title;
       const sub = resolvedWs.lang || 'en';
 
-      const prefixUrl = `https://${sub}.wikisource.org/w/api.php?action=query&list=allpages&apprefix=${encodeURIComponent(rootTitle + '/')}&aplimit=60&format=json&origin=*`;
-      const prefixRes = await fetch(prefixUrl, { signal: AbortSignal.timeout(5000) });
       let subpages = [];
-      if (prefixRes.ok) {
+      let apContinue = '';
+      for (let loop = 0; loop < 3; loop++) {
+        const contParam = apContinue ? `&apcontinue=${encodeURIComponent(apContinue)}` : '';
+        const prefixUrl = `https://${sub}.wikisource.org/w/api.php?action=query&list=allpages&apprefix=${encodeURIComponent(rootTitle + '/')}&aplimit=500${contParam}&format=json&origin=*`;
+        const prefixRes = await fetch(prefixUrl, { signal: AbortSignal.timeout(5500) });
+        if (!prefixRes.ok) break;
         const prefixData = await prefixRes.json();
-        subpages = ((prefixData.query && prefixData.query.allpages) || [])
+        const batch = ((prefixData.query && prefixData.query.allpages) || [])
           .map((p) => p.title)
-          .filter((t) => !/\/(Index|Notes|Preface|Cover|Illustrations|Navigation)$/i.test(t));
+          .filter((t) => !/\/(Index|Notes|Preface|Cover|Illustrations|Navigation|Chapters)$/i.test(t));
+        subpages = subpages.concat(batch);
+        apContinue = (prefixData.continue && prefixData.continue.apcontinue) || '';
+        if (!apContinue || subpages.length >= 1200) break;
       }
 
       if (subpages.length > 0) {
@@ -1701,7 +1951,7 @@
   }
 
   async function inspectInternetArchiveTextFile(targetId) {
-    const metaRes = await fetch(`https://archive.org/metadata/${encodeURIComponent(targetId)}`, { signal: AbortSignal.timeout(5500) });
+    const metaRes = await fetch(`https://archive.org/metadata/${encodeURIComponent(targetId)}`, { signal: AbortSignal.timeout(8000) });
     if (!metaRes.ok) return { allowed: false, reason: `HTTP ${metaRes.status}` };
     const meta = await metaRes.json();
     const md = meta.metadata || {};
@@ -1767,7 +2017,7 @@
       if (!check.allowed || !check.fileName) return null;
 
       const txtRes = await fetch(`https://archive.org/download/${encodeURIComponent(targetId)}/${encodeURIComponent(check.fileName)}`, {
-        signal: AbortSignal.timeout(8500)
+        signal: AbortSignal.timeout(22000)
       });
       if (!txtRes.ok) return null;
       let rawText = '';
@@ -1775,7 +2025,8 @@
         const reader = txtRes.body.getReader();
         const chunks = [];
         let bytesRead = 0;
-        const MAX_STREAM_BYTES = 262144;
+        // Support full multi-million-character books (up to 6 MB, covering 500-1500+ page classics without truncation)
+        const MAX_STREAM_BYTES = 6000000;
         while (bytesRead < MAX_STREAM_BYTES) {
           const { done, value } = await reader.read();
           if (done) break;
@@ -1791,7 +2042,7 @@
         }
         rawText = new TextDecoder('utf-8', { fatal: false }).decode(merged);
       } else {
-        rawText = (await txtRes.text()).slice(0, 560000);
+        rawText = (await txtRes.text()).slice(0, 6000000);
       }
       if (!rawText || rawText.length < 600 || /<!doctype html/i.test(rawText.slice(0, 180))) return null;
 
@@ -1803,6 +2054,78 @@
           chapters
         };
       }
+    } catch (_) {}
+    return null;
+  }
+
+  async function fetchStandardEbooksXhtmlChapter(repoName, filePath, fallbackTitle) {
+    const rawUrl = `https://raw.githubusercontent.com/standardebooks/${encodeURIComponent(repoName)}/master/${filePath}`;
+    const res = await fetch(rawUrl, { signal: AbortSignal.timeout(5500) });
+    if (!res.ok) return null;
+    const xhtml = await res.text();
+    const doc = new DOMParser().parseFromString(xhtml, 'text/html');
+    const hTitle = (doc.querySelector('h1, h2, title')?.textContent || fallbackTitle || 'Chapter').replace(/\s+/g, ' ').trim();
+    doc.querySelectorAll('script, style, nav').forEach((el) => el.remove());
+    const paras = [];
+    doc.querySelectorAll('p, blockquote, h2, h3').forEach((n) => {
+      const txt = (n.textContent || '').replace(/\s+/g, ' ').trim();
+      if (txt) paras.push(txt);
+    });
+    if (!paras.length) return null;
+    return {
+      title: hTitle,
+      paragraphs: paras,
+      html: doc.body ? doc.body.innerHTML : '',
+      seRawPath: filePath,
+      seRepoName: repoName
+    };
+  }
+
+  async function fetchFromStandardEbooksGitHub(repoName, bookTitle) {
+    if (!repoName) return null;
+    try {
+      const listUrl = `https://api.github.com/repos/standardebooks/${encodeURIComponent(repoName)}/contents/src/epub/text`;
+      const res = await fetch(listUrl, { signal: AbortSignal.timeout(5500) });
+      if (!res.ok) return null;
+      const files = (await res.json())
+        .filter((f) => f && f.name && /\.xhtml$/i.test(f.name) && !/(titlepage|imprint|colophon|uncopyright|halftitlepage|loi)/i.test(f.name))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      if (!files.length) return null;
+      const firstBatch = await Promise.all(
+        files.slice(0, 2).map((f) => fetchStandardEbooksXhtmlChapter(repoName, f.path, f.name.replace(/\.xhtml$/i, '')))
+      );
+      const chapters = firstBatch.filter(Boolean);
+      for (const rem of files.slice(2)) {
+        chapters.push({
+          title: rem.name.replace(/\.xhtml$/i, '').replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+          paragraphs: null,
+          seRawPath: rem.path,
+          seRepoName: repoName
+        });
+      }
+      if (verifyFullTextChapters(chapters)) {
+        return {
+          sourceLabel: 'Standard Ebooks (CC0 Open GitHub Archive)',
+          sourceUrl: `https://standardebooks.org/ebooks/${repoName.replace(/_/g, '/')}`,
+          chapters
+        };
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  async function lookupHathiTrustBrief(book) {
+    const isbn = String(book?.isbn || '').replace(/[^0-9Xx]/g, '');
+    if (!isbn) return null;
+    try {
+      const res = await fetch(`https://catalog.hathitrust.org/api/volumes/brief/isbn/${encodeURIComponent(isbn)}.json`, { signal: AbortSignal.timeout(3500) });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const items = Array.isArray(data.items) ? data.items : [];
+      const fullView = items.find((i) => i.rightsCode === 'pd' || /Full view/i.test(i.usRightsString || ''));
+      if (fullView) return { fullView: true, itemUrl: sanitizeUrl(fullView.itemURL || '') };
+      const anyItem = items[0];
+      if (anyItem) return { fullView: false, itemUrl: sanitizeUrl(anyItem.itemURL || '') };
     } catch (_) {}
     return null;
   }
@@ -1900,7 +2223,52 @@
         return bundled;
       }
 
-      // 4. Route cleanly to the book's primary verified remote source first, with automatic cross-provider fallback
+      // 4. Direct remote PDF / Standard Ebooks CC0 XHTML / Wikisource / Internet Archive full text
+      if (book.remotePdfUrl) {
+        book.importFormat = 'pdf';
+        book._remotePdfUrl = book.remotePdfUrl;
+        book.verifiedRemoteContent = true;
+        book.fullTextAvailable = true;
+        book.availabilityStatus = 'full_text';
+        book.availabilityLabel = 'Full Book Available';
+        const pdfPayload = {
+          isFullText: true,
+          isRemotePdf: true,
+          remotePdfUrl: book.remotePdfUrl,
+          sourceLabel: `${book.contentSource || 'Public Domain'} Verified PDF`,
+          sourceUrl: book.openAccessUrl || book.remotePdfUrl,
+          copyrightStatus: book.copyrightStatus || 'Public Domain PDF',
+          copyrightScope: book.copyrightScope || '',
+          licenceNotice: book.licenceInfo || '',
+          chapters: [{ title: `${book.title} (PDF Volume)`, paragraphs: ['Loading verified multi-page PDF canvas...'] }],
+          externalLinks: buildLegalLinks(book)
+        };
+        sessionBookTextCache.set(book.id, pdfPayload);
+        return pdfPayload;
+      }
+
+      if (book.standardEbooksRepo) {
+        const seResult = await fetchFromStandardEbooksGitHub(book.standardEbooksRepo, book.title);
+        if (seResult && verifyFullTextChapters(seResult.chapters)) {
+          book.verifiedRemoteContent = true;
+          book.fullTextAvailable = true;
+          book.availabilityStatus = 'full_text';
+          book.availabilityLabel = 'Full Book Available';
+          const resPayload = {
+            isFullText: true,
+            sourceLabel: seResult.sourceLabel,
+            sourceUrl: seResult.sourceUrl,
+            copyrightStatus: 'CC0 Public Domain (Standard Ebooks)',
+            copyrightScope: book.copyrightScope || '',
+            licenceNotice: book.licenceInfo || '',
+            chapters: seResult.chapters,
+            externalLinks: buildLegalLinks(book)
+          };
+          sessionBookTextCache.set(book.id, resPayload);
+          return resPayload;
+        }
+      }
+
       const preferArchiveFirst = Boolean(book.archive_id || (book.gutenberg_id && !book.wikisource_title));
       const tryWikisource = async () => {
         const wsResult = await fetchFromWikisource(book);
@@ -1982,30 +2350,45 @@
       payload = await fetchBundledFullText(book, onProgress, abortSignal);
       if (!payload) {
         if (typeof onProgress === 'function') onProgress({ loadedBytes: 0, totalBytes: 0, percent: 35 });
-        const ws = await fetchFromWikisource(book);
-        if (ws && ws.chapters.length > 0) {
-          // Resolve remaining lazy chapters for full offline availability
-          for (let i = 0; i < ws.chapters.length; i++) {
-            if (abortSignal && abortSignal.aborted) throw new DOMException('Aborted', 'AbortError');
-            if (!ws.chapters[i].paragraphs && ws.chapters[i].wikisourcePage) {
-              const paras = await fetchWikisourceSubpage(ws.chapters[i].wikisourcePage, ws.chapters[i].wikisourceLang || 'en');
-              ws.chapters[i].paragraphs = paras && paras.length > 0 ? paras : [''];
+        if (book.standardEbooksRepo) {
+          const se = await fetchFromStandardEbooksGitHub(book.standardEbooksRepo, book.title);
+          if (se && se.chapters.length > 0) {
+            for (let i = 0; i < se.chapters.length; i++) {
+              if (abortSignal && abortSignal.aborted) throw new DOMException('Aborted', 'AbortError');
+              if (!se.chapters[i].paragraphs) await ensureChapterLoaded(se.chapters[i]);
+              if (typeof onProgress === 'function') {
+                onProgress({ loadedBytes: i + 1, totalBytes: se.chapters.length, percent: Math.round(((i + 1) / se.chapters.length) * 95) });
+              }
             }
-            if (typeof onProgress === 'function') {
-              onProgress({ loadedBytes: i + 1, totalBytes: ws.chapters.length, percent: Math.round(((i + 1) / ws.chapters.length) * 95) });
-            }
+            payload = { title: book.title, sourceLabel: se.sourceLabel, sourceUrl: se.sourceUrl, copyrightStatus: 'CC0 Public Domain', licenceNotice: book.licenceInfo, chapters: se.chapters };
           }
-          payload = {
-            title: book.title,
-            sourceLabel: ws.sourceLabel,
-            sourceUrl: ws.sourceUrl,
-            copyrightStatus: 'Public Domain',
-            licenceNotice: book.licenceInfo,
-            chapters: ws.chapters
-          };
-        } else if (book.archive_id) {
-          const ia = await fetchFromInternetArchive(book.archive_id, book.title);
-          if (ia) payload = { title: book.title, ...ia };
+        }
+        if (!payload && (book.archive_id || book.gutenberg_id)) {
+          const ia = await fetchFromInternetArchive(book.archive_id, book.title, book.author, book.gutenberg_id || book.gutenbergId || null);
+          if (ia && ia.chapters.length > 0) payload = { title: book.title, ...ia };
+        }
+        if (!payload) {
+          const ws = await fetchFromWikisource(book);
+          if (ws && ws.chapters.length > 0) {
+            for (let i = 0; i < ws.chapters.length; i++) {
+              if (abortSignal && abortSignal.aborted) throw new DOMException('Aborted', 'AbortError');
+              if (!ws.chapters[i].paragraphs && ws.chapters[i].wikisourcePage) {
+                const paras = await fetchWikisourceSubpage(ws.chapters[i].wikisourcePage, ws.chapters[i].wikisourceLang || 'en');
+                ws.chapters[i].paragraphs = paras && paras.length > 0 ? paras : [''];
+              }
+              if (typeof onProgress === 'function') {
+                onProgress({ loadedBytes: i + 1, totalBytes: ws.chapters.length, percent: Math.round(((i + 1) / ws.chapters.length) * 95) });
+              }
+            }
+            payload = {
+              title: book.title,
+              sourceLabel: ws.sourceLabel,
+              sourceUrl: ws.sourceUrl,
+              copyrightStatus: 'Public Domain',
+              licenceNotice: book.licenceInfo,
+              chapters: ws.chapters
+            };
+          }
         }
       }
     }
@@ -2040,6 +2423,14 @@
   async function ensureChapterLoaded(chapter) {
     if (!chapter) return chapter;
     if (Array.isArray(chapter.paragraphs) && chapter.paragraphs.length > 0) return chapter;
+    if (chapter.seRepoName && chapter.seRawPath) {
+      const loaded = await fetchStandardEbooksXhtmlChapter(chapter.seRepoName, chapter.seRawPath, chapter.title);
+      if (loaded) {
+        chapter.paragraphs = loaded.paragraphs;
+        if (loaded.html) chapter.html = loaded.html;
+        return chapter;
+      }
+    }
     if (chapter.wikisourcePage) {
       const paras = await fetchWikisourceSubpage(chapter.wikisourcePage, chapter.wikisourceLang || 'en');
       chapter.paragraphs = paras && paras.length > 0 ? paras : ['Unable to load this chapter from Wikisource.'];
@@ -2255,8 +2646,19 @@
         } catch (_) {}
         return { status: 'public_domain', label: 'Public Domain', canReadInApp: true, source: 'Internet Archive' };
       }
-      if (book.gutenberg_id || book.verifiedComplete) {
-        return { status: 'full_text', label: 'Public Domain', canReadInApp: true, source: book.contentSource || 'Project Gutenberg' };
+      if (book.gutenberg_id || book.verifiedComplete || book.standardEbooksRepo || book.remotePdfUrl) {
+        return { status: 'full_text', label: 'Public Domain', canReadInApp: true, source: book.contentSource || 'Public Domain' };
+      }
+    }
+
+    if (book.isbn && !book.openAccessUrl) {
+      const ht = await lookupHathiTrustBrief(book);
+      if (ht && ht.itemUrl) {
+        book.hathiTrustUrl = ht.itemUrl;
+        if (ht.fullView) {
+          book.openAccessUrl = ht.itemUrl;
+          return { status: 'open_access', label: 'Open Access', canReadInApp: false, externalUrl: ht.itemUrl, source: 'HathiTrust Public Domain Scan' };
+        }
       }
     }
 

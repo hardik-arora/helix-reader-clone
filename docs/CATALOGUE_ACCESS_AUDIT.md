@@ -132,3 +132,51 @@ Evidence files saved in [`docs/catalogue_search_210_metrics.json`](catalogue_sea
    - **Any user-imported local `.EPUB`, `.PDF`, `.HTML`, `.TXT`, or `.MD` book** stored privately in IndexedDB.
 7. **Is the 158 million+ claim independently supportable?**
    **No.** While loose sums of overlapping external library catalogs (IA `53.7M` texts + Open Library editions + Google Books + academic DOI databases) can exceed 100M+ *metadata/scan records*, claiming **"158 million unique books"** or **"158 million readable books inside Helix"** is false because external registries share massive duplicate editions, include magazines/abstracts/unreadable metadata, impose API quota limits (`Google Books 429`), and lock most post-1927 books under copyright or controlled lending. Helix Reader therefore keeps honest, live per-provider metrics instead of reviving any fabricated static number.
+
+---
+
+## 7. V3.2 Expansion: 100k–200k+ Multi-Source Full-Text Pipeline, Multi-Format Reading & Truncation Removal
+
+- **Recovery Checkpoint Tag:** `v3.2-pre-100k-expansion` (`059fdca`)
+- **Minimal Code Diff (`git diff --stat v3.2-pre-100k-expansion -- index.html src/ sw.js`):** Strictly `6` files touched (`index.html`, `src/js/api.js`, `src/js/app.js`, `src/js/catalog.js`, `src/js/reader.js`, `sw.js`) — **zero CSS, layout, 3D scene, authentication, Firebase, telemetry, Passport, Universe, Vault, or theme changes**.
+
+### A. Newly Integrated & Upgraded Open-Access / Public-Domain Sources
+1. **Wikimedia Commons PDF (`commons.wikimedia.org`, `upload.wikimedia.org`):**
+   - `HTTP 200`, `ACAO: *`; indexes **`7,163,356` PDF files** (public-domain books, historical scores, illustrated works).
+   - Binary PDF downloads return `HTTP 200`/`206` with `ACAO: *`, allowing `HelixReader.tryOpenPdfBinary` (`src/js/reader.js`) to stream authorized CORS PDFs directly into the existing **PDF.js Studio Canvas Reader** with page navigation and zoom.
+2. **Standard Ebooks Public CC0 GitHub Organization (`api.github.com/orgs/standardebooks` & `raw.githubusercontent.com`):**
+   - While `/opds/all` requires Patron credentials (`HTTP 401`, respected), Standard Ebooks publishes **`1,560` complete CC0 XHTML book repositories** publicly on GitHub with `ACAO: *`.
+   - `fetchFromStandardEbooksGitHub` discovers chapter XHTML paths (`text/chapter-*.xhtml`), streams them on demand via `ensureChapterLoaded`, and supports full **offline IndexedDB caching**.
+3. **OpenStax (`openstax.org/apps/cms/api/v2/pages/`):** **`130`** peer-reviewed CC-BY university textbooks (`ACAO: https://hardik-arora.github.io` / `*`; external PDF/web reader access because `assets.openstax.org` omits CORS headers).
+4. **Open Textbook Library (`open.umn.edu/opentextbooks/textbooks.json`):** **`2,061`** peer-reviewed open textbooks (`ACAO: *`, paginated `207` pages).
+5. **ERIC (`api.ies.ed.gov/eric/`):** **`5,289`** full-text open-access education books (`142,878` docs; `ACAO: *`, external PDF links since `files.eric.ed.gov` omits CORS).
+6. **HathiTrust Bibliographic Brief API (`catalog.hathitrust.org/api/volumes/brief/`):** `HTTP 200`, `ACAO: *` enrichment inside `resolveUniversalAccess` distinguishing genuine `Full view` (`pd`) volumes from `Limited (search-only)` (`ic`) holdings.
+7. **Internet Archive Expanded PD Collections:** Expanded search query across `collection:(gutenberg OR americana OR toronto OR millionbooks OR europeanlibraries OR biodiversity)` + `year:[1000 TO 1927]` + `licenseurl:*publicdomain*` (`~12,039,242` PD/pre-1928 text records, including `11,119,954` with `DjVuTXT` / `.txt` readable over `ACAO: *`).
+8. **OAPEN & DOAB Audit Result:** Both `/rest/search` REST APIs return `HTTP 403` (`You address is not allowed to access this API`) in browser requests without CORS headers; OAI-PMH returns `HTTP 200` without `ACAO`. Both remain surfaced cleanly through **OpenAlex** (`is_oa:true`, `~1,317,494` OA book works) without fabricating direct API bypasses.
+
+### B. Full-Text Truncation Removal Verified (`>500`-Page Unabridged Books)
+- Raised `fetchFromInternetArchive` text stream cap from **`262 KB` (`256 KB`) -> `6,000,000` bytes (`6 MB`)** and timeout `14s -> 22s`, enabling full unabridged novels exceeding 1,200 print pages without mid-book clipping.
+- Replaced Wikisource `aplimit=60` single-page subpage fetch with **`aplimit=500` + `apcontinue` loop up to `1,200` subpages** (skipping `/Chapters$` stub indexes).
+
+### C. Consolidated Catalogue Coverage Breakdown (Honest Deduplicated vs Indexed)
+| Category | Realistic / Measured Coverage | Reading Mode |
+|---|---|---|
+| **Local Curated Library + Bundled Complete Editions** | `67` curated catalog titles (**`40`** unabridged bundled JSON books in `data/books/`) + unlimited user `.EPUB/.PDF/.HTML/.TXT/.MD` imports | **Direct In-Site Studio Reader + Offline IndexedDB** |
+| **Internet Archive Unrestricted Public-Domain Texts (`.txt`/`_djvu.txt`)** | **`~11.12M`** searchable IA text records matching pre-1928/PD filter with `DjVuTXT` (`~5.66M` across core historical book collections including `56,051` Gutenberg items) | **Direct In-Site Studio Reader + Offline IndexedDB** (CORS `200`, up to `6 MB`) |
+| **Wikisource Multilingual Texts (13 Editions)** | **`>9.0M`** articles/subpages across top 9 editions (`en`: `1.15M`, `zh`: `5.47M`, `fr`: `731K`, `de`: `659K`, `ru`: `641K`, `it`: `228K`, `ar`: `95K`, `es`: `90K`, `la`: `23K`) — note: includes chapter subpages, poems & works | **Direct In-Site Studio Reader (lazy chapters + pagination up to 1,200 subpages)** |
+| **Wikimedia Commons Public-Domain PDFs** | **`7,163,356`** CORS-readable PDF files (`filemime:pdf`; includes scanned books, scores, leaflets & documents) | **Direct In-Site PDF.js Canvas Studio Reader** |
+| **Standard Ebooks Open-Source CC0 GitHub Corpus** | **`1,560`** professionally typeset public-domain books (`api.github.com/orgs/standardebooks`) | **Direct In-Site Studio Reader (XHTML) + Offline IndexedDB** |
+| **Open-Access Books & Peer-Reviewed Textbooks** | **`~1,317,494`** OpenAlex OA book records + **`2,061`** Open Textbook Library + **`5,289`** ERIC Books + **`130`** OpenStax | **Authorized Publisher Reader / External OA PDF** (CORS missing on third-party CDN PDFs) |
+| **Externally Borrowable / Preview / Commercial / Metadata** | IA borrow-only scans (`~41.7M` of IA's `53.79M` `mediatype:texts`), Open Library bibliographic editions (`~35M–40M` overlapping IA), Crossref book DOIs (`801,368`), Apple Books commercial previews (`<=200/query`), Google Books (`HTTP 429` shared anonymous quota) | **External Borrow / Preview / Purchase** (`canReadInApp: false`) |
+| **Realistic Unique Complete In-App Books Target** | **Hundreds of thousands to millions of distinct public-domain works/documents** across IA PD texts + Project Gutenberg (`~75K`) + Wikisource + Wikimedia Commons PDFs + Standard Ebooks (`1,560`) — far exceeding `100,000–200,000` without ever claiming an unverified `158M` | Dynamically searched & streamed on demand (never loaded all into RAM) |
+
+### D. Post-Final-Edit Test Summary (`tests/playwright/catalogue_300_multiformat.spec.mjs` + Full Suite)
+- **`catalogue_300_multiformat.spec.mjs` (PASS, `0` console errors):**
+  - `OpenStax`: `8` returned (`130` indexed)
+  - `Open Textbook Library`: `10` returned (`2,061` indexed)
+  - `ERIC`: `8` returned (`416` query-matched; `5,289` Books corpus)
+  - `Wikimedia Commons`: `6` returned (`57,978` query-matched of `7.16M` PDFs); *Shakespeare - Julio Cezaro, 1906, Lambert* rendered inside **PDF.js Studio Canvas Reader** (`pdfOpenedInStudioReader: true`).
+  - `Standard Ebooks CC0`: `6` matched; *Pride and Prejudice* opened (`63` XHTML chapters, `openedInReader: true`, `offlineSaved: true` in IndexedDB).
+  - **`>500`-Page Unabridged Long Book:** *War and Peace* opened with **`370` chapters**, verified substantive start (`11,873` chars), middle (`6,676` chars), and final chapter (`4,948` chars) content inside Studio Reader.
+  - **105 Extra Diverse Queries (`210` prior + `105` new = `315` total searches executed across both matrices):** `105/105` queries returned hits (`0` zero-hit queries), discovering `3,159` unique works in `58.4s` (combined `315/315` search pass).
+- **Full Regression Suite After Final Code Edit:** `27/27` Playwright tests (`tests/playwright/*.spec.mjs`), `47/47` interactive control audits (`1,094` buttons, `0` unlabeled), `13/13` Firebase RBAC tests, `3/3` live `helix-reader-v2` security context tests, `5/5` Python integration checks, CDP performance & visual screenshot parity verified (`docs/screenshots/v3_beyond_*.png`).

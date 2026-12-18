@@ -1710,7 +1710,7 @@
     const matchesProvider = (b) => {
       const p = App.activeSearchProvider || 'All';
       if (p === 'All') return true;
-      if (p === 'Local') return !String(b.id || '').match(/^(ol-|ia-|pg-|gb-|ab-|ws-|oa-|cr-|se-|doab-)/);
+      if (p === 'Local') return !String(b.id || '').match(/^(ol-|ia-|pg-|gb-|ab-|ws-|wc-|oa-|os-|otl-|eric-|cr-|se-|doab-)/);
       const src = `${b.contentSource || ''} ${b.source || ''}`.toLowerCase();
       return src.includes(p.toLowerCase());
     };

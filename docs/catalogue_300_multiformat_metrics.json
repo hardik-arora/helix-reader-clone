@@ -1,0 +1,100 @@
+{
+  "generatedAt": "2026-12-18T00:40:13.358Z",
+  "providerAudit": {
+    "OpenStax": {
+      "returned": 8,
+      "stats": {
+        "totalFound": 130,
+        "returnedCount": 8,
+        "latencyMs": 137,
+        "ok": true,
+        "hasMore": true,
+        "error": "",
+        "circuitOpen": false,
+        "fetchedAt": "2026-12-18T00:38:39.988Z"
+      },
+      "sample": "Additive Manufacturing Essentials"
+    },
+    "OpenTextbookLibrary": {
+      "returned": 10,
+      "stats": {
+        "totalFound": 2061,
+        "returnedCount": 10,
+        "latencyMs": 1755,
+        "ok": true,
+        "hasMore": true,
+        "error": "",
+        "circuitOpen": false,
+        "fetchedAt": "2026-12-18T00:38:42.336Z"
+      },
+      "sample": "Accounting in the Finance World"
+    },
+    "ERIC": {
+      "returned": 8,
+      "stats": {
+        "totalFound": 416,
+        "returnedCount": 8,
+        "latencyMs": 766,
+        "ok": true,
+        "hasMore": true,
+        "error": "",
+        "circuitOpen": false,
+        "fetchedAt": "2026-12-18T00:38:43.103Z"
+      },
+      "sample": "Mathematics, Education, and Philosophy: An International Perspective. Studies in Mathematics Education Series: 3."
+    },
+    "WikimediaCommons": {
+      "returned": 6,
+      "stats": {
+        "totalFound": 57978,
+        "returnedCount": 6,
+        "latencyMs": 963,
+        "ok": true,
+        "hasMore": true,
+        "error": "",
+        "circuitOpen": false,
+        "fetchedAt": "2026-12-18T00:38:44.168Z"
+      },
+      "pdfTitle": "Shakespeare - Julio Cezaro, 1906, Lambert",
+      "pdfOpenedInStudioReader": true,
+      "pdfPages": 1
+    },
+    "StandardEbooks": {
+      "returned": 6,
+      "stats": {
+        "totalFound": 6,
+        "returnedCount": 6,
+        "latencyMs": 281,
+        "ok": true,
+        "hasMore": false,
+        "error": "",
+        "circuitOpen": false,
+        "fetchedAt": "2026-12-18T00:38:48.126Z"
+      },
+      "sample": "Pride And Prejudice",
+      "chapters": 63,
+      "openedInReader": true,
+      "offlineSaved": true
+    }
+  },
+  "longBookTest": {
+    "title": "War and Peace",
+    "totalChapters": 370,
+    "chapter0Title": 0,
+    "chapterWords": 1969,
+    "startSample": "The Project Gutenberg Etext of War and Peace, by by Leo Tolstoy #9 in our series by Leo Tolstoy\n\nCopyright laws are chan",
+    "midSample": "On receiving news of Natasha's illness, the countess, though not quite well yet and still weak, went to Moscow with Pety",
+    "endSample": "From the time the law of Copernicus was discovered and proved, the mere recognition of the fact that it was not the sun ",
+    "startLen": 11873,
+    "midLen": 6676,
+    "endLen": 4948
+  },
+  "extra105Searches": {
+    "elapsedMs": 58390,
+    "totalQueries": 105,
+    "queriesWithHits": 105,
+    "uniqueDiscovered": 3159,
+    "zeroHitQueries": []
+  },
+  "consoleErrors": []
+}

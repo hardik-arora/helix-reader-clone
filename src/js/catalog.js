@@ -213,6 +213,8 @@
         book.gutenberg_id ||
         book.wikisourceTitle ||
         book.wikisource_title ||
+        book.remotePdfUrl ||
+        book.standardEbooksRepo ||
         (book.public_domain && (book.archiveId || book.archive_id))
       );
       if (!hasValidContentSource) {
@@ -395,6 +397,8 @@
       bundledChapters: Number(raw.bundledChapters || 0),
       contentSource,
       source: contentSource,
+      remotePdfUrl: String(raw.remotePdfUrl || '').trim(),
+      standardEbooksRepo: String(raw.standardEbooksRepo || '').trim(),
       copyrightStatus,
       copyrightScope,
       licenceInfo,
