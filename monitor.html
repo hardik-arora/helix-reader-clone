@@ -344,6 +344,7 @@
       let remoteEvents = [];
       let remoteError = '';
       let fbUnsub = null;
+      let wasAuthorized = false;
       let fbPresUnsub = null;
       let remotePresenceCount = 0;
       let lastCopiedEventJson = '';
@@ -647,17 +648,27 @@
         if (lockBtn) lockBtn.style.display = authorized ? 'inline-flex' : 'none';
 
         if (!authorized) {
+          const expiredTransition = wasAuthorized;
+          wasAuthorized = false;
           if (fbUnsub) { try { fbUnsub(); } catch (_) {} fbUnsub = null; }
           if (fbPresUnsub) { try { fbPresUnsub(); } catch (_) {} fbPresUnsub = null; }
           remoteEvents = [];
+          remotePresenceCount = 0;
+          streamSource = 'local';
+          const sel = document.getElementById('mon-source-select');
+          if (sel) sel.value = 'local';
           if (workEl) {
             ['mon-kpi-grid', 'mon-charts-grid', 'mon-provider-panel', 'mon-log-stream'].forEach((id) => {
               const el = document.getElementById(id);
               if (el) el.innerHTML = '';
             });
           }
+          if (expiredTransition && window.HelixFirebase && typeof window.HelixFirebase.exitDeveloperSession === 'function') {
+            window.HelixFirebase.exitDeveloperSession().catch(() => {});
+          }
           return;
         }
+        wasAuthorized = true;
 
         if (activeBadge && window.HelixFirebase) {
           const remMs = window.HelixFirebase.getDeveloperSessionRemainingMs();
@@ -1040,10 +1051,18 @@
       render();
       if (tel) {
         tel.subscribe(() => {
+          if (!isMonitorAuthorized()) {
+            if (wasAuthorized) render();
+            return;
+          }
           if (streaming && !paused) render();
         });
       }
       setInterval(() => {
+        if (!isMonitorAuthorized()) {
+          if (wasAuthorized) render();
+          return;
+        }
         if (streaming && !paused) render();
       }, 1500);
     })();

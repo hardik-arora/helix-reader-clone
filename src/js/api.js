@@ -1932,6 +1932,7 @@
     const chapters = [];
     let currentTitle = fallbackTitle || 'Opening Section';
     let buffer = [];
+    let accumulatedLen = 0;
 
     const flushChapter = () => {
       const body = buffer.join('\n').trim();
@@ -1942,17 +1943,18 @@
           .filter(Boolean);
         if (paragraphs.length > 0) chapters.push({ title: currentTitle, paragraphs });
         buffer = [];
+        accumulatedLen = 0;
       }
     };
 
     for (const line of lines) {
       const trimmed = line.trim();
-      const accumulatedLen = buffer.join('\n').trim().length;
       if (accumulatedLen >= 220 && trimmed.length > 0 && trimmed.length < 90 && headingRe.test(trimmed)) {
         flushChapter();
         currentTitle = trimmed;
       } else {
         buffer.push(line);
+        accumulatedLen += trimmed.length + (trimmed.length ? 1 : 0);
       }
     }
     const tailBody = buffer.join('\n').trim();
@@ -1999,11 +2001,15 @@
   async function fetchWikisourceSubpage(pageTitle, subLang = 'en') {
     const sub = WIKISOURCE_SUBDOMAINS.has(subLang) ? subLang : 'en';
     const url = `https://${sub}.wikisource.org/w/api.php?action=parse&page=${encodeURIComponent(pageTitle)}&redirects=1&prop=text&format=json&origin=*`;
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!data || !data.parse || !data.parse.text) return null;
-    return extractParagraphsFromWikisourceHtml(data.parse.text['*']);
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(5500) });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (!data || !data.parse || !data.parse.text) return null;
+      return extractParagraphsFromWikisourceHtml(data.parse.text['*']);
+    } catch (_) {
+      return null;
+    }
   }
 
   function verifyFullTextChapters(chapters) {
@@ -2149,38 +2155,48 @@
 
   async function fetchFromInternetArchive(archiveId, bookTitle, authorName = '', gutenbergId = null) {
     let targetId = archiveId;
-    if (!targetId && gutenbergId && bookTitle) {
-      try {
-        const shortTitle = String(bookTitle).split(/[:;(]/)[0].replace(/[^a-zA-Z0-9\s]/g, ' ').trim();
-        const cleanAuthor = String(authorName || '').split(',')[0].replace(/[^a-zA-Z0-9\s]/g, ' ').trim();
-        const pgQ = `collection:(gutenberg) AND title:(${shortTitle || bookTitle})${cleanAuthor && !/public domain/i.test(cleanAuthor) ? ` AND creator:(${cleanAuthor})` : ''}`;
-        const srRes = await fetch(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(pgQ)}&fl[]=identifier,title,creator&rows=5&output=json`, {
-          signal: AbortSignal.timeout(5000)
-        });
-        if (srRes.ok) {
-          const srData = await srRes.json();
-          const docs = (srData.response && srData.response.docs) || [];
-          const match = docs.find((d) => String(d.identifier || '').includes(String(gutenbergId))) || docs.find((d) => titleTokensMatch(d.title, bookTitle)) || docs[0];
-          if (match && match.identifier) targetId = match.identifier;
+    const fetchArchiveSearchJson = async (qUrl) => {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const srRes = await fetch(qUrl, { signal: AbortSignal.timeout(4800) });
+          if (srRes.status === 429 || srRes.status === 503) {
+            if (attempt === 0) {
+              await new Promise((r) => setTimeout(r, 1100));
+              continue;
+            }
+            return null;
+          }
+          if (!srRes.ok) return null;
+          return await srRes.json();
+        } catch (_) {
+          if (attempt === 0) await new Promise((r) => setTimeout(r, 400));
         }
-      } catch (_) {}
+      }
+      return null;
+    };
+    if (!targetId && gutenbergId && bookTitle) {
+      const shortTitle = String(bookTitle)
+        .split(/[:;(]/)[0]
+        .replace(/[,\s—-]+complete\b/gi, '')
+        .replace(/[^a-zA-Z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const cleanAuthor = String(authorName || '').split(',')[0].replace(/[^a-zA-Z0-9\s]/g, ' ').trim();
+      const pgQ = `collection:(gutenberg) AND title:(${shortTitle || bookTitle})${cleanAuthor && !/public domain/i.test(cleanAuthor) ? ` AND creator:(${cleanAuthor})` : ''}`;
+      const srData = await fetchArchiveSearchJson(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(pgQ)}&fl[]=identifier,title,creator&rows=5&output=json`);
+      const docs = (srData && srData.response && srData.response.docs) || [];
+      const match = docs.find((d) => String(d.identifier || '').includes(String(gutenbergId))) || docs.find((d) => titleTokensMatch(d.title, bookTitle)) || docs[0];
+      if (match && match.identifier) targetId = match.identifier;
     }
     if (!targetId && bookTitle) {
-      try {
-        const cleanTitle = String(bookTitle).replace(/[()":]/g, ' ').trim();
-        const cleanAuthor = String(authorName || '').split(',')[0].replace(/[()":]/g, ' ').trim();
-        const authorClause = cleanAuthor && !/unknown|contributor|public domain/i.test(cleanAuthor) ? ` AND creator:(${cleanAuthor})` : '';
-        const qStr = `title:(${cleanTitle}) AND mediatype:(texts)${authorClause} AND (collection:(gutenberg) OR year:[1000 TO 1927]) AND -access-restricted-item:true`;
-        const srRes = await fetch(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(qStr)}&fl[]=identifier,title,creator&rows=5&output=json`, {
-          signal: AbortSignal.timeout(5000)
-        });
-        if (srRes.ok) {
-          const srData = await srRes.json();
-          const docs = (srData.response && srData.response.docs) || [];
-          const matched = docs.find((d) => titleTokensMatch(d.title, bookTitle));
-          if (matched && matched.identifier) targetId = matched.identifier;
-        }
-      } catch (_) {}
+      const cleanTitle = String(bookTitle).replace(/[,\s—-]+complete\b/gi, '').replace(/[()":]/g, ' ').replace(/\s+/g, ' ').trim();
+      const cleanAuthor = String(authorName || '').split(',')[0].replace(/[()":]/g, ' ').trim();
+      const authorClause = cleanAuthor && !/unknown|contributor|public domain/i.test(cleanAuthor) ? ` AND creator:(${cleanAuthor})` : '';
+      const qStr = `title:(${cleanTitle}) AND mediatype:(texts)${authorClause} AND (collection:(gutenberg) OR year:[1000 TO 1927]) AND -access-restricted-item:true`;
+      const srData = await fetchArchiveSearchJson(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(qStr)}&fl[]=identifier,title,creator&rows=5&output=json`);
+      const docs = (srData && srData.response && srData.response.docs) || [];
+      const matched = docs.find((d) => titleTokensMatch(d.title, bookTitle));
+      if (matched && matched.identifier) targetId = matched.identifier;
     }
     if (!targetId) return null;
     try {
@@ -2188,7 +2204,7 @@
       if (!check.allowed || !check.fileName) return null;
 
       const txtRes = await fetch(`https://archive.org/download/${encodeURIComponent(targetId)}/${encodeURIComponent(check.fileName)}`, {
-        signal: AbortSignal.timeout(22000)
+        signal: AbortSignal.timeout(15000)
       });
       if (!txtRes.ok) return null;
       let rawText = '';
@@ -2486,9 +2502,13 @@
         return null;
       };
 
-      const firstPayload = preferArchiveFirst ? await tryArchive() : await tryWikisource();
+      const withBudget = (promise, ms) => Promise.race([
+        promise,
+        new Promise((resolve) => setTimeout(() => resolve(null), ms))
+      ]);
+      const firstPayload = await withBudget(preferArchiveFirst ? tryArchive() : tryWikisource(), 16000);
       if (firstPayload) return firstPayload;
-      const fallbackPayload = preferArchiveFirst ? await tryWikisource() : await tryArchive();
+      const fallbackPayload = await withBudget(preferArchiveFirst ? tryWikisource() : tryArchive(), 10000);
       if (fallbackPayload) return fallbackPayload;
     }
 

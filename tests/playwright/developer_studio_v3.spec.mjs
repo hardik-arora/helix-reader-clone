@@ -208,7 +208,11 @@ test.describe('Helix Reader V3 — Developer Studio, Real Auth UI & Live Observa
 
     // Exit Developer Mode revokes workspace & returns to gate
     await page.evaluate(() => {
-      window.HelixFirebase.isDeveloperAuthorized = () => false;
+      const origExit = window.HelixFirebase.exitDeveloperSession;
+      window.HelixFirebase.exitDeveloperSession = async (...args) => {
+        window.HelixFirebase.isDeveloperAuthorized = () => false;
+        if (typeof origExit === 'function') return origExit.apply(window.HelixFirebase, args);
+      };
     });
     await page.locator('#mon-lock-btn').click();
     await expect(page.locator('#mon-auth-gate')).toBeVisible();
