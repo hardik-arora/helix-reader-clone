@@ -753,21 +753,30 @@
     }
   }
 
-  // ── PDF.js Canvas Renderer ──
+  // ── PDF.js Canvas Renderer (Local IndexedDB OR Verified CORS Public-Domain PDFs) ──
   async function tryOpenPdfBinary(book) {
     try {
-      const fileRec = book._rawBuffer
-        ? { buffer: book._rawBuffer }
-        : await global.HelixStorage.getBookFile(book.id);
-      if (!fileRec || !fileRec.buffer) {
-        lastRenderError = 'PDF binary not found in local IndexedDB store';
+      let bufferData = null;
+      if (book._rawBuffer) {
+        bufferData = book._rawBuffer;
+      } else if (book._remotePdfUrl || book.remotePdfUrl) {
+        const pdfUrl = book._remotePdfUrl || book.remotePdfUrl;
+        const pdfRes = await fetch(pdfUrl);
+        if (!pdfRes.ok) throw new Error(`HTTP ${pdfRes.status}`);
+        bufferData = await pdfRes.arrayBuffer();
+      } else {
+        const fileRec = await global.HelixStorage.getBookFile(book.id);
+        bufferData = fileRec && fileRec.buffer ? fileRec.buffer : null;
+      }
+      if (!bufferData) {
+        lastRenderError = 'PDF binary not found in store or remote source';
         renderErrorCount++;
         return false;
       }
 
       const pdfjs = await global.HelixImporter.ensurePdfJsLoaded();
       activePdfDoc = await pdfjs.getDocument({
-        data: fileRec.buffer.slice(0),
+        data: bufferData.slice(0),
         isEvalSupported: false,
         disableAutoFetch: true,
         disableStream: true

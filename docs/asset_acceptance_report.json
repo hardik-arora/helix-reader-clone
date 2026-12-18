@@ -1,5 +1,5 @@
 {
-  "testedAt": "2026-12-18T00:07:25.260Z",
+  "testedAt": "2026-12-18T00:41:40.053Z",
   "subpathBaseUrl": "http://127.0.0.1:4173/helix-reader-clone/",
   "subpathFetchResults": [
     {
@@ -646,17 +646,27 @@
       "type": "Fetch"
     },
     {
+      "url": "https://commons.wikimedia.org/w/api.php?action=query&list=search&srnamespace=6&srsearch=filemime%3Apdf%20literature&srlimit=6&sroffset=0&format=json&origin=*",
+      "errorText": "net::ERR_ABORTED",
+      "type": "Fetch"
+    },
+    {
+      "url": "https://open.umn.edu/opentextbooks/textbooks.json?page=1",
+      "errorText": "net::ERR_ABORTED",
+      "type": "Fetch"
+    },
+    {
+      "url": "https://api.ies.ed.gov/eric/?search=literature%20AND%20e_fulltextauth%3A1%20AND%20publicationtype%3A(Books)&format=json&rows=8&start=0",
+      "errorText": "net::ERR_ABORTED",
+      "type": "Fetch"
+    },
+    {
       "url": "https://www.googleapis.com/books/v1/volumes?q=subject%3Aliterature&startIndex=0&maxResults=8&fields=totalItems,items(id,saleInfo(buyLink,saleability),accessInfo(viewability,publicDomain),volumeInfo(title,authors,publisher,categories,publishedDate,language,pageCount,description,industryIdentifiers,infoLink,imageLinks))",
       "errorText": "net::ERR_ABORTED",
       "type": "Fetch"
     },
     {
       "url": "https://itunes.apple.com/search?term=literature&media=ebook&limit=8",
-      "errorText": "net::ERR_ABORTED",
-      "type": "Fetch"
-    },
-    {
-      "url": "https://api.openalex.org/works?filter=type:book,is_oa:true&page=1&per-page=8",
       "errorText": "net::ERR_ABORTED",
       "type": "Fetch"
     },
