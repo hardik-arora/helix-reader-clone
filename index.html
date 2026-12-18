@@ -28,6 +28,7 @@
   <script src="src/js/importer.js" defer></script>
   <script src="src/js/reading_companion.js" defer></script>
   <script src="src/js/reading_recap.js" defer></script>
+  <script src="src/js/character_universe.js" defer></script>
   <script src="src/js/reader.js" defer></script>
   <script src="src/js/ai_tools.js" defer></script>
   <script src="src/js/copilot.js" defer></script>
@@ -886,6 +887,9 @@
             <button class="reader-btn" id="reader-recap-quick-btn" onclick="HelixReader.openRecap()" title="Spoiler-Free Reading Recap" aria-label="Open Spoiler-Free Reading Recap">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
             </button>
+            <button class="reader-btn" id="reader-universe-quick-btn" onclick="HelixReader.openCharacterUniverse()" title="Character Universe Network" aria-label="Open Interactive Character Universe">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="7" r="2.5"/><circle cx="18" cy="7" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.3 8 15.7 8"/><path d="M7.5 9.2 10.8 15.8"/><path d="M16.5 9.2 13.2 15.8"/></svg>
+            </button>
             <button class="reader-btn" onclick="HelixReader.toggleAudioBar()" title="Narration &amp; Soundscapes" aria-label="Open narration and soundscapes">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
             </button>
@@ -1325,6 +1329,16 @@
 <div class="modal-overlay" id="quick-preview-modal" onclick="HelixApp.closeQuickPreview()">
   <div class="modal-card" onclick="event.stopPropagation()" style="max-width:660px;" role="dialog" aria-modal="true" aria-labelledby="qp-modal-title">
     <div id="quick-preview-body"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="character-universe-modal" onclick="HelixCharacterUniverse.closeModal()">
+  <div class="modal-card cu-modal-card" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="cu-modal-title">
+    <div class="cu-modal-head">
+      <h3 id="cu-modal-title" style="margin:0; font-family:var(--heading-font); font-size:1.25rem;">Interactive Character Universe</h3>
+      <button type="button" class="reader-btn" id="cu-close-modal-btn" onclick="HelixCharacterUniverse.closeModal()" aria-label="Close Character Universe">✕</button>
+    </div>
+    <div id="character-universe-modal-body"></div>
   </div>
 </div>
 

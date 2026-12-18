@@ -364,10 +364,12 @@
   }
 
   function splitSentences(text) {
-    return String(text || '')
+    const masked = String(text || '')
       .replace(/\s+/g, ' ')
+      .replace(/\b(Mr|Mrs|Ms|Dr|St|Prof|Capt|Col|Gen|Lt|Sgt|Rev|Hon|Sr|Jr|Mt)\./g, '$1\u0000');
+    return masked
       .split(/(?<=[.!?])\s+(?=[A-Z0-9"“'‘(\[])/)
-      .map(s => s.trim())
+      .map(s => s.replace(/\u0000/g, '.').trim())
       .filter(Boolean);
   }
 
