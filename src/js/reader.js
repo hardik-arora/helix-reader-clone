@@ -17,6 +17,7 @@
   let activeAnchorBlockIdx = 0;
   let chapterPages = []; // Array of arrays of { idx, text, html? }
   let easyActiveIdx = 0;
+  let currentSessionState = null;
 
   // PDF State
   let activePdfDoc = null;
@@ -461,6 +462,44 @@
     return activeAnchorBlockIdx || 0;
   }
 
+  function captureFurthestVisibleBlockIdx() {
+    if (activeBook && activeBook.importFormat === 'pdf') return activePdfPage;
+    const ch = activePayload && activePayload.chapters && activePayload.chapters[activeChapterIdx];
+    const maxParaIdx = ch && Array.isArray(ch.paragraphs) ? Math.max(0, ch.paragraphs.length - 1) : 0;
+    const prefs = getPrefs();
+    if ((prefs.mode === 'paginated' || prefs.mode === 'double') && chapterPages.length > 0) {
+      const endPageIdx = isDoubleSpreadActive(prefs)
+        ? Math.min(chapterPages.length - 1, activePageIdx + 1)
+        : Math.min(chapterPages.length - 1, activePageIdx);
+      const endSlice = chapterPages[endPageIdx] || chapterPages[activePageIdx] || [];
+      if (endSlice.length) {
+        return Math.min(maxParaIdx, Math.max(0, endSlice[endSlice.length - 1].idx || 0));
+      }
+    }
+    if (prefs.easyMode) {
+      return Math.min(maxParaIdx, Math.max(0, easyActiveIdx || 0));
+    }
+
+    const nodes = document.querySelectorAll('#reader-content-text [data-block-idx]');
+    let maxVisible = -1;
+    let hasLayout = false;
+    const viewLimit = Math.max(220, (window.innerHeight || 900) - 12);
+    for (const n of nodes) {
+      const rect = n.getBoundingClientRect();
+      if (rect.height > 0) {
+        hasLayout = true;
+        if (rect.top <= viewLimit) {
+          const val = parseInt(n.dataset.blockIdx, 10);
+          if (!isNaN(val) && val > maxVisible) maxVisible = val;
+        }
+      }
+    }
+    if (hasLayout && maxVisible >= 0) {
+      return Math.min(maxParaIdx, maxVisible);
+    }
+    return Math.min(maxParaIdx, Math.max(0, activeAnchorBlockIdx || 0));
+  }
+
   function persistReadingLocation(pct) {
     if (!activeBook || !activePayload) return;
     const st = getState();
@@ -468,8 +507,43 @@
     if (!st.chapterIndex) st.chapterIndex = {};
     st.chapterIndex[activeBook.id] = activeChapterIdx;
 
+    const prevLoc = st.readingLocations[activeBook.id] || {};
+    const prevMap = (prevLoc.chapterMaxBlocks && typeof prevLoc.chapterMaxBlocks === 'object')
+      ? { ...prevLoc.chapterMaxBlocks }
+      : {};
+
     const blockIdx = captureVisibleBlockAnchor();
+    const furthestVisible = captureFurthestVisibleBlockIdx();
     activeAnchorBlockIdx = blockIdx;
+    const prevForCh = Number.isFinite(prevMap[String(activeChapterIdx)]) ? prevMap[String(activeChapterIdx)] : -1;
+    prevMap[String(activeChapterIdx)] = Math.max(prevForCh, furthestVisible);
+
+    // Keep chapterMaxBlocks bounded safely (<= 400 entries)
+    const mapKeys = Object.keys(prevMap);
+    if (mapKeys.length > 400) {
+      for (const k of mapKeys.slice(0, mapKeys.length - 400)) delete prevMap[k];
+    }
+
+    const nowIso = new Date().toISOString();
+    if (!currentSessionState || currentSessionState.bookId !== activeBook.id) {
+      currentSessionState = {
+        bookId: activeBook.id,
+        startedAt: nowIso,
+        startChapterIdx: activeChapterIdx,
+        startBlockIdx: blockIdx,
+        startPageIdx: activePageIdx,
+        endChapterIdx: activeChapterIdx,
+        endBlockIdx: furthestVisible,
+        endPageIdx: activePageIdx,
+        updatedAt: nowIso
+      };
+    } else {
+      currentSessionState.endChapterIdx = activeChapterIdx;
+      currentSessionState.endBlockIdx = Math.max(currentSessionState.endChapterIdx === activeChapterIdx ? (currentSessionState.endBlockIdx || 0) : 0, furthestVisible);
+      currentSessionState.endPageIdx = activePageIdx;
+      currentSessionState.updatedAt = nowIso;
+    }
+
     const ch = activePayload.chapters[activeChapterIdx] || {};
     const cfi = ch.cfiBase ? `${ch.cfiBase}/4/${(blockIdx + 1) * 2}` : '';
 
@@ -482,7 +556,10 @@
       cfi,
       pct,
       scrollY: Math.round(window.scrollY || 0),
-      updatedAt: new Date().toISOString()
+      chapterMaxBlocks: prevMap,
+      currentSession: { ...currentSessionState },
+      lastSession: prevLoc.lastSession || null,
+      updatedAt: nowIso
     };
     st.progress[activeBook.id] = pct;
     getApp().saveCurrentState();
@@ -650,6 +727,44 @@
     activePageIdx = savedLoc ? (savedLoc.pageIdx || 0) : 0;
     activePdfPage = savedLoc ? (savedLoc.pdfPage || 1) : 1;
     easyActiveIdx = savedLoc && getPrefs().easyMode ? (savedLoc.blockIdx || 0) : 0;
+
+    // Archive prior session if book is being reopened after closing or an idle gap
+    const nowIso = new Date().toISOString();
+    if (savedLoc) {
+      if (!st.readingLocations) st.readingLocations = {};
+      const prevCurr = savedLoc.currentSession;
+      if (prevCurr && (prevCurr.endedAt || (Date.now() - Date.parse(prevCurr.updatedAt || savedLoc.updatedAt || 0) > 15000))) {
+        savedLoc.lastSession = {
+          ...prevCurr,
+          endedAt: prevCurr.endedAt || prevCurr.updatedAt || savedLoc.updatedAt || nowIso
+        };
+      }
+      currentSessionState = {
+        bookId,
+        startedAt: nowIso,
+        startChapterIdx: activeChapterIdx,
+        startBlockIdx: activeAnchorBlockIdx,
+        startPageIdx: activePageIdx,
+        endChapterIdx: activeChapterIdx,
+        endBlockIdx: activeAnchorBlockIdx,
+        endPageIdx: activePageIdx,
+        updatedAt: nowIso
+      };
+      savedLoc.currentSession = { ...currentSessionState };
+      st.readingLocations[bookId] = savedLoc;
+    } else {
+      currentSessionState = {
+        bookId,
+        startedAt: nowIso,
+        startChapterIdx: activeChapterIdx,
+        startBlockIdx: activeAnchorBlockIdx,
+        startPageIdx: activePageIdx,
+        endChapterIdx: activeChapterIdx,
+        endBlockIdx: activeAnchorBlockIdx,
+        endPageIdx: activePageIdx,
+        updatedAt: nowIso
+      };
+    }
     app.saveCurrentState();
 
     document.body.classList.add('in-reader');
@@ -1182,6 +1297,13 @@
         await renderActiveChapter(false);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else if (activeChapterIdx < activePayload.chapters.length - 1) {
+        // Reaching the end of the current chapter marks its paragraphs fully accessed
+        const st = getState();
+        const chObj = activePayload.chapters[activeChapterIdx];
+        if (activeBook && st.readingLocations?.[activeBook.id] && chObj && Array.isArray(chObj.paragraphs)) {
+          if (!st.readingLocations[activeBook.id].chapterMaxBlocks) st.readingLocations[activeBook.id].chapterMaxBlocks = {};
+          st.readingLocations[activeBook.id].chapterMaxBlocks[String(activeChapterIdx)] = Math.max(0, chObj.paragraphs.length - 1);
+        }
         await goToChapter(activeChapterIdx + 1);
       }
     } else if (activeChapterIdx < activePayload.chapters.length - 1) {
@@ -1265,6 +1387,16 @@
     hideOpeningCurtain();
     clearTimeout(scrollPersistTimer);
     updateProgressPct(null, false);
+    if (activeBook && getState().readingLocations?.[activeBook.id]) {
+      const loc = getState().readingLocations[activeBook.id];
+      const endIso = new Date().toISOString();
+      if (currentSessionState && currentSessionState.bookId === activeBook.id) {
+        currentSessionState.endedAt = endIso;
+        loc.lastSession = { ...currentSessionState };
+        loc.currentSession = { ...currentSessionState };
+        getApp().saveCurrentState();
+      }
+    }
     stopAudio();
     closeAllDrawers();
     if (document.fullscreenElement && document.exitFullscreen) {
@@ -1474,7 +1606,7 @@
     const body = document.getElementById('reader-assist-body');
     const drawerEl = document.getElementById('reader-assist-drawer');
     if (!body || !activeBook || !activePayload) return;
-    if (drawerEl) drawerEl.classList.toggle('companion-wide', assistActiveTab === 'companion');
+    if (drawerEl) drawerEl.classList.toggle('companion-wide', assistActiveTab === 'companion' || assistActiveTab === 'recap');
     const ch = activePayload.chapters[activeChapterIdx] || { title: activeBook.title, paragraphs: [] };
     const paras = ch.paragraphs || [];
     const st = getState();
@@ -1483,7 +1615,8 @@
       { id: 'vocab', label: 'Vocab' },
       { id: 'characters', label: 'Characters' },
       { id: 'questions', label: 'Quiz & Study' },
-      { id: 'companion', label: 'AI Companion' }
+      { id: 'companion', label: 'AI Companion' },
+      { id: 'recap', label: 'Recap' }
     ];
 
     const navHtml = `
@@ -1571,6 +1704,13 @@
       const mount = document.getElementById('reader-companion-mount');
       if (mount && global.HelixReadingCompanion && typeof global.HelixReadingCompanion.renderPanel === 'function') {
         global.HelixReadingCompanion.renderPanel(mount, getCompanionContext());
+      }
+      return;
+    } else if (assistActiveTab === 'recap') {
+      body.innerHTML = navHtml + '<div id="reader-recap-mount"></div>';
+      const mount = document.getElementById('reader-recap-mount');
+      if (mount && global.HelixReadingRecap && typeof global.HelixReadingRecap.renderPanel === 'function') {
+        global.HelixReadingRecap.renderPanel(mount, getRecapContext());
       }
       return;
     }
@@ -2002,6 +2142,69 @@
       global.HelixReadingCompanion.setSelectionText(initialSelection.trim());
     }
     assistActiveTab = 'companion';
+    const target = document.getElementById('reader-assist-drawer');
+    if (target) {
+      closeAllDrawers();
+      target.classList.add('show');
+    }
+    renderAssistDrawer();
+  }
+
+  function getRecapContext() {
+    const rawChapters = (activePayload && Array.isArray(activePayload.chapters)) ? activePayload.chapters : [];
+    const safeIdx = Math.max(0, Math.min(Math.max(0, rawChapters.length - 1), activeChapterIdx));
+    const st = getState();
+    const loc = (activeBook && st.readingLocations && st.readingLocations[activeBook.id]) || {};
+    const maxBlocksMap = (loc.chapterMaxBlocks && typeof loc.chapterMaxBlocks === 'object') ? loc.chapterMaxBlocks : {};
+    const completedList = (st.readingStats && Array.isArray(st.readingStats.chaptersCompleted)) ? st.readingStats.chaptersCompleted : [];
+    const visibleEndBlock = captureFurthestVisibleBlockIdx();
+    const currentParas = (rawChapters[safeIdx] && Array.isArray(rawChapters[safeIdx].paragraphs)) ? rawChapters[safeIdx].paragraphs : [];
+    const currentMaxBlock = currentParas.length > 0
+      ? Math.min(currentParas.length - 1, Math.max(0, Number.isFinite(maxBlocksMap[String(safeIdx)]) ? maxBlocksMap[String(safeIdx)] : visibleEndBlock, visibleEndBlock))
+      : -1;
+
+    // Strictly slice chapters to accessed boundaries: NEVER expose unread chapters or unread tail paragraphs in the active chapter
+    const accessedChapters = rawChapters.map((ch, idx) => {
+      const title = ch?.title || `Chapter ${idx + 1}`;
+      const paras = Array.isArray(ch?.paragraphs) ? ch.paragraphs : [];
+      if (idx > safeIdx) {
+        return { title, paragraphs: [], accessedCount: 0, totalCount: paras.length };
+      }
+      if (idx === safeIdx) {
+        const sliced = currentMaxBlock >= 0 ? paras.slice(0, currentMaxBlock + 1) : [];
+        return { title, paragraphs: sliced, accessedCount: sliced.length, totalCount: paras.length };
+      }
+      const isCompleted = activeBook && completedList.includes(`${activeBook.id}::${idx}`);
+      const recordedMax = maxBlocksMap[String(idx)];
+      if (!isCompleted && Number.isFinite(recordedMax) && recordedMax >= 0 && recordedMax < paras.length - 1) {
+        const sliced = paras.slice(0, recordedMax + 1);
+        return { title, paragraphs: sliced, accessedCount: sliced.length, totalCount: paras.length };
+      }
+      return { title, paragraphs: paras, accessedCount: paras.length, totalCount: paras.length };
+    });
+
+    return {
+      book: activeBook,
+      chapters: accessedChapters,
+      chapterIdx: safeIdx,
+      totalChapters: rawChapters.length,
+      currentChapterMaxBlockIdx: currentMaxBlock,
+      currentChapterTotalParagraphs: currentParas.length,
+      chapterMaxBlocks: { ...maxBlocksMap, [String(safeIdx)]: currentMaxBlock },
+      activePageIdx,
+      totalDisplayPages: chapterPages.length,
+      pdfPage: activePdfPage,
+      isPdf: Boolean(activePdfDoc),
+      pct: loc.pct || (activeBook && st.progress && st.progress[activeBook.id]) || 0,
+      lastSession: loc.lastSession || null,
+      currentSession: currentSessionState || loc.currentSession || null,
+      lastReadAt: loc.updatedAt || null
+    };
+  }
+
+  function openRecap() {
+    if (!activeBook || !activePayload) return;
+    assistActiveTab = 'recap';
     const target = document.getElementById('reader-assist-drawer');
     if (target) {
       closeAllDrawers();
@@ -2711,8 +2914,10 @@
     defineSelection,
     explainSelection,
     openCompanion,
+    openRecap,
     jumpToCitation,
     getCompanionContext,
+    getRecapContext,
     hideDictPopup,
     savePopupVocab,
     speakPopupWord,

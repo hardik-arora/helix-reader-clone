@@ -1676,6 +1676,27 @@
     renderPanel,
     setSelectionText,
     clearHistory,
-    detectChromeOnDeviceAI
+    detectChromeOnDeviceAI,
+    helpers: {
+      escapeHtml,
+      normalizeToken,
+      stemWord,
+      tokenize,
+      splitSentences,
+      trimQuote,
+      STOPWORDS,
+      NON_SPOILER_PROPER_NOUNS,
+      LITERARY_LEXICON,
+      UI_I18N,
+      findGlossaryMatches,
+      findHistoricalMatches,
+      detectLiteraryDevices,
+      getStoredConfig,
+      hasPrivateCloudConsent,
+      isCloudAllowedForBook,
+      tryChromeAISynthesis,
+      tryGeminiBYOKSynthesis,
+      translateExtractiveResultIfOnline
+    }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -27,6 +27,7 @@
   <script src="src/js/api.js" defer></script>
   <script src="src/js/importer.js" defer></script>
   <script src="src/js/reading_companion.js" defer></script>
+  <script src="src/js/reading_recap.js" defer></script>
   <script src="src/js/reader.js" defer></script>
   <script src="src/js/ai_tools.js" defer></script>
   <script src="src/js/copilot.js" defer></script>
@@ -881,6 +882,9 @@
             </button>
             <button class="reader-btn" onclick="HelixReader.toggleDrawer('reader-assist-drawer')" title="Reading Companion (Summary, Vocab, Characters, Quiz)" aria-label="Open Study Companion">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.9 4.5L18.5 9l-4.6 1.5L12 15l-1.9-4.5L5.5 9l4.6-1.5Z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9Z"/></svg>
+            </button>
+            <button class="reader-btn" id="reader-recap-quick-btn" onclick="HelixReader.openRecap()" title="Spoiler-Free Reading Recap" aria-label="Open Spoiler-Free Reading Recap">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
             </button>
             <button class="reader-btn" onclick="HelixReader.toggleAudioBar()" title="Narration &amp; Soundscapes" aria-label="Open narration and soundscapes">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
