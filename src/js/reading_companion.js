@@ -1149,10 +1149,13 @@
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
         signal: ctrl ? ctrl.signal : undefined,
         body: JSON.stringify({
           contents: [{ parts: [{ text: promptText }] }],
@@ -1160,7 +1163,7 @@
         })
       });
       if (!res.ok) {
-        const errTxt = await res.text().catch(() => '');
+        const errTxt = (await res.text().catch(() => '')).replace(/(AIza[A-Za-z0-9_-]+|key=[^&\s]+)/gi, '[REDACTED]');
         throw new Error(`Gemini API HTTP ${res.status}${errTxt ? ': ' + errTxt.slice(0, 120) : ''}`);
       }
       const data = await res.json();
@@ -1494,7 +1497,7 @@
               <br><strong>Optional Free Gemini Key:</strong> Kept strictly in <code>sessionStorage</code> for this tab only—never stored in repo, localStorage, or telemetry.
             </p>
             <div style="display:flex;gap:0.4rem;align-items:center;">
-              <input type="password" id="companion-gemini-key-input" value="${escapeHtml(safeSessionGet(SESSION_GEMINI_KEY, ''))}" placeholder="Optional AIza... free-tier Gemini key" style="flex:1;padding:0.35rem 0.5rem;font-size:0.78rem;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);" />
+              <input type="password" id="companion-gemini-key-input" value="" autocomplete="off" placeholder="${cfg.hasGeminiKey ? 'Session key active (leave empty + Save to clear)' : 'Optional AIza... free-tier Gemini key'}" style="flex:1;padding:0.35rem 0.5rem;font-size:0.78rem;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);" />
               <button type="button" class="btn-secondary btn-sm" id="companion-save-key-btn" style="padding:0.32rem 0.6rem;font-size:0.76rem;">Save</button>
             </div>
             <label style="display:flex;gap:0.4rem;align-items:flex-start;font-size:0.74rem;margin-top:0.45rem;cursor:pointer;">

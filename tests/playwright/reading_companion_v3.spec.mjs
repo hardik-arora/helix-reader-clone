@@ -224,10 +224,15 @@ test.describe('Helix Reader V3 — Phase 2 AI Reading Companion Verification (55
     await page.setViewportSize({ width: 1440, height: 900 });
     await enterStudioAsGuest(page);
 
+    let capturedGeminiReq = null;
     // Mock Gemini 429 error to test browser-level API failure graceful handling
-    await page.route('https://generativelanguage.googleapis.com/**', (route) =>
-      route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: { message: 'Quota exceeded in test' } }) })
-    );
+    await page.route('https://generativelanguage.googleapis.com/**', (route) => {
+      capturedGeminiReq = {
+        url: route.request().url(),
+        hasHeaderKey: Boolean(route.request().headers()['x-goog-api-key'])
+      };
+      return route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: { message: 'Quota exceeded in test' } }) });
+    });
 
     await page.evaluate(async () => {
       await window.HelixReader.openBook('RES-FIC-0020');
@@ -282,8 +287,23 @@ test.describe('Helix Reader V3 — Phase 2 AI Reading Companion Verification (55
     await expect(page.locator('#companion-thread .companion-fallback-note').first()).toContainText('429');
     await expect(page.locator('#companion-thread .companion-engine-badge').first()).toContainText('AI Fallback');
 
-    const localStorageLeak = await page.evaluate(() => JSON.stringify(window.localStorage).includes('AIzaTestFakeSessionKey'));
-    expect(localStorageLeak).toBe(false);
+    const securityAudit = await page.evaluate(() => {
+      const ls = JSON.stringify(window.localStorage);
+      const domVal = document.getElementById('companion-gemini-key-input')?.getAttribute('value') || '';
+      const telem = window.HelixTelemetry?.getEvents ? JSON.stringify(window.HelixTelemetry.getEvents()) : '';
+      return {
+        localStorageLeak: ls.includes('AIzaTestFakeSessionKey'),
+        domAttrLeak: domVal.includes('AIzaTestFakeSessionKey'),
+        telemetryLeak: telem.includes('AIzaTestFakeSessionKey') || telem.includes('Netherfield') || telem.includes('Bingley')
+      };
+    });
+    expect(capturedGeminiReq).not.toBeNull();
+    expect(capturedGeminiReq.url.includes('AIza')).toBe(false);
+    expect(capturedGeminiReq.url.includes('key=')).toBe(false);
+    expect(capturedGeminiReq.hasHeaderKey).toBe(true);
+    expect(securityAudit.localStorageLeak).toBe(false);
+    expect(securityAudit.domAttrLeak).toBe(false);
+    expect(securityAudit.telemetryLeak).toBe(false);
 
     // Desktop geometry: companion drawer does not overflow viewport horizontally
     const desktopMetrics = await page.evaluate(() => {
