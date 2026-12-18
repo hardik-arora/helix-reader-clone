@@ -1,5 +1,5 @@
 {
-  "testedAt": "2026-12-18T00:41:40.053Z",
+  "testedAt": "2026-12-18T01:24:36.230Z",
   "subpathBaseUrl": "http://127.0.0.1:4173/helix-reader-clone/",
   "subpathFetchResults": [
     {
@@ -631,49 +631,259 @@
   "cdpLocalFailures": [],
   "externalCorsBlocked": [
     {
-      "url": "https://en.wikisource.org/w/api.php?action=query&list=search&srsearch=literature&srlimit=8&sroffset=0&format=json&origin=*",
+      "url": "https://raw.githubusercontent.com/standardebooks/marcus-aurelius_meditations_george-long/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/laozi_tao-te-ching_james-legge/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/anton-chekhov_short-fiction_constance-garnett/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/f-scott-fitzgerald_the-great-gatsby/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/philip-k-dick_short-fiction/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/jane-austen_pride-and-prejudice/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/henry-david-thoreau_walden/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/mary-shelley_frankenstein/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/hermann-hesse_siddhartha_various-translators/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/lewis-carroll_alices-adventures-in-wonderland_john-tenniel/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://openlibrary.org/search.json?q=subject%3Aliterature&page=2&limit=16&fields=key,title,author_name,publisher,first_publish_year,cover_i,isbn,edition_key,subject,ia,public_scan_b,ebook_access,number_of_pages_median,language,place",
       "errorText": "net::ERR_ABORTED",
       "type": "Fetch"
     },
     {
-      "url": "https://openlibrary.org/search.json?q=subject%3Aliterature&page=1&limit=16&fields=key,title,author_name,publisher,first_publish_year,cover_i,isbn,edition_key,subject,ia,public_scan_b,ebook_access,number_of_pages_median,language,place",
+      "url": "https://raw.githubusercontent.com/standardebooks/karl-marx_friedrich-engels_the-communist-manifesto_samuel-moore/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/edwin-a-abbott_flatland/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/fyodor-dostoevsky_the-idiot_eva-m-martin/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/mark-twain_the-adventures-of-huckleberry-finn/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/robert-louis-stevenson_treasure-island/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/a-a-milne_winnie-the-pooh/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/charles-babbage_passages-from-the-life-of-a-philosopher/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/h-g-wells_the-war-of-the-worlds/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/george-macdonald_the-princess-and-the-goblin/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/upton-sinclair_the-jungle/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/rudolph-erich-raspe_the-surprising-adventures-of-baron-munchausen/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/jack-london_white-fang/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/lord-dunsany_the-gods-of-pegana/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/leo-tolstoy_a-confession_aylmer-maude/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/oscar-wilde_the-importance-of-being-earnest/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/anthony-hope_the-prisoner-of-zenda/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/emily-bronte_wuthering-heights/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/john-bunyan_the-pilgrims-progress/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/mark-twain_roughing-it/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/thomas-de-quincey_suspiria-de-profundis/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://openlibrary.org/search.json?q=zzznonexistentbook999&page=1&limit=16&fields=key,title,author_name,publisher,first_publish_year,cover_i,isbn,edition_key,subject,ia,public_scan_b,ebook_access,number_of_pages_median,language,place",
       "errorText": "net::ERR_ABORTED",
       "type": "Fetch"
     },
     {
-      "url": "https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads&start_index=1",
+      "url": "https://www.gutenberg.org/ebooks/search.opds/?query=zzznonexistentbook999&start_index=1",
       "errorText": "net::ERR_ABORTED",
       "type": "Fetch"
     },
     {
-      "url": "https://commons.wikimedia.org/w/api.php?action=query&list=search&srnamespace=6&srsearch=filemime%3Apdf%20literature&srlimit=6&sroffset=0&format=json&origin=*",
+      "url": "https://api.ies.ed.gov/eric/?search=zzznonexistentbook999%20AND%20e_fulltextauth%3A1%20AND%20publicationtype%3A(Books)&format=json&rows=8&start=0",
       "errorText": "net::ERR_ABORTED",
       "type": "Fetch"
     },
     {
-      "url": "https://open.umn.edu/opentextbooks/textbooks.json?page=1",
+      "url": "https://api.crossref.org/works?query=zzznonexistentbook999&filter=type:book,type:monograph&rows=8&offset=0",
       "errorText": "net::ERR_ABORTED",
       "type": "Fetch"
     },
     {
-      "url": "https://api.ies.ed.gov/eric/?search=literature%20AND%20e_fulltextauth%3A1%20AND%20publicationtype%3A(Books)&format=json&rows=8&start=0",
-      "errorText": "net::ERR_ABORTED",
-      "type": "Fetch"
+      "url": "https://raw.githubusercontent.com/standardebooks/sun-tzu_the-art-of-war_lionel-giles/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
     },
     {
-      "url": "https://www.googleapis.com/books/v1/volumes?q=subject%3Aliterature&startIndex=0&maxResults=8&fields=totalItems,items(id,saleInfo(buyLink,saleability),accessInfo(viewability,publicDomain),volumeInfo(title,authors,publisher,categories,publishedDate,language,pageCount,description,industryIdentifiers,infoLink,imageLinks))",
-      "errorText": "net::ERR_ABORTED",
-      "type": "Fetch"
+      "url": "https://raw.githubusercontent.com/standardebooks/seneca_dialogues_aubrey-stewart/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
     },
     {
-      "url": "https://itunes.apple.com/search?term=literature&media=ebook&limit=8",
-      "errorText": "net::ERR_ABORTED",
-      "type": "Fetch"
+      "url": "https://raw.githubusercontent.com/standardebooks/james-joyce_dubliners/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
     },
     {
-      "url": "https://api.crossref.org/works?filter=type:book,type:monograph&rows=8&offset=0",
-      "errorText": "net::ERR_ABORTED",
-      "type": "Fetch"
+      "url": "https://raw.githubusercontent.com/standardebooks/miguel-de-cervantes-saavedra_don-quixote_john-ormsby/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/bram-stoker_dracula/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/herman-melville_moby-dick/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/john-stuart-mill_on-liberty/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/friedrich-nietzsche_beyond-good-and-evil_helen-zimmern/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/robert-w-chambers_the-king-in-yellow/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/edgar-allan-poe_short-fiction/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/robert-louis-stevenson_the-strange-case-of-dr-jekyll-and-mr-hyde/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/plato_dialogues_benjamin-jowett/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/leo-tolstoy_the-kingdom-of-god-is-within-you_leo-wiener/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/h-g-wells_the-time-machine/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/niccolo-machiavelli_the-prince_w-k-marriott/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standardebooks/alexandre-dumas_the-count-of-monte-cristo_chapman-and-hall/master/src/epub/images/cover.jpg",
+      "errorText": "net::ERR_BLOCKED_BY_ORB",
+      "type": "Image"
     }
   ]
 }

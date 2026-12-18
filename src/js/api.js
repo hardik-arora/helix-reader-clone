@@ -9,8 +9,10 @@
   const { sanitizeUrl } = global.HelixSecurity;
 
   const remoteSearchCache = new Map();
+  const inflightSearchMap = new Map();
   const sessionBookTextCache = new Map();
   const suggestionCache = new Map();
+  const preloadedCoverUrls = new Set();
   let lastProviderStats = {};
   const providerWindows = new Map();
   const providerCircuits = new Map();
@@ -141,6 +143,43 @@
     return Object.values(lastProviderStats).some((s) => s && s.ok && s.hasMore);
   }
 
+  function isSlowConnection() {
+    try {
+      const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      if (!conn) return false;
+      return Boolean(conn.saveData || (conn.effectiveType && /2g/.test(conn.effectiveType)));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function preloadBookCovers(books, maxCovers = 16) {
+    if (!Array.isArray(books) || !books.length || isSlowConnection() || isSimulatedOffline()) return;
+    if (!global.HelixCoverResolver || typeof global.HelixCoverResolver.getImmediateCoverDescriptor !== 'function') return;
+    const urls = [];
+    for (const b of books) {
+      if (!b || urls.length >= maxCovers) break;
+      const desc = global.HelixCoverResolver.getImmediateCoverDescriptor(b, 'M');
+      const u = desc && desc.url;
+      if (u && u.startsWith('http') && !preloadedCoverUrls.has(u)) {
+        preloadedCoverUrls.add(u);
+        if (preloadedCoverUrls.size > 1200) preloadedCoverUrls.clear();
+        urls.push(u);
+      }
+    }
+    if (!urls.length) return;
+    let idx = 0;
+    const pump = () => {
+      if (idx >= urls.length) return;
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = img.onerror = () => setTimeout(pump, 40);
+      img.src = urls[idx++];
+    };
+    const workers = Math.min(3, urls.length);
+    for (let w = 0; w < workers; w++) setTimeout(pump, w * 50);
+  }
+
   async function trackedFetch(provider, url, options = {}) {
     if (isSimulatedOffline()) {
       recordProviderCall(provider, { ok: false, latencyMs: 0, error: 'Simulated offline mode' });
@@ -157,7 +196,13 @@
     }
     const start = performance.now();
     try {
-      const res = await fetch(url, options);
+      let res = await fetch(url, options);
+      if (!res.ok && (res.status === 502 || res.status === 503 || res.status === 504) && !options._retried && !(options.signal && options.signal.aborted)) {
+        await new Promise((r) => setTimeout(r, 450));
+        if (!(options.signal && options.signal.aborted)) {
+          res = await fetch(url, { ...options, _retried: true });
+        }
+      }
       const latencyMs = Math.round(performance.now() - start);
       const rateLimitInfo = res.headers ? (res.headers.get('x-ratelimit-remaining') || res.headers.get('retry-after') || '') : '';
       if (res.status === 401 || res.status === 403) {
@@ -176,6 +221,9 @@
     } catch (err) {
       const latencyMs = Math.round(performance.now() - start);
       if (!err || err.name !== 'AbortError') {
+        if (/Failed to fetch|NetworkError|Load failed/i.test((err && err.message) || '')) {
+          tripCircuit(provider, 'Network / CORS cooldown', 180000);
+        }
         recordProviderCall(provider, {
           ok: false,
           latencyMs,
@@ -1127,7 +1175,7 @@
       const offset = Math.max(0, (Math.max(1, page) - 1) * rows);
       const qTerm = parsed.isbn || parsed.cleanTerm || (options.genre && options.genre !== 'All' ? options.genre : '');
       const qParam = !qTerm
-        ? ''
+        ? 'query=book&'
         : (parsed.cleanTerm && parsed.field === 'author'
           ? `query.author=${encodeURIComponent(qTerm)}&`
           : (parsed.cleanTerm && parsed.field === 'title' ? `query.title=${encodeURIComponent(qTerm)}&` : `query=${encodeURIComponent(qTerm)}&`));
@@ -1570,16 +1618,50 @@
     const availOpt = String(options.availability || 'All');
     if (availOpt === 'imported') return [];
 
-    const cacheKey = `${cleanQ.toLowerCase()}::bm=${browseMode ? 1 : 0}::f=${parsed.field}::p${page}::${providerFilter}::${langOpt.toLowerCase()}::y=${yearRange}::g=${genreOpt.toLowerCase()}::c=${countryOpt.toLowerCase()}::av=${availOpt.toLowerCase()}`;
+    const cacheKey = `${cleanQ.toLowerCase()}::bm=${browseMode ? 1 : 0}::f=${parsed.field}::p${page}::${providerFilter}::${langOpt.toLowerCase()}::y=${yearRange.toLowerCase()}::g=${genreOpt.toLowerCase()}::c=${countryOpt.toLowerCase()}::av=${availOpt.toLowerCase()}`;
 
-    if (remoteSearchCache.has(cacheKey)) {
+    if (!options.forceRefresh && remoteSearchCache.has(cacheKey)) {
       const cached = remoteSearchCache.get(cacheKey);
       const tel = getTelemetry();
       if (tel) {
         tel.recordSearchExecution(Object.keys(lastProviderStats).length || 5, cached.length, cleanQ.split(/\s+/).length, 1);
       }
       if (typeof onPartial === 'function') onPartial(cached);
+      setTimeout(() => preloadBookCovers(cached, 12), 40);
       return cached;
+    }
+
+    if (!options.forceRefresh && inflightSearchMap.has(cacheKey)) {
+      const shared = await inflightSearchMap.get(cacheKey);
+      if (typeof onPartial === 'function' && Array.isArray(shared) && shared.length > 0) {
+        onPartial(shared);
+      }
+      return shared;
+    }
+
+    if (!options.forceRefresh && global.HelixStorage && typeof global.HelixStorage.getCatalogCache === 'function') {
+      const dbCached = await global.HelixStorage.getCatalogCache(cacheKey);
+      if (dbCached && Array.isArray(dbCached.books) && dbCached.books.length > 0) {
+        remoteSearchCache.set(cacheKey, dbCached.books);
+        if (dbCached.providerStats && Object.keys(dbCached.providerStats).length) {
+          lastProviderStats = { ...lastProviderStats, ...dbCached.providerStats };
+        }
+        if (typeof onPartial === 'function') onPartial([...dbCached.books], { fromCache: true, stale: !dbCached.isFresh });
+        setTimeout(() => preloadBookCovers(dbCached.books, 14), 50);
+        if (dbCached.isFresh || isSimulatedOffline() || options.skipBackgroundRefresh) {
+          return dbCached.books;
+        }
+        // Silently refresh outdated IndexedDB records in the background without wiping visible UI
+        setTimeout(() => {
+          searchGlobalCatalog(
+            query,
+            undefined,
+            (fresh) => { if (typeof onPartial === 'function') onPartial(fresh, { refreshed: true }); },
+            { ...options, forceRefresh: true, skipBackgroundRefresh: true, _background: true }
+          ).catch(() => {});
+        }, 250);
+        return dbCached.books;
+      }
     }
 
     const searchStart = performance.now();
@@ -1634,6 +1716,17 @@
       if (added) {
         combined.sort((a, b) => (b._searchScore || 0) - (a._searchScore || 0));
         if (typeof onPartial === 'function') onPartial([...combined]);
+        if (combined.length >= 12 && global.HelixStorage && typeof global.HelixStorage.saveCatalogCache === 'function') {
+          clearTimeout(mergeAndNotify._idbTimer);
+          mergeAndNotify._idbTimer = setTimeout(() => {
+            global.HelixStorage.saveCatalogCache(cacheKey, {
+              books: combined,
+              providerStats: getLastProviderStats(),
+              hasMore: true,
+              page
+            }).catch(() => {});
+          }, 180);
+        }
       }
     };
 
@@ -1670,16 +1763,51 @@
       tasks.push(searchDoabBooks(parsed, signal).then(mergeAndNotify));
     }
 
-    await Promise.allSettled(tasks);
+    const taskPromise = (async () => {
+      await Promise.allSettled(tasks);
 
-    const searchDurationMs = Math.round(performance.now() - searchStart);
-    const tel = getTelemetry();
-    if (tel) {
-      tel.recordSearchExecution(tasks.length, combined.length, cleanQ.split(/\s+/).filter(Boolean).length, searchDurationMs);
+      const searchDurationMs = Math.round(performance.now() - searchStart);
+      const tel = getTelemetry();
+      if (tel) {
+        tel.recordSearchExecution(tasks.length, combined.length, cleanQ.split(/\s+/).filter(Boolean).length, searchDurationMs);
+      }
+
+      if (combined.length > 0) {
+        clearTimeout(mergeAndNotify._idbTimer);
+        remoteSearchCache.set(cacheKey, combined);
+        if (global.HelixStorage && typeof global.HelixStorage.saveCatalogCache === 'function') {
+          global.HelixStorage.saveCatalogCache(cacheKey, {
+            books: combined,
+            providerStats: getLastProviderStats(),
+            hasMore: getLastSearchHasMore(),
+            page
+          }).catch(() => {});
+        }
+        setTimeout(() => preloadBookCovers(combined, options._background ? 10 : 18), 60);
+      }
+      return combined;
+    })();
+
+    inflightSearchMap.set(cacheKey, taskPromise);
+    try {
+      return await taskPromise;
+    } finally {
+      if (inflightSearchMap.get(cacheKey) === taskPromise) {
+        inflightSearchMap.delete(cacheKey);
+      }
     }
+  }
 
-    if (combined.length > 0) remoteSearchCache.set(cacheKey, combined);
-    return combined;
+  async function prefetchCatalogPage(query, options = {}) {
+    if (isSimulatedOffline() || (isSlowConnection() && !options.allowOnSlow)) return [];
+    try {
+      return await searchGlobalCatalog(query || '', options.signal, options.onPartial || null, {
+        ...options,
+        _background: true
+      });
+    } catch (_) {
+      return [];
+    }
   }
 
   async function fetchSearchSuggestions(query, signal) {
@@ -1905,15 +2033,18 @@
       }
 
       if (subpages.length > 0) {
+        const probeCount = Math.min(4, subpages.length);
         const fetched = await Promise.all(
-          subpages.slice(0, 2).map(async (subTitle) => {
+          subpages.slice(0, probeCount).map(async (subTitle) => {
             const paras = await fetchWikisourceSubpage(subTitle, sub);
             if (!paras || paras.length === 0) return null;
+            const totalTextLen = paras.reduce((acc, p) => acc + String(p || '').trim().length, 0);
+            if (totalTextLen < 60 && paras.length <= 2) return null;
             return { title: subTitle.split('/').slice(1).join(' · ') || subTitle, paragraphs: paras, wikisourcePage: subTitle, wikisourceLang: sub };
           })
         );
         const chapters = fetched.filter(Boolean);
-        for (const remTitle of subpages.slice(2)) {
+        for (const remTitle of subpages.slice(probeCount)) {
           chapters.push({ title: remTitle.split('/').slice(1).join(' · ') || remTitle, paragraphs: null, wikisourcePage: remTitle, wikisourceLang: sub });
         }
         if (verifyFullTextChapters(chapters)) {
@@ -2682,6 +2813,8 @@
     onCoverLoad,
     onCoverError,
     searchGlobalCatalog,
+    prefetchCatalogPage,
+    preloadBookCovers,
     fetchSearchSuggestions,
     suggestSpellCorrection,
     parseSearchQuery,

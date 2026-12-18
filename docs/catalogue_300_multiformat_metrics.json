@@ -1,17 +1,17 @@
 {
-  "generatedAt": "2026-12-18T00:40:13.358Z",
+  "generatedAt": "2026-12-18T01:27:24.525Z",
   "providerAudit": {
     "OpenStax": {
       "returned": 8,
       "stats": {
         "totalFound": 130,
         "returnedCount": 8,
-        "latencyMs": 137,
+        "latencyMs": 61,
         "ok": true,
         "hasMore": true,
         "error": "",
         "circuitOpen": false,
-        "fetchedAt": "2026-12-18T00:38:39.988Z"
+        "fetchedAt": "2026-12-18T01:25:24.024Z"
       },
       "sample": "Additive Manufacturing Essentials"
     },
@@ -20,12 +20,12 @@
       "stats": {
         "totalFound": 2061,
         "returnedCount": 10,
-        "latencyMs": 1755,
+        "latencyMs": 2562,
         "ok": true,
         "hasMore": true,
         "error": "",
         "circuitOpen": false,
-        "fetchedAt": "2026-12-18T00:38:42.336Z"
+        "fetchedAt": "2026-12-18T01:25:27.461Z"
       },
       "sample": "Accounting in the Finance World"
     },
@@ -34,26 +34,26 @@
       "stats": {
         "totalFound": 416,
         "returnedCount": 8,
-        "latencyMs": 766,
+        "latencyMs": 630,
         "ok": true,
         "hasMore": true,
         "error": "",
         "circuitOpen": false,
-        "fetchedAt": "2026-12-18T00:38:43.103Z"
+        "fetchedAt": "2026-12-18T01:25:28.102Z"
       },
       "sample": "Mathematics, Education, and Philosophy: An International Perspective. Studies in Mathematics Education Series: 3."
     },
     "WikimediaCommons": {
       "returned": 6,
       "stats": {
-        "totalFound": 57978,
+        "totalFound": 398014,
         "returnedCount": 6,
-        "latencyMs": 963,
+        "latencyMs": 552,
         "ok": true,
         "hasMore": true,
         "error": "",
         "circuitOpen": false,
-        "fetchedAt": "2026-12-18T00:38:44.168Z"
+        "fetchedAt": "2026-12-18T01:25:31.393Z"
       },
       "pdfTitle": "Shakespeare - Julio Cezaro, 1906, Lambert",
       "pdfOpenedInStudioReader": true,
@@ -64,12 +64,12 @@
       "stats": {
         "totalFound": 6,
         "returnedCount": 6,
-        "latencyMs": 281,
+        "latencyMs": 619,
         "ok": true,
         "hasMore": false,
         "error": "",
         "circuitOpen": false,
-        "fetchedAt": "2026-12-18T00:38:48.126Z"
+        "fetchedAt": "2026-12-18T01:25:33.223Z"
       },
       "sample": "Pride And Prejudice",
       "chapters": 63,
@@ -90,10 +90,10 @@
     "endLen": 4948
   },
   "extra105Searches": {
-    "elapsedMs": 58390,
+    "elapsedMs": 83358,
     "totalQueries": 105,
     "queriesWithHits": 105,
-    "uniqueDiscovered": 3159,
+    "uniqueDiscovered": 2846,
     "zeroHitQueries": []
   },
   "consoleErrors": []

@@ -1,0 +1,39 @@
+{
+  "generatedAt": "2026-12-18T01:25:16.286Z",
+  "preBrowseState": {
+    "currentPage": "home",
+    "preloadedRamCount": 43,
+    "uniqueIdCount": 43,
+    "idbCount": 34,
+    "idbMaxPage": 1
+  },
+  "immediateBrowse": {
+    "renderedCards": 36,
+    "loadMoreBtnCount": 0,
+    "pagerBtns": 0,
+    "heading": "Global Catalog & Curated Collection (111 works loaded)",
+    "hasMore": true
+  },
+  "afterScrollState": {
+    "domCards": 60,
+    "chunks": 8,
+    "ramCount": 241,
+    "uniqueCount": 241,
+    "globalPage": 2
+  },
+  "postReload": {
+    "ramCount": 241,
+    "uniqueIds": 241,
+    "domCards": 60,
+    "loadMoreBtnCount": 0
+  },
+  "philCount": 36,
+  "mobileMetrics": {
+    "docWidth": 390,
+    "innerWidth": 390,
+    "overflowX": false,
+    "cards": 60,
+    "manualBtns": 0
+  },
+  "consoleErrors": []
+}
