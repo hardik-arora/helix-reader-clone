@@ -29,6 +29,7 @@ helix-reader-clone/
 │       ├── reading_companion.js# Phase 2 Book-Aware AI Reading Companion (spoiler-safe, BM25 + optional BYOK/Chrome AI)
 │       ├── reading_recap.js    # Phase 3 Spoiler-Free Reading Recaps (accessedRanges session & progress tracking)
 │       ├── character_universe.js# Phase 4 Interactive Character Universe (Canvas network, aliases, relations, Accessible List)
+│       ├── story_timeline.js   # Phase 5 Interactive Story Timelines (grounded events, chronology, flashbacks, locations)
 │       ├── api.js              # Federated adapters (OL, IA, PG OPDS/Gutendex, Wikimedia PDF, Standard Ebooks CC0, OpenStax, OTL, ERIC, HathiTrust, Wikisource, OpenAlex, Crossref, Apple/Google Books), prefetch & deduplication
 │       ├── importer.js         # EPUB (zip bomb guarded, embedded images/CSS), PDF (PDF.js), HTML, MD, TXT importer
 │       ├── reader.js           # Paginated & continuous reader, remote/local PDF.js canvas, HUD diagnostics, TOC, highlights, notes, bookmarks, TTS
