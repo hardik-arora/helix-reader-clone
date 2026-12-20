@@ -32,6 +32,7 @@
   <script src="src/js/story_timeline.js" defer></script>
   <script src="src/js/universal_translator.js" defer></script>
   <script src="src/js/immersive_environments.js" defer></script>
+  <script src="src/js/audiobook_player.js" defer></script>
   <script src="src/js/reader.js" defer></script>
   <script src="src/js/ai_tools.js" defer></script>
   <script src="src/js/copilot.js" defer></script>
@@ -910,6 +911,9 @@
             <button class="reader-btn" onclick="HelixReader.toggleAudioBar()" title="Narration &amp; Soundscapes" aria-label="Open narration and soundscapes">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
             </button>
+            <button class="reader-btn" id="reader-audiobook-quick-btn" onclick="HelixAudiobook.openModal()" title="Intelligent Audiobook Player" aria-label="Open Intelligent Audiobook Player">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+            </button>
             <button class="reader-btn" onclick="HelixReader.toggleFontConfig()" title="Typography &amp; Surface" aria-label="Typography and reading theme settings">Aa</button>
             <button class="reader-btn" onclick="HelixTools.openCitationModal()" title="Cite" aria-label="Academic citation generator">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
@@ -1376,6 +1380,29 @@
       <button type="button" class="reader-btn" id="ie-close-modal-btn" onclick="HelixImmersive.closeModal()" aria-label="Close Immersive Environments">✕</button>
     </div>
     <div id="immersive-env-modal-body"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="audiobook-player-modal" onclick="HelixAudiobook.closeModal()">
+  <div class="modal-card ab-modal-card" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="ab-modal-title">
+    <div class="ab-modal-head">
+      <h3 id="ab-modal-title" style="margin:0; font-family:var(--heading-font); font-size:1.25rem;">Intelligent Audiobook Studio</h3>
+      <button type="button" class="reader-btn" id="ab-close-modal-btn" onclick="HelixAudiobook.closeModal()" aria-label="Close Audiobook Player">✕</button>
+    </div>
+    <div id="audiobook-player-modal-body"></div>
+  </div>
+</div>
+
+<div class="ab-mini-player" id="audiobook-mini-player" style="display:none;" role="region" aria-label="Audiobook Mini Player">
+  <div class="ab-mini-info" onclick="HelixAudiobook.openModal()" style="cursor:pointer;">
+    <strong id="ab-mini-title">Audiobook</strong>
+    <span id="ab-mini-sub">Ready</span>
+  </div>
+  <div class="ab-mini-actions">
+    <button type="button" onclick="HelixAudiobook.skipSeconds(-15)" aria-label="Skip back 15 seconds">-15s</button>
+    <button type="button" id="ab-mini-play-btn" onclick="HelixAudiobook.togglePlayPause()" aria-label="Play or pause audiobook">▶</button>
+    <button type="button" onclick="HelixAudiobook.skipSeconds(15)" aria-label="Skip forward 15 seconds">+15s</button>
+    <button type="button" onclick="HelixAudiobook.stopAllNarration()" aria-label="Stop audiobook">✕</button>
   </div>
 </div>
 

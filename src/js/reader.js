@@ -2799,9 +2799,13 @@
 
     if (!isAudioPlaying || activeSpokenIndex >= spokenParagraphs.length) {
       const shouldStopAtChapter = sleepAtChapterEnd;
+      const autoAdvance = global.HelixAudiobook ? global.HelixAudiobook.getState().autoAdvanceChapter : false;
+      const reachedEnd = isAudioPlaying && activeSpokenIndex >= spokenParagraphs.length;
       stopAudio();
-      if (!shouldStopAtChapter && activePayload && activeChapterIdx < activePayload.chapters.length - 1) {
-        // Optional end-of-chapter auto-stop honored cleanly
+      if (reachedEnd && !shouldStopAtChapter && autoAdvance && activePayload && activeChapterIdx < activePayload.chapters.length - 1) {
+        goToChapter(activeChapterIdx + 1).then(() => {
+          if (activeBook) startAudio();
+        });
       }
       return;
     }
@@ -2815,10 +2819,22 @@
         activeAnchorBlockIdx = bIdx;
         updateProgressPct();
       }
+      if (activeBook && global.HelixAudiobook) {
+        global.HelixAudiobook.saveListeningPosition(activeBook.id, {
+          sourceMode: 'synthetic',
+          chapterIdx: activeChapterIdx,
+          paraIdx: item.idx,
+          speed: audioSpeed,
+          lang: selectedAudioLang,
+          voiceUri: selectedVoiceUri
+        });
+        global.HelixAudiobook.updateMiniPlayerUI();
+      }
     }
 
     const utter = new SpeechSynthesisUtterance(item.text);
     utter.rate = audioSpeed;
+    utter.volume = global.HelixAudiobook ? global.HelixAudiobook.getState().volume : 1;
     utter.lang = selectedAudioLang;
     loadVoices();
     if (selectedVoiceUri && selectedVoiceUri !== 'auto') {
@@ -2860,6 +2876,10 @@
       ttsSynth.pause();
       isAudioPaused = true;
       togglePlayPauseUI(false);
+      if (global.HelixAudiobook) {
+        global.HelixAudiobook.applyAmbientDucking(false);
+        global.HelixAudiobook.updateMiniPlayerUI();
+      }
     }
   }
 
@@ -2871,6 +2891,64 @@
     document.querySelectorAll('.speaking-para').forEach((el) => el.classList.remove('speaking-para'));
     document.querySelectorAll('.speaking-word').forEach((el) => el.classList.remove('speaking-word'));
     togglePlayPauseUI(false);
+    if (global.HelixAudiobook) {
+      global.HelixAudiobook.applyAmbientDucking(false);
+      global.HelixAudiobook.updateMiniPlayerUI();
+    }
+  }
+
+  function skipSyntheticSeconds(deltaSec) {
+    if (spokenParagraphs.length === 0) spokenParagraphs = collectSpokenParagraphs();
+    if (!spokenParagraphs.length) return;
+    const targetWords = Math.round(Math.abs(deltaSec) * 2.6 * (audioSpeed || 1));
+    let acc = 0;
+    let idx = activeSpokenIndex;
+    const step = deltaSec >= 0 ? 1 : -1;
+    while (idx + step >= 0 && idx + step < spokenParagraphs.length && acc < targetWords) {
+      idx += step;
+      acc += (spokenParagraphs[idx].text || '').split(/\s+/).length;
+    }
+    if (idx === activeSpokenIndex && idx + step >= 0 && idx + step < spokenParagraphs.length) {
+      idx += step;
+    }
+    activeSpokenIndex = Math.max(0, Math.min(spokenParagraphs.length - 1, idx));
+    if (isAudioPlaying && ttsSynth) {
+      ttsSynth.cancel();
+      speakNextParagraph();
+    }
+  }
+
+  function listenFromParagraph(paraIdx) {
+    spokenParagraphs = collectSpokenParagraphs();
+    if (!spokenParagraphs.length) return;
+    const found = spokenParagraphs.findIndex((p) => {
+      const b = parseInt(p.el?.dataset?.blockIdx || String(p.idx), 10);
+      return b === paraIdx || p.idx === paraIdx;
+    });
+    activeSpokenIndex = found >= 0 ? found : 0;
+    isAudioPaused = false;
+    if (ttsSynth) ttsSynth.cancel();
+    isAudioPlaying = true;
+    togglePlayPauseUI(true);
+    speakNextParagraph();
+  }
+
+  function getAudiobookState() {
+    return {
+      book: activeBook,
+      isFullText: Boolean(activePayload && activePayload.isFullText),
+      chapterIdx: activeChapterIdx,
+      totalChapters: (activePayload && activePayload.chapters && activePayload.chapters.length) || 0,
+      chapterTitle: (activePayload && activePayload.chapters && activePayload.chapters[activeChapterIdx] && activePayload.chapters[activeChapterIdx].title) || '',
+      chapters: (activePayload && activePayload.chapters) || [],
+      isAudioPlaying,
+      isAudioPaused,
+      activeSpokenIndex,
+      totalSpokenParagraphs: spokenParagraphs.length,
+      audioSpeed,
+      selectedAudioLang,
+      selectedVoiceUri
+    };
   }
 
   function togglePlayPauseUI(playing) {
@@ -3186,6 +3264,9 @@
     startAudio,
     pauseAudio,
     stopAudio,
+    skipSyntheticSeconds,
+    listenFromParagraph,
+    getAudiobookState,
     prevAudioParagraph,
     nextAudioParagraph,
     changeAudioSpeed,

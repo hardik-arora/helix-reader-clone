@@ -5,7 +5,7 @@
    ========================================================================== */
 'use strict';
 
-const CACHE_NAME = 'helix-reader-clone-shell-v30';
+const CACHE_NAME = 'helix-reader-clone-shell-v31';
 
 const CORE_ASSETS = [
   './',
@@ -63,6 +63,7 @@ const CORE_ASSETS = [
   './src/js/story_timeline.js',
   './src/js/universal_translator.js',
   './src/js/immersive_environments.js',
+  './src/js/audiobook_player.js',
   './src/js/reader.js',
   './src/js/ai_tools.js',
   './src/js/copilot.js',
