@@ -7,11 +7,15 @@
 
   const DB_NAME = 'HelixReaderV2DB';
   const DB_VERSION = 4;
+  const TRANS_DB_NAME = 'HelixReaderTranslationsDB';
+  const TRANS_DB_VERSION = 1;
   const STORE_TEXTS = 'bookTexts';
   const STORE_CUSTOM = 'customBooks';
   const STORE_COVERS = 'coverCache';
   const STORE_FILES = 'bookFiles';
   const STORE_CATALOG = 'catalogCache';
+  const STORE_TRANSLATIONS = 'translationCache';
+  const TRANSLATION_MAX_ENTRIES = 2500;
   const COVER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
   const CATALOG_FRESH_MS = 60 * 60 * 1000; // 1 hour fresh window before silent background refresh
   const CATALOG_EXPIRE_MS = 7 * 24 * 60 * 60 * 1000; // Prune after 7 days
@@ -549,6 +553,122 @@
     return { books, maxPage, hasStale, hasMore, providerStats };
   }
 
+  let transDbPromise = null;
+  function openTransDb() {
+    if (!('indexedDB' in window)) return Promise.resolve(null);
+    if (transDbPromise) return transDbPromise;
+    transDbPromise = new Promise((resolve) => {
+      try {
+        const req = window.indexedDB.open(TRANS_DB_NAME, TRANS_DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(STORE_TRANSLATIONS)) {
+            db.createObjectStore(STORE_TRANSLATIONS, { keyPath: 'key' });
+          }
+        };
+        req.onsuccess = (e) => resolve(e.target.result);
+        req.onerror = () => resolve(null);
+      } catch (_) {
+        resolve(null);
+      }
+    });
+    return transDbPromise;
+  }
+
+  async function transIdbOp(mode, fn) {
+    const db = await openTransDb();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_TRANSLATIONS, mode);
+        fn(tx, resolve);
+      } catch (_) {
+        resolve(null);
+      }
+    });
+  }
+
+  async function getTranslationCache(key) {
+    if (!key) return null;
+    return transIdbOp('readonly', (tx, resolve) => {
+      const req = tx.objectStore(STORE_TRANSLATIONS).get(String(key));
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  }
+
+  async function getAllTranslations() {
+    const res = await transIdbOp('readonly', (tx, resolve) => {
+      const req = tx.objectStore(STORE_TRANSLATIONS).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => resolve([]);
+    });
+    return Array.isArray(res) ? res : [];
+  }
+
+  async function saveTranslationCache(record) {
+    if (!record || !record.key) return false;
+    await transIdbOp('readwrite', (tx, resolve) => {
+      tx.objectStore(STORE_TRANSLATIONS).put({
+        ...record,
+        key: String(record.key),
+        updatedAt: record.updatedAt || Date.now()
+      });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+    const all = await getAllTranslations();
+    if (all.length > TRANSLATION_MAX_ENTRIES) {
+      all.sort((a, b) => Number(a.updatedAt || 0) - Number(b.updatedAt || 0));
+      const excess = all.length - TRANSLATION_MAX_ENTRIES;
+      await transIdbOp('readwrite', (tx, resolve) => {
+        const store = tx.objectStore(STORE_TRANSLATIONS);
+        for (let i = 0; i < excess; i++) {
+          if (all[i] && all[i].key) store.delete(all[i].key);
+        }
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      });
+    }
+    return true;
+  }
+
+  async function getChapterTranslationMap(bookId, chapterIdx, targetLang) {
+    const all = await getAllTranslations();
+    const map = {};
+    const prefix = `${bookId}|${chapterIdx}|`;
+    const suffix = `|${targetLang}`;
+    for (const r of all) {
+      if (r && typeof r.key === 'string' && r.key.startsWith(prefix) && r.key.endsWith(suffix)) {
+        map[Number(r.paraIdx)] = r;
+      }
+    }
+    return map;
+  }
+
+  async function clearTranslationCache(bookId) {
+    const all = await getAllTranslations();
+    let removed = 0;
+    await transIdbOp('readwrite', (tx, resolve) => {
+      const store = tx.objectStore(STORE_TRANSLATIONS);
+      for (const r of all) {
+        if (!bookId || r.bookId === bookId || String(r.key || '').startsWith(`${bookId}|`)) {
+          store.delete(r.key);
+          removed += 1;
+        }
+      }
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+    return removed;
+  }
+
+  async function getTranslationCacheStats() {
+    const all = await getAllTranslations();
+    const totalBytes = all.reduce((acc, r) => acc + String(r.translatedText || '').length * 2, 0);
+    return { entries: all.length, approxBytes: totalBytes };
+  }
+
   global.HelixStorage = {
     STATE_SCHEMA_VERSION,
     safeStore,
@@ -577,6 +697,11 @@
     saveCachedCover,
     getCatalogCache,
     saveCatalogCache,
-    getCachedBrowseSnapshot
+    getCachedBrowseSnapshot,
+    getTranslationCache,
+    saveTranslationCache,
+    getChapterTranslationMap,
+    clearTranslationCache,
+    getTranslationCacheStats
   };
 })(window);
