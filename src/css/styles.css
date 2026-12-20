@@ -7370,5 +7370,314 @@ body:not(.reader-open) .status-tag.preview {
   }
 }
 
+/* ==========================================================================
+   Phase 7: Cinematic Immersive Reading Environments
+   ========================================================================== */
+.reader-immersive-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.ie-bg-image {
+  position: absolute;
+  inset: -24px;
+  background-size: cover;
+  background-position: center;
+  transition: opacity 0.45s ease, filter 0.35s ease;
+  will-change: transform, opacity;
+}
+
+.ie-bg-scrim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(6, 14, 10, 0.25) 0%, rgba(5, 11, 8, 0.65) 100%);
+  transition: background 0.35s ease;
+}
+
+.ie-bg-scrim[data-atmosphere="day"] {
+  background: radial-gradient(circle at center, rgba(250, 246, 238, 0.12) 0%, rgba(18, 28, 22, 0.38) 100%);
+}
+
+.ie-bg-scrim[data-atmosphere="night"] {
+  background: radial-gradient(circle at center, rgba(4, 9, 7, 0.45) 0%, rgba(2, 6, 4, 0.82) 100%);
+}
+
+.ie-particle-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+#reader-page.is-immersive-active .reader-shell {
+  background: transparent;
+}
+
+#reader-page.is-immersive-active .reader-nav,
+#reader-page.is-immersive-active .reader-paper,
+#reader-page.is-immersive-active .reader-content-area,
+#reader-page.is-immersive-active #reader-content-text,
+#reader-page.is-immersive-active .reader-pager-bar {
+  position: relative;
+  z-index: 2;
+}
+
+#reader-page.is-immersive-focus .ie-bg-scrim {
+  background: rgba(4, 9, 7, 0.86);
+}
+
+.ie-modal-card {
+  width: min(1140px, 95vw);
+  max-width: 1140px;
+  max-height: 92vh;
+  overflow-y: auto;
+  background: linear-gradient(160deg, #0b1c15 0%, #07130e 100%);
+  color: #edf5ef;
+  border: 1px solid rgba(197, 160, 101, 0.35);
+  padding: 1.15rem 1.25rem;
+}
+
+.ie-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(197, 160, 101, 0.2);
+  padding-bottom: 0.65rem;
+  margin-bottom: 0.85rem;
+}
+
+.ie-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.ie-top-controls,
+.ie-audio-bar,
+.ie-rec-strip {
+  border: 1px solid rgba(197, 160, 101, 0.22);
+  border-radius: 10px;
+  background: rgba(11, 27, 20, 0.85);
+  padding: 0.7rem 0.85rem;
+}
+
+.ie-toggle-group {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.55rem;
+}
+
+.ie-switch,
+.ie-mini-chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.ie-sliders-row {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+  font-size: 0.76rem;
+}
+
+.ie-sliders-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.ie-select {
+  padding: 0.3rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid rgba(197, 160, 101, 0.3);
+  background: rgba(8, 20, 15, 0.9);
+  color: inherit;
+  font-size: 0.76rem;
+}
+
+.ie-audio-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.ie-audio-left {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+}
+
+.ie-vol-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.76rem;
+}
+
+.ie-section-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #f5c469;
+  margin-bottom: 0.45rem;
+}
+
+.ie-rec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.55rem;
+}
+
+.ie-rec-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  text-align: left;
+  padding: 0.45rem;
+  border-radius: 8px;
+  border: 1px solid rgba(197, 160, 101, 0.25);
+  background: rgba(255, 255, 255, 0.03);
+  color: inherit;
+  cursor: pointer;
+}
+
+.ie-rec-chip.active {
+  border-color: #34d399;
+  background: rgba(52, 211, 153, 0.14);
+}
+
+.ie-rec-chip img {
+  width: 58px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.ie-rec-chip strong {
+  display: block;
+  font-size: 0.78rem;
+}
+
+.ie-rec-chip span {
+  display: block;
+  font-size: 0.69rem;
+  opacity: 0.76;
+}
+
+.ie-cat-tabs {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.ie-cat-btn {
+  font-size: 0.74rem;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid rgba(197, 160, 101, 0.28);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ie-cat-btn.active {
+  background: rgba(52, 211, 153, 0.2);
+  border-color: #34d399;
+  font-weight: 700;
+}
+
+.ie-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.75rem;
+}
+
+.ie-env-card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  border: 1px solid rgba(197, 160, 101, 0.26);
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(11, 27, 20, 0.92);
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+
+.ie-env-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(197, 160, 101, 0.65);
+}
+
+.ie-env-card.is-selected {
+  border-color: #34d399;
+  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.35);
+}
+
+.ie-card-thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background-size: cover;
+  background-position: center;
+  background-color: #0b1c15;
+}
+
+.ie-card-badge {
+  position: absolute;
+  left: 0.45rem;
+  bottom: 0.4rem;
+  font-size: 0.64rem;
+  padding: 0.12rem 0.4rem;
+  border-radius: 999px;
+  background: rgba(5, 13, 9, 0.8);
+  border: 1px solid rgba(197, 160, 101, 0.35);
+}
+
+.ie-card-body {
+  padding: 0.55rem 0.65rem;
+}
+
+.ie-card-body strong {
+  display: block;
+  font-size: 0.82rem;
+  margin-bottom: 0.18rem;
+}
+
+.ie-card-body span {
+  display: block;
+  font-size: 0.72rem;
+  opacity: 0.78;
+  line-height: 1.4;
+}
+
+@media (max-width: 768px) {
+  .ie-modal-card {
+    width: 96vw;
+    max-width: 96vw;
+    padding: 0.75rem;
+  }
+  .ie-gallery-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+}
+
 
 
