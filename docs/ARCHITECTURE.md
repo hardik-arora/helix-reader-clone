@@ -31,6 +31,7 @@ helix-reader-clone/
 │       ├── character_universe.js# Phase 4 Interactive Character Universe (Canvas network, aliases, relations, Accessible List)
 │       ├── story_timeline.js   # Phase 5 Interactive Story Timelines (grounded events, chronology, flashbacks, locations)
 │       ├── universal_translator.js# Phase 6 Universal Language Reader (23 languages, RTL, local/MyMemory cascade, IDB cache)
+│       ├── immersive_environments.js# Phase 7 Cinematic Immersive Environments (15 WebP scenes, particles, Web Audio)
 │       ├── api.js              # Federated adapters (OL, IA, PG OPDS/Gutendex, Wikimedia PDF, Standard Ebooks CC0, OpenStax, OTL, ERIC, HathiTrust, Wikisource, OpenAlex, Crossref, Apple/Google Books), prefetch & deduplication
 │       ├── importer.js         # EPUB (zip bomb guarded, embedded images/CSS), PDF (PDF.js), HTML, MD, TXT importer
 │       ├── reader.js           # Paginated & continuous reader, remote/local PDF.js canvas, HUD diagnostics, TOC, highlights, notes, bookmarks, TTS

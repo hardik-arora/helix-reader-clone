@@ -31,6 +31,7 @@
   <script src="src/js/character_universe.js" defer></script>
   <script src="src/js/story_timeline.js" defer></script>
   <script src="src/js/universal_translator.js" defer></script>
+  <script src="src/js/immersive_environments.js" defer></script>
   <script src="src/js/reader.js" defer></script>
   <script src="src/js/ai_tools.js" defer></script>
   <script src="src/js/copilot.js" defer></script>
@@ -845,6 +846,11 @@
     <section id="reader-page" class="page">
       <div id="reader-shell" class="reader-shell">
         <div class="reader-env-backdrop" id="reader-env-backdrop" aria-hidden="true"></div>
+        <div class="reader-immersive-backdrop" id="reader-immersive-backdrop" aria-hidden="true" style="display:none;">
+          <div class="ie-bg-image" id="ie-bg-image"></div>
+          <div class="ie-bg-scrim" id="ie-bg-scrim"></div>
+          <canvas class="ie-particle-canvas" id="ie-particle-canvas"></canvas>
+        </div>
         <div class="reader-opening-curtain" id="reader-opening-curtain" aria-hidden="true">
           <div class="reader-opening-card">
             <img id="reader-curtain-cover" class="reader-opening-cover" src="" alt="" />
@@ -897,6 +903,9 @@
             </button>
             <button class="reader-btn" id="reader-translate-quick-btn" onclick="HelixReader.openTranslator()" title="Universal Language Reader" aria-label="Open Universal Language Reader">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>
+            </button>
+            <button class="reader-btn" id="reader-immersive-quick-btn" onclick="HelixReader.openImmersiveEnvironments()" title="Cinematic Immersive Environments" aria-label="Open Cinematic Immersive Environments">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18 9 11l4 5 3-4 4 6Z"/><circle cx="8" cy="7" r="2"/></svg>
             </button>
             <button class="reader-btn" onclick="HelixReader.toggleAudioBar()" title="Narration &amp; Soundscapes" aria-label="Open narration and soundscapes">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
@@ -1357,6 +1366,16 @@
       <button type="button" class="reader-btn" id="st-close-modal-btn" onclick="HelixStoryTimeline.closeModal()" aria-label="Close Story Timeline">✕</button>
     </div>
     <div id="story-timeline-modal-body"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="immersive-env-modal" onclick="HelixImmersive.closeModal()">
+  <div class="modal-card ie-modal-card" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="ie-modal-title">
+    <div class="ie-modal-head">
+      <h3 id="ie-modal-title" style="margin:0; font-family:var(--heading-font); font-size:1.25rem;">Cinematic Immersive Environments</h3>
+      <button type="button" class="reader-btn" id="ie-close-modal-btn" onclick="HelixImmersive.closeModal()" aria-label="Close Immersive Environments">✕</button>
+    </div>
+    <div id="immersive-env-modal-body"></div>
   </div>
 </div>
 

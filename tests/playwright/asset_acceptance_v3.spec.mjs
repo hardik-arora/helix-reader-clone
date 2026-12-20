@@ -6,14 +6,20 @@ const REPO_ROOT = process.cwd();
 
 function listDiskAssets() {
   const results = [];
-  for (const dir of ['images', 'textures', 'models']) {
-    const absDir = path.join(REPO_ROOT, 'src', 'assets', dir);
+  const walk = (absDir, relPrefix, dir) => {
     for (const name of fs.readdirSync(absDir).sort()) {
       if (name.endsWith('.md')) continue;
-      const rel = `src/assets/${dir}/${name}`;
-      const stat = fs.statSync(path.join(absDir, name));
-      results.push({ rel, name, dir, bytes: stat.size });
+      const absPath = path.join(absDir, name);
+      const stat = fs.statSync(absPath);
+      if (stat.isDirectory()) {
+        walk(absPath, `${relPrefix}/${name}`, dir);
+      } else {
+        results.push({ rel: `${relPrefix}/${name}`, name, dir, bytes: stat.size });
+      }
     }
+  };
+  for (const dir of ['images', 'textures', 'models']) {
+    walk(path.join(REPO_ROOT, 'src', 'assets', dir), `src/assets/${dir}`, dir);
   }
   results.push({
     rel: 'data/world_land_paths.json',

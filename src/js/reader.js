@@ -1498,6 +1498,9 @@
       }
     }
     stopAudio();
+    if (global.HelixImmersive && typeof global.HelixImmersive.cleanupOnReaderClose === 'function') {
+      global.HelixImmersive.cleanupOnReaderClose();
+    }
     closeAllDrawers();
     if (document.fullscreenElement && document.exitFullscreen) {
       document.exitFullscreen().catch(() => {});
@@ -2426,6 +2429,11 @@
     await renderActiveChapter(true);
   }
 
+  function openImmersiveEnvironments() {
+    if (!activeBook || !activePayload || !global.HelixImmersive) return;
+    global.HelixImmersive.openModal(getRecapContext());
+  }
+
   function explainSelection() {
     const sel = String(lastSelectionText || (global.getSelection ? global.getSelection().toString() : '') || '').trim();
     const toolbar = document.getElementById('text-highlight-toolbar');
@@ -3136,6 +3144,7 @@
     openStoryTimeline,
     openTranslator,
     refreshTranslationView,
+    openImmersiveEnvironments,
     jumpToCitation,
     getCompanionContext,
     getRecapContext,
