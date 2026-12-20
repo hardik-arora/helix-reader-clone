@@ -944,7 +944,10 @@
             <h4 style="margin:0.3rem 0 0.1rem; font-size:1rem;">${h.escapeHtml(node.name)}</h4>
             ${node.aliases.length ? `<div style="font-size:0.75rem; opacity:0.8;">Also referred to as: <strong>${h.escapeHtml(node.aliases.join(', '))}</strong></div>` : ''}
           </div>
-          <button type="button" class="btn-secondary btn-sm cu-ask-ai-char" data-name="${h.escapeHtml(node.name)}" style="font-size:0.72rem; padding:0.25rem 0.55rem;">Ask AI Companion</button>
+          <div style="display:flex; gap:0.35rem; flex-wrap:wrap; justify-content:flex-end;">
+            <button type="button" class="btn-secondary btn-sm cu-open-timeline-char" data-name="${h.escapeHtml(node.name)}" style="font-size:0.72rem; padding:0.25rem 0.55rem;">Timeline Events</button>
+            <button type="button" class="btn-secondary btn-sm cu-ask-ai-char" data-name="${h.escapeHtml(node.name)}" style="font-size:0.72rem; padding:0.25rem 0.55rem;">Ask AI Companion</button>
+          </div>
         </div>
 
         <p style="font-size:0.8rem; line-height:1.5; margin:0.45rem 0;">${h.escapeHtml(node.description)}</p>
@@ -1222,6 +1225,15 @@
           refreshInspectorAndFrame();
         });
       }
+      scopeRoot.querySelectorAll('.cu-open-timeline-char').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const name = btn.dataset.name;
+          closeModal();
+          if (global.HelixStoryTimeline && typeof global.HelixStoryTimeline.openModal === 'function') {
+            global.HelixStoryTimeline.openModal(ctx, { charFilter: name, preserveFilters: true });
+          }
+        });
+      });
       scopeRoot.querySelectorAll('.cu-ask-ai-char').forEach(btn => {
         btn.addEventListener('click', () => {
           const name = btn.dataset.name;
@@ -1340,7 +1352,7 @@
     }
   }
 
-  function openModal(ctx) {
+  function openModal(ctx, opts = {}) {
     const modal = document.getElementById('character-universe-modal');
     const body = document.getElementById('character-universe-modal-body');
     if (!modal || !body) return;
@@ -1349,6 +1361,18 @@
     const liveCtx = ctx || (global.HelixReader && typeof global.HelixReader.getRecapContext === 'function' ? global.HelixReader.getRecapContext() : {});
     modal.classList.add('show');
     renderStage(body, liveCtx, { compact: false });
+    if (opts && opts.selectedName && uiState.network && Array.isArray(uiState.network.nodes)) {
+      const targetLow = String(opts.selectedName).trim().toLowerCase();
+      const found = uiState.network.nodes.find((n) =>
+        String(n.name || '').toLowerCase() === targetLow ||
+        (Array.isArray(n.aliases) && n.aliases.some((a) => String(a || '').toLowerCase() === targetLow))
+      );
+      if (found) {
+        uiState.selectedNodeId = found.id;
+        uiState.selectedEdgeId = null;
+        renderStage(body, liveCtx, { compact: false });
+      }
+    }
   }
 
   function closeModal() {

@@ -29,6 +29,7 @@
   <script src="src/js/reading_companion.js" defer></script>
   <script src="src/js/reading_recap.js" defer></script>
   <script src="src/js/character_universe.js" defer></script>
+  <script src="src/js/story_timeline.js" defer></script>
   <script src="src/js/reader.js" defer></script>
   <script src="src/js/ai_tools.js" defer></script>
   <script src="src/js/copilot.js" defer></script>
@@ -890,6 +891,9 @@
             <button class="reader-btn" id="reader-universe-quick-btn" onclick="HelixReader.openCharacterUniverse()" title="Character Universe Network" aria-label="Open Interactive Character Universe">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="7" r="2.5"/><circle cx="18" cy="7" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.3 8 15.7 8"/><path d="M7.5 9.2 10.8 15.8"/><path d="M16.5 9.2 13.2 15.8"/></svg>
             </button>
+            <button class="reader-btn" id="reader-timeline-quick-btn" onclick="HelixReader.openStoryTimeline()" title="Interactive Story Timeline" aria-label="Open Interactive Story Timeline">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><circle cx="7" cy="12" r="2.2"/><circle cx="14" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/><path d="M7 9.8V6"/><path d="M14 14.2V18"/></svg>
+            </button>
             <button class="reader-btn" onclick="HelixReader.toggleAudioBar()" title="Narration &amp; Soundscapes" aria-label="Open narration and soundscapes">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
             </button>
@@ -1339,6 +1343,16 @@
       <button type="button" class="reader-btn" id="cu-close-modal-btn" onclick="HelixCharacterUniverse.closeModal()" aria-label="Close Character Universe">✕</button>
     </div>
     <div id="character-universe-modal-body"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="story-timeline-modal" onclick="HelixStoryTimeline.closeModal()">
+  <div class="modal-card st-modal-card" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="st-modal-title">
+    <div class="st-modal-head">
+      <h3 id="st-modal-title" style="margin:0; font-family:var(--heading-font); font-size:1.25rem;">Interactive Story Timeline</h3>
+      <button type="button" class="reader-btn" id="st-close-modal-btn" onclick="HelixStoryTimeline.closeModal()" aria-label="Close Story Timeline">✕</button>
+    </div>
+    <div id="story-timeline-modal-body"></div>
   </div>
 </div>
 

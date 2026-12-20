@@ -1685,7 +1685,7 @@
     const body = document.getElementById('reader-assist-body');
     const drawerEl = document.getElementById('reader-assist-drawer');
     if (!body || !activeBook || !activePayload) return;
-    if (drawerEl) drawerEl.classList.toggle('companion-wide', assistActiveTab === 'companion' || assistActiveTab === 'recap' || assistActiveTab === 'universe');
+    if (drawerEl) drawerEl.classList.toggle('companion-wide', assistActiveTab === 'companion' || assistActiveTab === 'recap' || assistActiveTab === 'universe' || assistActiveTab === 'timeline');
     const ch = activePayload.chapters[activeChapterIdx] || { title: activeBook.title, paragraphs: [] };
     const paras = ch.paragraphs || [];
     const st = getState();
@@ -1696,7 +1696,8 @@
       { id: 'questions', label: 'Quiz & Study' },
       { id: 'companion', label: 'AI Companion' },
       { id: 'recap', label: 'Recap' },
-      { id: 'universe', label: 'Char. Map' }
+      { id: 'universe', label: 'Char. Map' },
+      { id: 'timeline', label: 'Timeline' }
     ];
 
     const navHtml = `
@@ -1798,6 +1799,13 @@
       const mount = document.getElementById('reader-char-universe-mount');
       if (mount && global.HelixCharacterUniverse && typeof global.HelixCharacterUniverse.renderStage === 'function') {
         global.HelixCharacterUniverse.renderStage(mount, getRecapContext(), { compact: true });
+      }
+      return;
+    } else if (assistActiveTab === 'timeline') {
+      body.innerHTML = navHtml + '<div id="reader-timeline-mount"></div>';
+      const mount = document.getElementById('reader-timeline-mount');
+      if (mount && global.HelixStoryTimeline && typeof global.HelixStoryTimeline.renderTimeline === 'function') {
+        global.HelixStoryTimeline.renderTimeline(mount, getRecapContext(), { compact: true });
       }
       return;
     }
@@ -2350,6 +2358,11 @@
   function openCharacterUniverse() {
     if (!activeBook || !activePayload || !global.HelixCharacterUniverse) return;
     global.HelixCharacterUniverse.openModal(getRecapContext());
+  }
+
+  function openStoryTimeline() {
+    if (!activeBook || !activePayload || !global.HelixStoryTimeline) return;
+    global.HelixStoryTimeline.openModal(getRecapContext());
   }
 
   function explainSelection() {
@@ -3059,6 +3072,7 @@
     openCompanion,
     openRecap,
     openCharacterUniverse,
+    openStoryTimeline,
     jumpToCitation,
     getCompanionContext,
     getRecapContext,
