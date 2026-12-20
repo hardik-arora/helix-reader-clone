@@ -715,6 +715,24 @@
       const cap = (illMatch[1] || 'Editorial Illustration Plate').trim();
       return `<figure class="reader-illustration" id="r-para-${localIdx}" data-block-idx="${b.idx}"><div class="ill-badge">🖼 Illustration</div><figcaption>${escapeHtml(cap)}</figcaption></figure>`;
     }
+    const ut = global.HelixTranslator;
+    const utState = ut && typeof ut.getUiState === 'function' ? ut.getUiState() : { mode: 'original', targetLang: 'es' };
+    if (ut && utState.mode !== 'original' && activeBook) {
+      const tr = ut.getTranslationForParagraphSync(activeBook.id, activeChapterIdx, b.idx, utState.targetLang);
+      if (tr && tr.translatedText) {
+        const dirAttr = tr.rtl ? 'dir="rtl"' : 'dir="ltr"';
+        const langAttr = `lang="${escapeHtml(tr.targetLang)}"`;
+        if (utState.mode === 'side-by-side') {
+          return `<div class="reader-side-by-side" id="r-para-${localIdx}" data-block-idx="${b.idx}">
+            <p class="reader-orig-para">${renderParagraphHtml(b.text, localIdx, bookHighlights)}</p>
+            <p class="reader-trans-block ${tr.rtl ? 'is-rtl' : ''}" ${dirAttr} ${langAttr}>${escapeHtml(tr.translatedText)}</p>
+          </div>`;
+        }
+        if (utState.mode === 'translated') {
+          return `<p id="r-para-${localIdx}" data-block-idx="${b.idx}" class="reader-trans-only ${tr.rtl ? 'is-rtl' : ''}" ${dirAttr} ${langAttr}>${escapeHtml(tr.translatedText)}</p>`;
+        }
+      }
+    }
     const prefs = getPrefs();
     if (b.html && !prefs.bionic && /<(img|figure|sup|table|aside)|data-internal-anchor/i.test(b.html)) {
       const cleanHtml = sanitizeBookHtml(b.html, { allowBlobImages: true }).replace(
@@ -1111,6 +1129,9 @@
     const renderStart = performance.now();
 
     const ch = await global.HelixAPI.ensureChapterLoaded(activePayload.chapters[activeChapterIdx]);
+    if (global.HelixTranslator && activeBook && global.HelixTranslator.getUiState().mode !== 'original') {
+      await global.HelixTranslator.hydrateChapterTranslations(activeBook.id, activeChapterIdx, global.HelixTranslator.getPreferredTargetLang());
+    }
     const st = getState();
     st.chapterIndex[activeBook.id] = activeChapterIdx;
 
@@ -1685,7 +1706,7 @@
     const body = document.getElementById('reader-assist-body');
     const drawerEl = document.getElementById('reader-assist-drawer');
     if (!body || !activeBook || !activePayload) return;
-    if (drawerEl) drawerEl.classList.toggle('companion-wide', assistActiveTab === 'companion' || assistActiveTab === 'recap' || assistActiveTab === 'universe' || assistActiveTab === 'timeline');
+    if (drawerEl) drawerEl.classList.toggle('companion-wide', assistActiveTab === 'companion' || assistActiveTab === 'recap' || assistActiveTab === 'universe' || assistActiveTab === 'timeline' || assistActiveTab === 'translate');
     const ch = activePayload.chapters[activeChapterIdx] || { title: activeBook.title, paragraphs: [] };
     const paras = ch.paragraphs || [];
     const st = getState();
@@ -1697,7 +1718,8 @@
       { id: 'companion', label: 'AI Companion' },
       { id: 'recap', label: 'Recap' },
       { id: 'universe', label: 'Char. Map' },
-      { id: 'timeline', label: 'Timeline' }
+      { id: 'timeline', label: 'Timeline' },
+      { id: 'translate', label: 'Translate' }
     ];
 
     const navHtml = `
@@ -1806,6 +1828,17 @@
       const mount = document.getElementById('reader-timeline-mount');
       if (mount && global.HelixStoryTimeline && typeof global.HelixStoryTimeline.renderTimeline === 'function') {
         global.HelixStoryTimeline.renderTimeline(mount, getRecapContext(), { compact: true });
+      }
+      return;
+    } else if (assistActiveTab === 'translate') {
+      body.innerHTML = navHtml + '<div id="reader-translate-mount"></div>';
+      const mount = document.getElementById('reader-translate-mount');
+      if (mount && global.HelixTranslator && typeof global.HelixTranslator.renderDrawerPanel === 'function') {
+        global.HelixTranslator.renderDrawerPanel(mount, {
+          book: activeBook,
+          chapterIdx: activeChapterIdx,
+          rawChapters: activePayload ? activePayload.chapters : []
+        });
       }
       return;
     }
@@ -2185,25 +2218,37 @@
     const langEl = document.getElementById('translate-target-lang');
     if (!panel || !resEl) return;
 
-    const targetLang = (langEl && langEl.value) || 'es';
+    const ut = global.HelixTranslator;
+    if (ut && langEl && langEl.options.length < ut.SUPPORTED_LANGUAGES.length) {
+      const saved = ut.getPreferredTargetLang();
+      langEl.innerHTML = ut.SUPPORTED_LANGUAGES
+        .map((l) => `<option value="${l.code}" ${saved === l.code ? 'selected' : ''}>${escapeHtml(l.name)} (${escapeHtml(l.nativeName)})</option>`)
+        .join('');
+    }
+    const targetLang = (langEl && langEl.value) || (ut ? ut.getPreferredTargetLang() : 'es');
+    if (ut) ut.setPreferredTargetLang(targetLang);
+
     panel.classList.add('show');
+    resEl.dir = 'ltr';
     resEl.textContent = 'Translating passage...';
 
-    try {
-      const snippet = lastSelectionText.slice(0, 450);
-      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(snippet)}&langpair=en|${encodeURIComponent(targetLang)}`;
-      const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
-      if (!res.ok) throw new Error('Service unavailable');
-      const data = await res.json();
-      const translated = data && data.responseData && data.responseData.translatedText;
-      if (translated) {
-        resEl.textContent = translated;
+    if (ut) {
+      const res = await ut.translateText(lastSelectionText.slice(0, 1200), {
+        targetLang,
+        hintLanguage: activeBook ? activeBook.language : '',
+        isPrivateBook: Boolean(activeBook && (activeBook.isUserImport || activeBook.isCustom))
+      });
+      if (res.ok) {
+        resEl.dir = res.rtl ? 'rtl' : 'ltr';
+        resEl.lang = res.targetLang;
+        resEl.textContent = res.translatedText;
       } else {
-        resEl.textContent = 'Translation service returned no result for this passage.';
+        resEl.dir = 'ltr';
+        resEl.textContent = res.message || 'Translation unavailable.';
       }
-    } catch (_) {
-      resEl.textContent = 'Translation unavailable offline or service rate limit reached.';
+      return;
     }
+    resEl.textContent = 'Translation module unavailable.';
   }
 
   async function quickDefineWord(word) {
@@ -2363,6 +2408,22 @@
   function openStoryTimeline() {
     if (!activeBook || !activePayload || !global.HelixStoryTimeline) return;
     global.HelixStoryTimeline.openModal(getRecapContext());
+  }
+
+  function openTranslator() {
+    if (!activeBook || !activePayload) return;
+    assistActiveTab = 'translate';
+    const target = document.getElementById('reader-assist-drawer');
+    if (target) {
+      closeAllDrawers();
+      target.classList.add('show');
+    }
+    renderAssistDrawer();
+  }
+
+  async function refreshTranslationView() {
+    if (!activeBook || !activePayload) return;
+    await renderActiveChapter(true);
   }
 
   function explainSelection() {
@@ -3073,6 +3134,8 @@
     openRecap,
     openCharacterUniverse,
     openStoryTimeline,
+    openTranslator,
+    refreshTranslationView,
     jumpToCitation,
     getCompanionContext,
     getRecapContext,

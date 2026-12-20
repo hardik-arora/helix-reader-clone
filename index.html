@@ -30,6 +30,7 @@
   <script src="src/js/reading_recap.js" defer></script>
   <script src="src/js/character_universe.js" defer></script>
   <script src="src/js/story_timeline.js" defer></script>
+  <script src="src/js/universal_translator.js" defer></script>
   <script src="src/js/reader.js" defer></script>
   <script src="src/js/ai_tools.js" defer></script>
   <script src="src/js/copilot.js" defer></script>
@@ -893,6 +894,9 @@
             </button>
             <button class="reader-btn" id="reader-timeline-quick-btn" onclick="HelixReader.openStoryTimeline()" title="Interactive Story Timeline" aria-label="Open Interactive Story Timeline">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><circle cx="7" cy="12" r="2.2"/><circle cx="14" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/><path d="M7 9.8V6"/><path d="M14 14.2V18"/></svg>
+            </button>
+            <button class="reader-btn" id="reader-translate-quick-btn" onclick="HelixReader.openTranslator()" title="Universal Language Reader" aria-label="Open Universal Language Reader">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>
             </button>
             <button class="reader-btn" onclick="HelixReader.toggleAudioBar()" title="Narration &amp; Soundscapes" aria-label="Open narration and soundscapes">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
