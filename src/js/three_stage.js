@@ -128,6 +128,10 @@ async function tryLoadCoverTexture(coverUrl, title, author) {
   if (!coverUrl || String(coverUrl).startsWith('data:image/svg')) {
     return fallback;
   }
+  // Open Library cover URLs redirect to archive.org/download/ which omits CORS headers
+  if (/^https?:\/\/(covers\.openlibrary\.org|archive\.org\/download\/)/i.test(String(coverUrl))) {
+    return fallback;
+  }
   if (coverBitmapCache.has(coverUrl)) {
     return coverBitmapCache.get(coverUrl);
   }

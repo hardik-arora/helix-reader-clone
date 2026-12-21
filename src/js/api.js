@@ -180,6 +180,27 @@
     for (let w = 0; w < workers; w++) setTimeout(pump, w * 50);
   }
 
+  const providerNextAllowedAt = new Map();
+  async function waitProviderPace(provider, minGapMs = 650, signal = null) {
+    if (provider !== 'Internet Archive') return;
+    const now = Date.now();
+    const nextAt = providerNextAllowedAt.get(provider) || 0;
+    const waitMs = Math.max(0, nextAt - now);
+    providerNextAllowedAt.set(provider, Math.max(now, nextAt) + minGapMs);
+    if (waitMs > 0) {
+      await new Promise((resolve, reject) => {
+        if (signal && signal.aborted) return reject(new DOMException('Aborted', 'AbortError'));
+        const timer = setTimeout(resolve, waitMs);
+        if (signal) {
+          signal.addEventListener('abort', () => {
+            clearTimeout(timer);
+            reject(new DOMException('Aborted', 'AbortError'));
+          }, { once: true });
+        }
+      });
+    }
+  }
+
   async function trackedFetch(provider, url, options = {}) {
     if (isSimulatedOffline()) {
       recordProviderCall(provider, { ok: false, latencyMs: 0, error: 'Simulated offline mode' });
@@ -193,6 +214,10 @@
     if (!checkRateLimit(provider)) {
       recordProviderCall(provider, { ok: false, latencyMs: 0, error: 'Client rate limit reached (cooldown)' });
       throw new Error(`Client rate-limit guard active for ${provider}`);
+    }
+    await waitProviderPace(provider, 650, options.signal || null);
+    if (!options.bypassCircuit && isCircuitOpen(provider)) {
+      throw new Error(`Circuit breaker open for ${provider}`);
     }
     const start = performance.now();
     try {
@@ -819,13 +844,20 @@
       const iso = options.language && options.language !== 'All' ? langNameToIso(options.language) : null;
       const yb = getYearBounds(options.yearRange);
       const wantPdOnly = options.availability === 'full_text' || options.availability === 'public_domain';
+      const sanitizeArchiveClauseTerm = (raw) => {
+        const stop = new Set(['a', 'an', 'the', 'about', 'for', 'with', 'that', 'this', 'from', 'into', 'who', 'where', 'when', 'book', 'books', 'novel', 'story']);
+        const words = String(raw || '').replace(/[^a-zA-Z0-9\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
+        const filtered = words.length > 4 ? words.filter((w) => !stop.has(w.toLowerCase())) : words;
+        return (filtered.length ? filtered : words).slice(0, 5).join(' ');
+      };
+      const safeTerm = sanitizeArchiveClauseTerm(parsed.cleanTerm);
       let coreClause = '';
       if (parsed.isbn) coreClause = `isbn:(${parsed.isbn})`;
-      else if (parsed.cleanTerm && parsed.field === 'title') coreClause = `title:(${parsed.cleanTerm})`;
-      else if (parsed.cleanTerm && parsed.field === 'author') coreClause = `creator:(${parsed.cleanTerm})`;
-      else if (parsed.cleanTerm && parsed.field === 'subject') coreClause = `subject:(${parsed.cleanTerm})`;
-      else if (parsed.cleanTerm && parsed.field === 'publisher') coreClause = `publisher:(${parsed.cleanTerm})`;
-      else if (parsed.cleanTerm) coreClause = `(${parsed.cleanTerm})`;
+      else if (safeTerm && parsed.field === 'title') coreClause = `title:(${safeTerm})`;
+      else if (safeTerm && parsed.field === 'author') coreClause = `creator:(${safeTerm})`;
+      else if (safeTerm && parsed.field === 'subject') coreClause = `subject:(${safeTerm})`;
+      else if (safeTerm && parsed.field === 'publisher') coreClause = `publisher:(${safeTerm})`;
+      else if (safeTerm) coreClause = `(${safeTerm})`;
 
       const parts = ['mediatype:(texts)'];
       if (coreClause) parts.push(coreClause);
@@ -2127,8 +2159,43 @@
     return overlap >= Math.min(2, wToks.length) || cToks.join(' ').includes(wToks.join(' '));
   }
 
-  async function inspectInternetArchiveTextFile(targetId) {
-    const metaRes = await fetch(`https://archive.org/metadata/${encodeURIComponent(targetId)}`, { signal: AbortSignal.timeout(8000) });
+  function combineSignals(signals) {
+    const valid = (signals || []).filter(Boolean);
+    if (!valid.length) return undefined;
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function') {
+      return AbortSignal.any(valid);
+    }
+    const ctrl = new AbortController();
+    for (const s of valid) {
+      if (s.aborted) { ctrl.abort(); break; }
+      s.addEventListener('abort', () => ctrl.abort(), { once: true });
+    }
+    return ctrl.signal;
+  }
+
+  let activeFullTextDownloads = 0;
+  const fullTextWaitQueue = [];
+  async function withFullTextSlot(fn) {
+    if (activeFullTextDownloads >= 2) {
+      await new Promise((resolve) => fullTextWaitQueue.push(resolve));
+    }
+    activeFullTextDownloads++;
+    try {
+      return await fn();
+    } finally {
+      activeFullTextDownloads--;
+      const next = fullTextWaitQueue.shift();
+      if (next) next();
+    }
+  }
+
+  async function inspectInternetArchiveTextFile(targetId, externalSignal = null) {
+    const sig = combineSignals([AbortSignal.timeout(7000), externalSignal]);
+    const metaRes = await fetch(`https://archive.org/metadata/${encodeURIComponent(targetId)}`, { signal: sig });
+    if (metaRes.status === 429 || metaRes.status === 503) {
+      tripCircuit('Internet Archive', `HTTP ${metaRes.status} (metadata rate limit)`, 30000);
+      return { allowed: false, reason: `HTTP ${metaRes.status}` };
+    }
     if (!metaRes.ok) return { allowed: false, reason: `HTTP ${metaRes.status}` };
     const meta = await metaRes.json();
     const md = meta.metadata || {};
@@ -2153,23 +2220,32 @@
     return { allowed: true, fileName: txtFile.name, metadata: md };
   }
 
-  async function fetchFromInternetArchive(archiveId, bookTitle, authorName = '', gutenbergId = null) {
+  async function fetchFromInternetArchive(archiveId, bookTitle, authorName = '', gutenbergId = null, externalSignal = null) {
+    if (isSimulatedOffline() || isCircuitOpen('Internet Archive')) return null;
     let targetId = archiveId;
     const fetchArchiveSearchJson = async (qUrl) => {
       for (let attempt = 0; attempt < 2; attempt++) {
+        if (externalSignal && externalSignal.aborted) return null;
         try {
-          const srRes = await fetch(qUrl, { signal: AbortSignal.timeout(4800) });
+          await waitProviderPace('Internet Archive', 650, externalSignal);
+          const srRes = await fetch(qUrl, { signal: combineSignals([AbortSignal.timeout(4800), externalSignal]) });
           if (srRes.status === 429 || srRes.status === 503) {
             if (attempt === 0) {
-              await new Promise((r) => setTimeout(r, 1100));
+              await new Promise((r) => setTimeout(r, 900));
               continue;
             }
+            tripCircuit('Internet Archive', `HTTP ${srRes.status}`, 30000);
             return null;
           }
           if (!srRes.ok) return null;
           return await srRes.json();
-        } catch (_) {
-          if (attempt === 0) await new Promise((r) => setTimeout(r, 400));
+        } catch (err) {
+          if (err && err.name === 'AbortError') return null;
+          if (/Failed to fetch|NetworkError/i.test(String(err?.message || ''))) {
+            tripCircuit('Internet Archive', 'Network / CORS cooldown', 60000);
+            return null;
+          }
+          if (attempt === 0) await new Promise((r) => setTimeout(r, 350));
         }
       }
       return null;
@@ -2200,11 +2276,12 @@
     }
     if (!targetId) return null;
     try {
-      const check = await inspectInternetArchiveTextFile(targetId);
+      const check = await inspectInternetArchiveTextFile(targetId, externalSignal);
       if (!check.allowed || !check.fileName) return null;
+      if (externalSignal && externalSignal.aborted) return null;
 
       const txtRes = await fetch(`https://archive.org/download/${encodeURIComponent(targetId)}/${encodeURIComponent(check.fileName)}`, {
-        signal: AbortSignal.timeout(15000)
+        signal: combineSignals([AbortSignal.timeout(11000), externalSignal])
       });
       if (!txtRes.ok) return null;
       let rawText = '';
@@ -2479,8 +2556,8 @@
         }
         return null;
       };
-      const tryArchive = async () => {
-        const iaResult = await fetchFromInternetArchive(book.archive_id, book.title, book.author, book.gutenberg_id || book.gutenbergId || null);
+      const tryArchive = async (budgetSignal) => {
+        const iaResult = await withFullTextSlot(() => fetchFromInternetArchive(book.archive_id, book.title, book.author, book.gutenberg_id || book.gutenbergId || null, budgetSignal));
         if (iaResult && verifyFullTextChapters(iaResult.chapters)) {
           book.verifiedRemoteContent = true;
           book.fullTextAvailable = true;
@@ -2502,13 +2579,27 @@
         return null;
       };
 
-      const withBudget = (promise, ms) => Promise.race([
-        promise,
-        new Promise((resolve) => setTimeout(() => resolve(null), ms))
-      ]);
-      const firstPayload = await withBudget(preferArchiveFirst ? tryArchive() : tryWikisource(), 16000);
+      const withBudget = (fn, ms) => {
+        const ctrl = new AbortController();
+        let timer = null;
+        return Promise.race([
+          Promise.resolve().then(() => fn(ctrl.signal)),
+          new Promise((resolve) => {
+            timer = setTimeout(() => {
+              try { ctrl.abort(); } catch (_) {}
+              resolve(null);
+            }, ms);
+          })
+        ]).finally(() => {
+          if (timer) clearTimeout(timer);
+        });
+      };
+      const iaOpen = isCircuitOpen('Internet Archive');
+      const primaryFn = (preferArchiveFirst && !iaOpen) ? tryArchive : tryWikisource;
+      const fallbackFn = (preferArchiveFirst && !iaOpen) ? tryWikisource : tryArchive;
+      const firstPayload = await withBudget(primaryFn, 11500);
       if (firstPayload) return firstPayload;
-      const fallbackPayload = await withBudget(preferArchiveFirst ? tryWikisource() : tryArchive(), 10000);
+      const fallbackPayload = await withBudget(fallbackFn, 7500);
       if (fallbackPayload) return fallbackPayload;
     }
 
