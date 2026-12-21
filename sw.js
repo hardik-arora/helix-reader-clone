@@ -7,14 +7,14 @@
    ========================================================================== */
 'use strict';
 
-const CACHE_NAME = 'helix-reader-clone-shell-v36';
+const CACHE_NAME = 'helix-reader-clone-shell-v37';
 const RUNTIME_MEDIA_CACHE = 'helix-reader-clone-media-v1';
 
 const CORE_ASSETS = [
   './',
   './index.html',
   './404.html',
-  './manifest.webmanifest',
+  './manifest.json',
   './books.json',
   './data/world_land_paths.json',
   './data/books/manifest.json',
