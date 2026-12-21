@@ -285,6 +285,7 @@
             </p>
           </div>
           <div style="display:flex; flex-wrap:wrap; gap:0.55rem; align-items:center;">
+            <button type="button" class="btn-primary btn-sm" id="bs-enter-3d-library-btn" onclick="HelixBookshelf.open3DLibrary()">🏛️ Enter My 3D Library</button>
             <button type="button" class="filter-chip ${UI.showWoodShelf ? 'active' : ''}" id="bs-toggle-wood-btn" onclick="HelixBookshelf.toggleWoodShelf()">${UI.showWoodShelf ? '🪵 3D Walnut Shelf: On' : '🪵 Show 3D Walnut Shelf'}</button>
             <span class="bs-sync-pill ${syncInfo.cls}" id="bs-sync-status">${escapeHtml(syncInfo.text)}</span>
             ${global.HelixFirebase?.getStatus?.()?.signedIn
@@ -713,8 +714,19 @@
     }
   }
 
+  async function open3DLibrary() {
+    try {
+      const mod = await import('./library_3d.js');
+      await mod.open();
+    } catch (err) {
+      const app = getApp();
+      if (app) app.showNotification(`Unable to open 3D Library: ${err?.message || 'Error'}`);
+    }
+  }
+
   global.HelixBookshelf = {
     renderOverview,
+    open3DLibrary,
     moveBookToShelf,
     removeBookFromShelf,
     handleMoveSelect,
