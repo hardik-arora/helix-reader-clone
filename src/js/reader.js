@@ -1803,6 +1803,7 @@
           <textarea id="study-personal-note-input" rows="2" placeholder="Write your exercise response..." style="width:100%; padding:0.45rem 0.6rem; border-radius:6px; border:1px solid var(--border); background:var(--bg2); font-size:0.8rem;"></textarea>
           <button class="btn-primary btn-sm" style="margin-top:0.4rem;" onclick="HelixReader.saveStudyNoteFromDrawer()">Save Exercise to Study Notes</button>
         </div>
+        <button class="btn-primary btn-sm" style="width:100%; margin-bottom:0.45rem;" onclick="HelixStudyStudio.openModal('quiz')">🎓 Open AI Study Studio (Flashcards, Exams &amp; Maps)</button>
         <button class="btn-secondary btn-sm" style="width:100%;" onclick="HelixReader.closeReader()">View Book Challenge Quiz on Details Page</button>
       `;
     } else if (assistActiveTab === 'companion') {
