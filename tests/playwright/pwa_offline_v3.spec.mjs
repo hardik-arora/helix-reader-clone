@@ -23,7 +23,7 @@ test.describe('Helix Reader V3 — Phase 13 PWA & Advanced Offline (100+ Scenari
 
     // 1–12: Manifest & all icon assets integrity
     const manifestAudit = await page.evaluate(async () => {
-      const mRes = await fetch('./manifest.webmanifest', { cache: 'no-store' });
+      const mRes = await fetch('./manifest.json', { cache: 'no-store' });
       const manifest = await mRes.json();
       const iconChecks = [];
       for (const ic of (manifest.icons || [])) {

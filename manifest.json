@@ -1,0 +1,82 @@
+{
+  "id": "./",
+  "name": "Helix Reader — Editorial Digital Library",
+  "short_name": "Helix Reader",
+  "description": "An editorial digital library and reading studio. Discover books, read verified public-domain editions offline, import EPUB/PDF volumes, and study with AI tools.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#0e1d16",
+  "theme_color": "#1b4d3e",
+  "categories": ["books", "education", "productivity"],
+  "icons": [
+    {
+      "src": "./src/assets/icons/icon-96.png",
+      "sizes": "96x96",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./src/assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./src/assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./src/assets/icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./src/assets/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./src/assets/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Discover Books",
+      "short_name": "Discover",
+      "description": "Explore personalized recommendations, moods, and reading pathways",
+      "url": "./index.html#discover",
+      "icons": [{ "src": "./src/assets/icons/icon-96.png", "sizes": "96x96", "type": "image/png" }]
+    },
+    {
+      "name": "My Library & Offline Books",
+      "short_name": "Library",
+      "description": "Open your saved books and offline downloads",
+      "url": "./index.html#library",
+      "icons": [{ "src": "./src/assets/icons/icon-96.png", "sizes": "96x96", "type": "image/png" }]
+    },
+    {
+      "name": "Continue Reading",
+      "short_name": "Continue",
+      "description": "Resume your most recent book",
+      "url": "./index.html#continue",
+      "icons": [{ "src": "./src/assets/icons/icon-96.png", "sizes": "96x96", "type": "image/png" }]
+    },
+    {
+      "name": "Browse Global Catalog",
+      "short_name": "Browse",
+      "description": "Browse curated and open-access books",
+      "url": "./index.html#browse",
+      "icons": [{ "src": "./src/assets/icons/icon-96.png", "sizes": "96x96", "type": "image/png" }]
+    }
+  ]
+}
