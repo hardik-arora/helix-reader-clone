@@ -898,9 +898,13 @@ export async function selectBook(bookId) {
   }
 }
 
+let renderSeq = 0;
+
 export async function render() {
+  const seq = ++renderSeq;
   const overlay = buildOverlayShell();
   const items = await collectUserLibraryBooks();
+  if (seq !== renderSeq) return;
 
   overlay.innerHTML = `
     <div class="l3d-shell ${state.fullscreen ? 'is-fullscreen' : ''}" id="l3d-shell">
@@ -998,6 +1002,7 @@ export async function render() {
     </div>
   `;
 
+  wireEvents();
   const stageEl = document.getElementById('l3d-stage');
   if (!items.length && state.fallback2D) {
     render2DFallback(stageEl, items);
@@ -1008,17 +1013,24 @@ export async function render() {
       emptyBanner.className = 'l3d-empty-overlay';
       emptyBanner.innerHTML = renderEmptyStateHtml();
       stageEl.appendChild(emptyBanner);
+      document.getElementById('l3d-go-discover-btn')?.addEventListener('click', () => { close(); window.HelixApp?.navigateTo('discover'); });
+      document.getElementById('l3d-go-browse-btn')?.addEventListener('click', () => { close(); window.HelixApp?.navigateTo('browse'); });
     }
   }
   renderInspector(items);
-  wireEvents();
 }
 
 function wireEvents() {
   const bind = (id, ev, fn) => document.getElementById(id)?.addEventListener(ev, fn);
 
   bind('l3d-close-btn', 'click', close);
-  bind('l3d-fullscreen-btn', 'click', () => { state.fullscreen = !state.fullscreen; render(); });
+  bind('l3d-fullscreen-btn', 'click', () => {
+    state.fullscreen = !state.fullscreen;
+    const sh = document.getElementById('l3d-shell');
+    const btn = document.getElementById('l3d-fullscreen-btn');
+    if (sh) sh.classList.toggle('is-fullscreen', state.fullscreen);
+    if (btn) btn.textContent = state.fullscreen ? 'Exit Fullscreen' : '⛶ Fullscreen';
+  });
   bind('l3d-cam-mode-btn', 'click', () => {
     state.cameraMode = state.cameraMode === 'overview' ? 'first-person' : 'overview';
     savePrefs();

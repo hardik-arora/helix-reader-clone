@@ -255,7 +255,7 @@
 
   const HASH_ROUTES = new Set([
     'home', 'discover', 'universe', 'browse', 'library', 'continue',
-    'favorites', 'collections', 'activity', 'wrapped', 'passport', 'importer', 'vault', 'tools', 'settings', 'developer', 'auth'
+    'favorites', 'collections', 'activity', 'wrapped', 'passport', 'importer', 'vault', 'rooms', 'tools', 'settings', 'developer', 'auth'
   ]);
 
   // ── Navigation Router ──
@@ -303,6 +303,7 @@
     if (pageId === 'wrapped' && global.HelixWrapped) global.HelixWrapped.render();
     if (pageId === 'passport' && global.HelixPassport) global.HelixPassport.render();
     if (pageId === 'vault' && global.HelixVault) global.HelixVault.render();
+    if (pageId === 'rooms' && global.HelixReadingRooms) global.HelixReadingRooms.openPage();
     if (pageId === 'settings') App.renderSettingsPage();
     if (pageId === 'auth' && global.HelixAuth && typeof global.HelixAuth.renderAuthConnectivityStatus === 'function') {
       global.HelixAuth.renderAuthConnectivityStatus();
