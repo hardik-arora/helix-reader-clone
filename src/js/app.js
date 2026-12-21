@@ -1366,6 +1366,7 @@
     set('disc-shelf-philosophy', allBooks.filter((b) => b.topic === 'Philosophy'));
     set('disc-shelf-science', allBooks.filter((b) => b.topic === 'Science' || b.topic === 'Technology'));
     set('disc-shelf-history', allBooks.filter((b) => b.topic === 'History' || b.topic === 'Biography'));
+    if (global.HelixIntelligentDiscovery) global.HelixIntelligentDiscovery.render();
 
     const discAuthors = document.getElementById('disc-authors-spotlight');
     if (discAuthors && global.HelixCatalog?.FAMOUS_AUTHORS) {

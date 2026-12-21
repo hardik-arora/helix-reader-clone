@@ -564,9 +564,9 @@ async function mountScene(stageEl, items) {
     slot.parent.add(mesh);
     bookMeshes.push(mesh);
 
-    // Lazy-load real cover image onto book face
+    // Lazy-load real cover image onto book face (skip hosts known to redirect without CORS)
     const coverUrl = window.HelixAPI ? window.HelixAPI.resolveCoverUrl(item.book, 'M') : '';
-    if (coverUrl && !coverUrl.startsWith('data:image/svg')) {
+    if (coverUrl && !coverUrl.startsWith('data:image/svg') && !/^https?:\/\/(covers\.openlibrary\.org|archive\.org\/download\/)/i.test(coverUrl)) {
       texLoader.load(
         coverUrl,
         (realTex) => {
@@ -765,7 +765,10 @@ function render2DFallback(stageEl, items) {
   }
   stageEl.innerHTML = `
     <div id="l3d-2d-fallback" class="l3d-2d-fallback" role="region" aria-label="Accessible 2D Library Fallback">
-      <div class="l3d-2d-notice">Accessible 2D Bookshelf View (${items.length} book${items.length === 1 ? '' : 's'})</div>
+      <div class="l3d-2d-notice" style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;">
+        <span>Accessible 2D Bookshelf View (${items.length} book${items.length === 1 ? '' : 's'})</span>
+        <button type="button" class="btn-secondary btn-sm" id="l3d-return-library-btn">← Return to Conventional Library</button>
+      </div>
       <div class="l3d-2d-grid">
         ${items.map((it) => {
           const safeId = escapeHtml(it.id);
@@ -785,6 +788,10 @@ function render2DFallback(stageEl, items) {
   `;
   stageEl.querySelectorAll('[data-l3d-pick]').forEach((btn) => {
     btn.addEventListener('click', () => selectBook(btn.dataset.l3dPick));
+  });
+  document.getElementById('l3d-return-library-btn')?.addEventListener('click', () => {
+    close();
+    window.HelixApp?.navigate?.('library');
   });
 }
 
@@ -899,12 +906,14 @@ export async function selectBook(bookId) {
 }
 
 let renderSeq = 0;
+let lastCollectedItems = [];
 
 export async function render() {
   const seq = ++renderSeq;
   const overlay = buildOverlayShell();
   const items = await collectUserLibraryBooks();
   if (seq !== renderSeq) return;
+  lastCollectedItems = items;
 
   overlay.innerHTML = `
     <div class="l3d-shell ${state.fullscreen ? 'is-fullscreen' : ''}" id="l3d-shell">
@@ -1004,7 +1013,8 @@ export async function render() {
 
   wireEvents();
   const stageEl = document.getElementById('l3d-stage');
-  if (!items.length && state.fallback2D) {
+  if (state.fallback2D) {
+    disposeRuntime();
     render2DFallback(stageEl, items);
   } else {
     await mountScene(stageEl, items);
@@ -1013,8 +1023,8 @@ export async function render() {
       emptyBanner.className = 'l3d-empty-overlay';
       emptyBanner.innerHTML = renderEmptyStateHtml();
       stageEl.appendChild(emptyBanner);
-      document.getElementById('l3d-go-discover-btn')?.addEventListener('click', () => { close(); window.HelixApp?.navigateTo('discover'); });
-      document.getElementById('l3d-go-browse-btn')?.addEventListener('click', () => { close(); window.HelixApp?.navigateTo('browse'); });
+      document.getElementById('l3d-go-discover-btn')?.addEventListener('click', () => { close(); window.HelixApp?.navigate?.('discover'); });
+      document.getElementById('l3d-go-browse-btn')?.addEventListener('click', () => { close(); window.HelixApp?.navigate?.('browse'); });
     }
   }
   renderInspector(items);
@@ -1034,10 +1044,33 @@ function wireEvents() {
   bind('l3d-cam-mode-btn', 'click', () => {
     state.cameraMode = state.cameraMode === 'overview' ? 'first-person' : 'overview';
     savePrefs();
+    const btn = document.getElementById('l3d-cam-mode-btn');
+    if (btn) btn.textContent = state.cameraMode === 'overview' ? '👁 Overview' : '🚶 First-Person';
+    if (runtime && runtime.camera) {
+      if (state.cameraMode === 'first-person') {
+        runtime.camera.position.set(0, 1.65, 5.2);
+      } else {
+        runtime.camera.position.set(0, 2.4, 8.2);
+      }
+      return;
+    }
     render();
   });
-  bind('l3d-fallback-btn', 'click', () => {
+  bind('l3d-fallback-btn', 'click', async () => {
     state.fallback2D = !state.fallback2D;
+    const btn = document.getElementById('l3d-fallback-btn');
+    if (btn) btn.textContent = state.fallback2D ? '🏛️ 3D Room' : '▤ 2D Fallback';
+    const stageEl = document.getElementById('l3d-stage');
+    if (stageEl) {
+      if (state.fallback2D) {
+        disposeRuntime();
+        render2DFallback(stageEl, lastCollectedItems);
+      } else {
+        await mountScene(stageEl, lastCollectedItems);
+      }
+      renderInspector(lastCollectedItems);
+      return;
+    }
     render();
   });
   bind('l3d-env-sel', 'change', (e) => {

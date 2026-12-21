@@ -36,6 +36,7 @@ helix-reader-clone/
 │       ├── library_3d.js       # Phase 9 My 3D Library (lazy-loaded Three.js 6-environment personal library, instanced overflow, 2D fallback)
 │       ├── study_studio.js     # Phase 10 Helix AI Study Studio (SM-2 flashcards, 7-type adaptive quizzes, knowledge maps, study notes)
 │       ├── reading_rooms.js    # Phase 11 Helix Reading Rooms (real-time RTDB book clubs, spoiler shield, polls, RBAC moderation)
+│       ├── intelligent_discovery.js # Phase 12 Helix Intelligent Discovery (hybrid personalized recommendations, 12 moods, 11 reading pathways, privacy controls)
 │       ├── api.js              # Federated adapters (OL, IA, PG OPDS/Gutendex, Wikimedia PDF, Standard Ebooks CC0, OpenStax, OTL, ERIC, HathiTrust, Wikisource, OpenAlex, Crossref, Apple/Google Books), prefetch & deduplication
 │       ├── importer.js         # EPUB (zip bomb guarded, embedded images/CSS), PDF (PDF.js), HTML, MD, TXT importer
 │       ├── reader.js           # Paginated & continuous reader, remote/local PDF.js canvas, HUD diagnostics, TOC, highlights, notes, bookmarks, TTS
