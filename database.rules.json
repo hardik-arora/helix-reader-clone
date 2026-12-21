@@ -17,6 +17,113 @@
           ".validate": "!newData.exists() || (newData.hasChildren(['uid', 'correlationId', 'lastSeen']) && !newData.hasChild('email') && !newData.hasChild('token'))"
         }
       }
+    },
+    "reading_rooms": {
+      "public_index": {
+        ".read": "auth != null",
+        "$roomId": {
+          ".write": "auth != null && (root.child('reading_rooms/rooms/' + $roomId + '/meta/ownerUid').val() === auth.uid || (!data.exists() && newData.child('ownerUid').val() === auth.uid))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['roomId', 'ownerUid', 'title', 'visibility']) && newData.child('visibility').val() === 'public' && newData.child('title').isString() && newData.child('title').val().length <= 100 && !newData.hasChild('secret') && !newData.hasChild('token'))"
+        }
+      },
+      "invites": {
+        "$inviteCode": {
+          ".read": "auth != null",
+          ".write": "auth != null && (!data.exists() ? root.child('reading_rooms/rooms/' + newData.child('roomId').val() + '/meta/ownerUid').val() === auth.uid : root.child('reading_rooms/rooms/' + data.child('roomId').val() + '/meta/ownerUid').val() === auth.uid)",
+          ".validate": "!newData.exists() || (newData.hasChildren(['roomId', 'active', 'createdBy']) && newData.child('createdBy').val() === auth.uid)"
+        }
+      },
+      "rooms": {
+        "$roomId": {
+          "meta": {
+            ".read": "auth != null && (data.child('visibility').val() === 'public' || root.child('reading_rooms/members/' + $roomId + '/' + auth.uid).exists())",
+            ".write": "auth != null && (!data.exists() ? newData.child('ownerUid').val() === auth.uid : (data.child('ownerUid').val() === auth.uid || root.child('reading_rooms/members/' + $roomId + '/' + auth.uid + '/role').val() === 'moderator'))",
+            ".validate": "!newData.exists() || (newData.hasChildren(['ownerUid', 'title', 'visibility', 'createdAt']) && newData.child('title').isString() && newData.child('title').val().length >= 1 && newData.child('title').val().length <= 100 && newData.child('visibility').val().matches(/^(public|private)$/) && (!newData.hasChild('description') || (newData.child('description').isString() && newData.child('description').val().length <= 400)) && !newData.hasChild('password') && !newData.hasChild('secret') && !newData.hasChild('token') && !newData.hasChild('rawBookContent'))"
+          },
+          "pinned": {
+            ".read": "auth != null && root.child('reading_rooms/members/' + $roomId + '/' + auth.uid).exists() && !root.child('reading_rooms/banned/' + $roomId + '/' + auth.uid).exists()",
+            ".write": "auth != null && (root.child('reading_rooms/rooms/' + $roomId + '/meta/ownerUid').val() === auth.uid || root.child('reading_rooms/members/' + $roomId + '/' + auth.uid + '/role').val() === 'moderator')"
+          }
+        }
+      },
+      "members": {
+        "$roomId": {
+          ".read": "auth != null && (root.child('reading_rooms/rooms/' + $roomId + '/meta/visibility').val() === 'public' || root.child('reading_rooms/members/' + $roomId + '/' + auth.uid).exists())",
+          "$uid": {
+            ".write": "auth != null && !root.child('reading_rooms/banned/' + $roomId + '/' + $uid).exists() && (($uid === auth.uid && (!newData.exists() || (root.child('reading_rooms/rooms/' + $roomId + '/meta/visibility').val() === 'public' || newData.child('inviteCode').val() === root.child('reading_rooms/rooms/' + $roomId + '/meta/inviteCode').val() || data.exists()) && (!newData.hasChild('role') || newData.child('role').val() === (data.exists() ? data.child('role').val() : (root.child('reading_rooms/rooms/' + $roomId + '/meta/ownerUid').val() === auth.uid ? 'owner' : 'member'))))) || (root.child('reading_rooms/rooms/' + $roomId + '/meta/ownerUid').val() === auth.uid) || (root.child('reading_rooms/members/' + $roomId + '/' + auth.uid + '/role').val() === 'moderator' && data.child('role').val() !== 'owner' && (!newData.exists() || newData.child('role').val() === data.child('role').val())))",
+            ".validate": "!newData.exists() || (newData.hasChildren(['uid', 'displayName', 'role']) && newData.child('uid').val() === $uid && newData.child('role').val().matches(/^(owner|moderator|member)$/))"
+          }
+        }
+      },
+      "banned": {
+        "$roomId": {
+          "$uid": {
+            ".read": "auth != null && ($uid === auth.uid || root.child('reading_rooms/rooms/' + $roomId + '/meta/ownerUid').val() === auth.uid || root.child('reading_rooms/members/' + $roomId + '/' + auth.uid + '/role').val() === 'moderator')",
+            ".write": "auth != null && $uid !== root.child('reading_rooms/rooms/' + $roomId + '/meta/ownerUid').val() && (root.child('reading_rooms/rooms/' + $roomId + '/meta/ownerUid').val() === auth.uid || root.child('reading_rooms/members/' + $roomId + '/' + auth.uid + '/role').val() === 'moderator')"
+          }
+        }
+      },
+      "messages": {
+        "$roomId": {
+          ".read": "auth != null && root.child('reading_rooms/members/' + $roomId + '/' + auth.uid).exists() && !root.child('reading_rooms/banned/' + $roomId + '/' + auth.uid).exists()",
+          "$msgId": {
+            ".write": "auth != null && root.child('reading_rooms/members/' + $roomId + '/' + auth.uid).exists() && !root.child('reading_rooms/banned/' + $roomId + '/' + auth.uid).exists() && (!data.exists() ? newData.child('uid').val() === auth.uid : (data.child('uid').val() === auth.uid || root.child('reading_rooms/rooms/' + $roomId + '/meta/ownerUid').val() === auth.uid || root.child('reading_rooms/members/' + $roomId + '/' + auth.uid + '/role').val() === 'moderator'))",
+            ".validate": "!newData.exists() || (newData.hasChildren(['uid', 'authorName', 'text', 'createdAt']) && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 800 && !newData.hasChild('password') && !newData.hasChild('token') && !newData.hasChild('secret'))"
+          }
+        }
+      },
+      "reactions": {
+        "$roomId": {
+          ".read": "auth != null && root.child('reading_rooms/members/' + $roomId + '/' + auth.uid).exists()",
+          "$msgId": {
+            "$emojiKey": {
+              "$uid": {
+                ".write": "auth != null && $uid === auth.uid && root.child('reading_rooms/members/' + $roomId + '/' + auth.uid).exists()"
+              }
+            }
+          }
+        }
+      },
+      "presence": {
+        "$roomId": {
+          ".read": "auth != null && root.child('reading_rooms/members/' + $roomId + '/' + auth.uid).exists()",
+          "$uid": {
+            ".write": "auth != null && $uid === auth.uid && root.child('reading_rooms/members/' + $roomId + '/' + auth.uid).exists()"
+          }
+        }
+      },
+      "typing": {
+        "$roomId": {
+          ".read": "auth != null && root.child('reading_rooms/members/' + $roomId + '/' + auth.uid).exists()",
+          "$uid": {
+            ".write": "auth != null && $uid === auth.uid && root.child('reading_rooms/members/' + $roomId + '/' + auth.uid).exists()"
+          }
+        }
+      },
+      "polls": {
+        "$roomId": {
+          ".read": "auth != null && root.child('reading_rooms/members/' + $roomId + '/' + auth.uid).exists()",
+          "$pollId": {
+            ".write": "auth != null && root.child('reading_rooms/members/' + $roomId + '/' + auth.uid).exists()"
+          }
+        }
+      },
+      "study_shares": {
+        "$roomId": {
+          ".read": "auth != null && root.child('reading_rooms/members/' + $roomId + '/' + auth.uid).exists()",
+          "$shareId": {
+            ".write": "auth != null && root.child('reading_rooms/members/' + $roomId + '/' + auth.uid).exists() && (!newData.exists() || (!newData.hasChild('rawBookContent') && !newData.hasChild('bookFiles')))"
+          }
+        }
+      },
+      "reports": {
+        "$roomId": {
+          ".read": "auth != null && (root.child('reading_rooms/rooms/' + $roomId + '/meta/ownerUid').val() === auth.uid || root.child('reading_rooms/members/' + $roomId + '/' + auth.uid + '/role').val() === 'moderator')",
+          "$reportId": {
+            ".write": "auth != null && root.child('reading_rooms/members/' + $roomId + '/' + auth.uid).exists() && (!data.exists() ? newData.child('reporterUid').val() === auth.uid : (root.child('reading_rooms/rooms/' + $roomId + '/meta/ownerUid').val() === auth.uid || root.child('reading_rooms/members/' + $roomId + '/' + auth.uid + '/role').val() === 'moderator'))"
+          }
+        }
+      }
     }
   }
 }

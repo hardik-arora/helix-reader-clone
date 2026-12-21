@@ -1493,6 +1493,11 @@
     subscribeAdminLiveTelemetry,
     subscribeAdminLivePresence,
     clearAdminRemoteTelemetry,
-    testConnectivity
+    testConnectivity,
+    getReadingRoomsContext: () => ({
+      rtdb: rtdbInst,
+      user: currentUser,
+      status: getStatus()
+    })
   };
 })(window);

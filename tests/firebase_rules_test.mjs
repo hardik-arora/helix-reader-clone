@@ -46,7 +46,19 @@ assert.ok(rtdbEvents['$eventId']['.write'].includes('newData.child(\'uid\').val(
 assert.ok(rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('email')") && rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('password')") && rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('token')") && rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('rawQuery')") && rtdbEvents['$eventId']['.validate'].includes("!newData.hasChild('pin')") && rtdbEvents['$eventId']['.validate'].includes("!newData.child('meta').hasChild('password')") && rtdbEvents['$eventId']['.validate'].includes('severity'), 'RTDB validation must block email/password/token/pin/rawQuery fields including nested meta and validate severity');
 const rtdbPresence = rtdbRules.rules.telemetry_live.presence;
 assert.ok(rtdbPresence['$sessionId']['.write'].includes("data.exists() ? data.child('uid').val() === auth.uid"), 'RTDB presence must prevent cross-user deletion');
-console.log('✅ PASS [RTDB_RULES_AUDIT]: Default deny, admin custom claim telemetry read & strict validation rules verified');
+
+// Phase 11: Reading Rooms RTDB security invariants
+const rr = rtdbRules.rules.reading_rooms;
+assert.ok(rr && rr.rooms && rr.members && rr.messages && rr.invites && rr.banned && rr.study_shares, 'Missing reading_rooms RTDB rules');
+assert.ok(rr.rooms['$roomId'].meta['.read'].includes("visibility').val() === 'public'"), 'Private room meta must be restricted to members');
+assert.ok(rr.messages['$roomId']['.read'].includes("reading_rooms/members/"), 'Room messages must be readable only by members');
+assert.ok(rr.messages['$roomId']['.read'].includes("reading_rooms/banned/"), 'Banned members must be blocked from reading messages');
+assert.ok(rr.messages['$roomId']['$msgId']['.validate'].includes('<= 800'), 'Message length must be bounded to 800 chars');
+assert.ok(rr.members['$roomId']['$uid']['.write'].includes("inviteCode').val() ==="), 'Private room join must enforce matching inviteCode');
+assert.ok(rr.study_shares['$roomId']['$shareId']['.write'].includes("!newData.hasChild('rawBookContent')"), 'Study shares must reject rawBookContent');
+assert.ok(rr.banned['$roomId']['$uid']['.write'].includes("ownerUid').val()"), 'Owner cannot be banned');
+
+console.log('✅ PASS [RTDB_RULES_AUDIT]: Default deny, admin custom claim telemetry read, Reading Rooms RBAC & strict validation rules verified');
 
 // ── 3. Simulate Authorization Decision Matrix Matching firestore.rules Logic ──
 function evalUserRead(auth, targetUid) {
