@@ -1,20 +1,33 @@
 /* ==========================================================================
-   Helix Reader v2 — Subpath-Scoped Offline Service Worker
+   Helix Reader — Phase 13 Subpath-Scoped Offline PWA Service Worker
    Strictly scoped to its own registration base (./) so it NEVER controls
    the upstream repository path (/helix-reader/) on the same GitHub Pages origin.
+   Never caches auth tokens, Firebase/RTDB responses, monitor telemetry, or PII.
+   Never deletes personal IndexedDB databases during updates.
    ========================================================================== */
 'use strict';
 
-const CACHE_NAME = 'helix-reader-clone-shell-v35';
+const CACHE_NAME = 'helix-reader-clone-shell-v36';
+const RUNTIME_MEDIA_CACHE = 'helix-reader-clone-media-v1';
 
 const CORE_ASSETS = [
   './',
   './index.html',
-  './monitor.html',
   './404.html',
+  './manifest.webmanifest',
+  './books.json',
   './data/world_land_paths.json',
+  './data/books/manifest.json',
   './src/css/themes.css',
   './src/css/styles.css',
+  './src/assets/icons/icon.svg',
+  './src/assets/icons/icon-maskable.svg',
+  './src/assets/icons/icon-96.png',
+  './src/assets/icons/icon-192.png',
+  './src/assets/icons/icon-512.png',
+  './src/assets/icons/icon-maskable-192.png',
+  './src/assets/icons/icon-maskable-512.png',
+  './src/assets/icons/apple-touch-icon-180.png',
   './src/assets/images/hero-observatory.jpg',
   './src/assets/images/login-sanctuary.jpg',
   './src/assets/images/login-grand-sanctuary.jpg',
@@ -68,6 +81,7 @@ const CORE_ASSETS = [
   './src/js/study_studio.js',
   './src/js/reading_rooms.js',
   './src/js/intelligent_discovery.js',
+  './src/js/pwa_offline.js',
   './src/js/reader.js',
   './src/js/ai_tools.js',
   './src/js/copilot.js',
@@ -79,8 +93,7 @@ const CORE_ASSETS = [
   './src/js/wrapped.js',
   './src/js/bookshelf.js',
   './src/js/app.js',
-  './src/js/search_worker.js',
-  './data/books/manifest.json'
+  './src/js/search_worker.js'
 ];
 
 function isOwnScopeRequest(reqUrl) {
@@ -93,19 +106,41 @@ function isOwnScopeRequest(reqUrl) {
   return reqUrl.pathname.startsWith(scopeUrl.pathname);
 }
 
+function isSensitiveOrUncacheable(reqUrl, req) {
+  if (req.headers && (req.headers.get('Authorization') || req.headers.get('X-Firebase-Auth'))) {
+    return true;
+  }
+  const p = reqUrl.pathname.toLowerCase();
+  if (p.endsWith('/monitor.html') || p.includes('/__/auth/') || p.includes('/data/books/res-')) {
+    return true;
+  }
+  return false;
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).catch(() => {})
   );
-  self.skipWaiting();
+  // Only skipWaiting automatically on initial install when no active worker controls clients
+  if (!self.registration.active) {
+    self.skipWaiting();
+  }
+});
+
+self.addEventListener('message', (event) => {
+  const msg = event.data || {};
+  if (msg.type === 'HELIX_SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
+  const keep = new Set([CACHE_NAME, RUNTIME_MEDIA_CACHE]);
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((k) => k.startsWith('helix-reader-clone-') && k !== CACHE_NAME)
+          .filter((k) => k.startsWith('helix-reader-clone-') && !keep.has(k))
           .map((k) => caches.delete(k))
       )
     )
@@ -123,20 +158,49 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (!isOwnScopeRequest(reqUrl)) return;
+  if (isSensitiveOrUncacheable(reqUrl, req)) return;
 
-  // Network-first for HTML & dynamic catalogs; fall back to cached shell when offline
+  // Network-first for HTML navigations; fall back to cached shell when offline
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req).catch(() => caches.match('./index.html'))
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok && res.type === 'basic') {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put('./index.html', clone)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match('./index.html'))
     );
     return;
   }
 
+  // Runtime cache-first for same-origin visual/3D/environment media assets
+  const isRuntimeMedia = /\/src\/assets\/(images|models|textures|icons)\//i.test(reqUrl.pathname);
+  if (isRuntimeMedia) {
+    event.respondWith(
+      caches.open(RUNTIME_MEDIA_CACHE).then((cache) =>
+        cache.match(req).then((cached) => {
+          if (cached) return cached;
+          return fetch(req).then((res) => {
+            if (res && res.ok && res.type === 'basic') {
+              cache.put(req, res.clone()).catch(() => {});
+            }
+            return res;
+          });
+        })
+      )
+    );
+    return;
+  }
+
+  // App shell & bundled code: cache-first with network fallback
   event.respondWith(
     caches.match(req).then((cached) => {
       if (cached) return cached;
       return fetch(req).then((res) => {
-        if (res && res.ok && res.type === 'basic' && !reqUrl.pathname.includes('/data/books/RES-')) {
+        if (res && res.ok && res.type === 'basic') {
           const clone = res.clone();
           caches.open(CACHE_NAME).then((c) => c.put(req, clone)).catch(() => {});
         }
