@@ -670,7 +670,9 @@
         state.activeRoomId = null;
         state.roomMeta = null;
         if (global.HelixApp?.currentPage === 'rooms') {
-          loadLobby().then(render);
+          const cur = getCtx();
+          if (!cur.user || cur.user.isAnonymous || !cur.rtdb) render();
+          else openPage();
         }
       });
     }
@@ -698,6 +700,25 @@
     } else {
       renderActiveRoom(host, user);
     }
+  }
+
+  function renderPublicClubsHtml() {
+    return `
+      <h3 class="section-heading" style="margin-bottom:0.55rem;">Public Book Clubs (${state.publicRooms.length})</h3>
+      <div class="rr-cards-grid">
+        ${state.publicRooms.length ? state.publicRooms.map((r) => `
+          <article class="editorial-card rr-room-card">
+            <img src="${esc(r.coverUrl || './src/assets/images/empty-library-alcove.jpg')}" alt="${esc(r.bookTitle)}" class="rr-room-cover" onerror="this.src='./src/assets/images/empty-library-alcove.jpg';this.onerror=null;" />
+            <div class="rr-room-info">
+              <div class="rr-room-badge">PUBLIC CLUB</div>
+              <h4>${esc(r.title)}</h4>
+              <div class="rr-room-book">${esc(r.bookTitle)}</div>
+              <button type="button" class="btn-primary btn-sm" data-rr-join="${esc(r.roomId)}">Enter Room</button>
+            </div>
+          </article>
+        `).join('') : '<div class="editorial-card" style="padding:1rem; font-size:0.84rem; opacity:0.8;">No public book clubs created yet. Start the first one on the left!</div>'}
+      </div>
+    `;
   }
 
   function renderLobby(host, user) {
@@ -749,21 +770,8 @@
           </form>
         </section>
 
-        <section class="rr-clubs-col">
-          <h3 class="section-heading" style="margin-bottom:0.55rem;">Public Book Clubs (${state.publicRooms.length})</h3>
-          <div class="rr-cards-grid">
-            ${state.publicRooms.length ? state.publicRooms.map((r) => `
-              <article class="editorial-card rr-room-card">
-                <img src="${esc(r.coverUrl || './src/assets/images/empty-library-alcove.jpg')}" alt="${esc(r.bookTitle)}" class="rr-room-cover" onerror="this.src='./src/assets/images/empty-library-alcove.jpg';this.onerror=null;" />
-                <div class="rr-room-info">
-                  <div class="rr-room-badge">PUBLIC CLUB</div>
-                  <h4>${esc(r.title)}</h4>
-                  <div class="rr-room-book">${esc(r.bookTitle)}</div>
-                  <button type="button" class="btn-primary btn-sm" data-rr-join="${esc(r.roomId)}">Enter Room</button>
-                </div>
-              </article>
-            `).join('') : '<div class="editorial-card" style="padding:1rem; font-size:0.84rem; opacity:0.8;">No public book clubs created yet. Start the first one on the left!</div>'}
-          </div>
+        <section class="rr-clubs-col" id="rr-public-clubs-col">
+          ${renderPublicClubsHtml()}
         </section>
       </div>
     `;
@@ -1071,8 +1079,19 @@
   }
 
   async function openPage() {
+    if (!document.getElementById('rr-create-form') && !state.activeRoomId) {
+      render();
+    }
     await loadLobby();
-    render();
+    const clubsCol = document.getElementById('rr-public-clubs-col');
+    if (clubsCol && !state.activeRoomId) {
+      clubsCol.innerHTML = renderPublicClubsHtml();
+      clubsCol.querySelectorAll('[data-rr-join]').forEach((btn) => {
+        btn.addEventListener('click', () => joinPublicRoom(btn.dataset.rrJoin));
+      });
+    } else if (!state.activeRoomId) {
+      render();
+    }
   }
 
   global.HelixReadingRooms = {
