@@ -57,9 +57,9 @@ jobs:
       - name: Verify clean static production bundle assembly
         run: |
           mkdir -p _site
-          cp .nojekyll index.html 404.html sw.js monitor.html books.json digital_library_starter.csv _site/
+          cp .nojekyll index.html 404.html sw.js manifest.json manifest.webmanifest monitor.html books.json digital_library_starter.csv _site/
           cp -r src data docs _site/
-          test -f _site/index.html && test -f _site/monitor.html && test -f _site/src/js/app.js
+          test -f _site/index.html && test -f _site/monitor.html && test -f _site/manifest.json && test -f _site/src/js/app.js
 
   playwright_browser_smoke:
     if: github.repository == 'hardik-arora/helix-reader-clone'

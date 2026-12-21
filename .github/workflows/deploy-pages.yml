@@ -39,7 +39,7 @@ jobs:
       - name: Assemble clean static production bundle
         run: |
           mkdir -p _site
-          cp .nojekyll index.html 404.html sw.js monitor.html presentation.html books.json digital_library_starter.csv _site/
+          cp .nojekyll index.html 404.html sw.js manifest.json manifest.webmanifest monitor.html presentation.html books.json digital_library_starter.csv _site/
           cp helix_reader_presentation.pdf helix_reader_presentation.pptx Helix_Reader_Panel_Presentation_Pitch.pdf README.md _site/ 2>/dev/null || true
           cp -r src data docs _site/
 
