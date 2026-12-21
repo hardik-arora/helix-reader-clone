@@ -196,6 +196,26 @@ test.describe('Helix Reader V3 — Phase 10 Helix AI Study Studio (80+ Scenarios
     await expect(page.locator('#ss-unavailable-box')).toContainText('Study Studio Unavailable');
     await page.keyboard.press('Escape');
 
+    // Scenario 79-82: Per-user account isolation on shared device & zero private note leakage into telemetry
+    const isolationCheck = await page.evaluate(() => {
+      window.HelixApp.currentUser = { uid: 'user_alpha_1', email: 'alpha@example.com' };
+      const sA = window.HelixStudyStudio.getStore();
+      sA.notes['RES-FIC-0020'] = [{ id: 'n-a', category: 'personal', text: 'SECRET_ALPHA_STUDY_NOTE_XYZ' }];
+      window.HelixStorage.safeStore.setItem('helix_v3_study_studio_v1_user_alpha_1', JSON.stringify(sA));
+
+      window.HelixApp.currentUser = { uid: 'user_beta_2', email: 'beta@example.com' };
+      const sB = window.HelixStudyStudio.getStore();
+      const logs = JSON.stringify((window.HelixTelemetry && window.HelixTelemetry.getLocalLogs && window.HelixTelemetry.getLocalLogs()) || []);
+      return {
+        alphaHasNote: (window.HelixStudyStudio.getStore && JSON.parse(localStorage.getItem('helix_v3_study_studio_v1_user_alpha_1') || '{}').notes?.['RES-FIC-0020']?.length) || 0,
+        betaNotesCount: (sB.notes['RES-FIC-0020'] || []).length,
+        telemetryLeaksSecret: logs.includes('SECRET_ALPHA_STUDY_NOTE_XYZ')
+      };
+    });
+    expect(isolationCheck.alphaHasNote).toBe(1);
+    expect(isolationCheck.betaNotesCount).toBe(0);
+    expect(isolationCheck.telemetryLeaksSecret).toBe(false);
+
     expect(errors).toEqual([]);
   });
 

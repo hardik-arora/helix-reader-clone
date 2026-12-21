@@ -8,7 +8,17 @@
 (function (global) {
   'use strict';
 
-  const STORE_KEY = 'helix_v3_study_studio_v1';
+  const STORE_PREFIX = 'helix_v3_study_studio_v1';
+
+  function getStoreKey() {
+    const fbUid = global.HelixFirebase && typeof global.HelixFirebase.getStatus === 'function'
+      ? global.HelixFirebase.getStatus().uid
+      : '';
+    const appUser = global.HelixApp && global.HelixApp.currentUser;
+    const rawId = fbUid || appUser?.uid || appUser?.id || appUser?.email || 'guest';
+    const safeId = String(rawId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'guest';
+    return `${STORE_PREFIX}_${safeId}`;
+  }
 
   const uiState = {
     open: false,
@@ -71,7 +81,7 @@
       }
     };
     try {
-      const raw = global.HelixStorage?.safeStore?.getItem(STORE_KEY);
+      const raw = global.HelixStorage?.safeStore?.getItem(getStoreKey());
       if (!raw) return empty;
       const parsed = JSON.parse(raw);
       return {
@@ -87,7 +97,7 @@
 
   function saveStore(data) {
     try {
-      global.HelixStorage?.safeStore?.setItem(STORE_KEY, JSON.stringify(data));
+      global.HelixStorage?.safeStore?.setItem(getStoreKey(), JSON.stringify(data));
     } catch (_) {}
   }
 
