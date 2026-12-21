@@ -3134,6 +3134,11 @@
     document.querySelectorAll('.lib-content-section').forEach((s) => (s.style.display = 'none'));
     const sec = document.getElementById(`lib-section-${tab}`);
     if (sec) sec.style.display = 'block';
+    const pwaDlMount = document.getElementById('pwa-downloads-mount');
+    if (pwaDlMount) {
+      pwaDlMount.style.display = tab === 'downloaded' ? 'block' : 'none';
+      if (tab === 'downloaded' && global.HelixPWA) global.HelixPWA.renderDownloadsPanel();
+    }
     App.renderLibraryPage();
   };
 
@@ -3190,7 +3195,11 @@
     const dlEl = document.getElementById('lib-section-downloaded');
     if (dlEl) {
       dlEl.innerHTML = '<div class="loading-inline-bar"><span class="loading-spinner-ring"></span><span>Inspecting offline IndexedDB books…</span></div>';
-      global.HelixStorage.getOfflineStorageStats().then((stats) => {
+      if (global.HelixPWA && typeof global.HelixPWA.renderSettingsPanel === 'function') {
+      global.HelixPWA.renderSettingsPanel();
+    }
+
+    global.HelixStorage.getOfflineStorageStats().then((stats) => {
         const box = document.getElementById('lib-section-downloaded');
         if (!box) return;
         box.innerHTML = stats.records.length
@@ -4058,6 +4067,10 @@
       </div>
     `;
 
+    if (global.HelixPWA && typeof global.HelixPWA.renderSettingsPanel === 'function') {
+      global.HelixPWA.renderSettingsPanel();
+    }
+
     global.HelixStorage.getOfflineStorageStats().then((stats) => {
       const box = document.getElementById('settings-offline-storage-target');
       if (!box) return;
@@ -4307,6 +4320,9 @@
     if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost')) {
       navigator.serviceWorker.register('./sw.js', { scope: './' }).then((reg) => {
         if (reg) {
+          if (global.HelixPWA && typeof global.HelixPWA.bindServiceWorkerUpdates === 'function') {
+            global.HelixPWA.bindServiceWorkerUpdates(reg);
+          }
           reg.addEventListener('updatefound', () => {
             if (global.HelixTelemetry) {
               global.HelixTelemetry.emit('INFO', 'ServiceWorker', 'SW_UPDATE', 'Service worker update detected in clone scope');

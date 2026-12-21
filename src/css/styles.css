@@ -8991,5 +8991,134 @@ body:not(.reader-open) .status-tag.preview {
   }
 }
 
+/* ── Phase 13: PWA, Download Manager & Offline UI ── */
+.pwa-status-banner,
+.pwa-update-banner {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 1rem;
+  z-index: 9400;
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  max-width: min(760px, calc(100vw - 1.5rem));
+  padding: 0.65rem 1rem;
+  border-radius: 12px;
+  background: var(--bg2);
+  color: var(--text1);
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  font-size: 0.84rem;
+}
+.pwa-update-banner {
+  bottom: 4.25rem;
+  border-color: var(--accent);
+}
+.pwa-dm-card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 1rem 1.15rem;
+}
+.pwa-dm-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+.pwa-dm-head h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.pwa-dm-sub {
+  margin: 0.2rem 0 0;
+  font-size: 0.8rem;
+  opacity: 0.78;
+}
+.pwa-dl-search {
+  min-width: 210px;
+  padding: 0.42rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg1);
+  color: var(--text1);
+  font-size: 0.84rem;
+}
+.pwa-quota-warn {
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  background: rgba(212, 160, 23, 0.14);
+  border: 1px solid rgba(212, 160, 23, 0.4);
+  font-size: 0.8rem;
+  margin-bottom: 0.75rem;
+}
+.pwa-queue-list,
+.pwa-dl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+.pwa-queue-row,
+.pwa-dl-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg1);
+}
+.pwa-progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.2);
+  overflow: hidden;
+  margin-top: 0.35rem;
+}
+.pwa-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+.pwa-dl-err {
+  color: var(--coral, #c0564b);
+  font-size: 0.76rem;
+  margin-top: 0.25rem;
+}
+.pwa-caps-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin-top: 0.65rem;
+}
+.pwa-caps-list {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.78rem;
+  opacity: 0.86;
+}
+.pwa-caps-list li {
+  margin-bottom: 0.2rem;
+}
+@media (max-width: 768px) {
+  .pwa-caps-grid {
+    grid-template-columns: 1fr;
+  }
+  .pwa-status-banner,
+  .pwa-update-banner {
+    bottom: 4.5rem;
+  }
+  .pwa-dl-search {
+    width: 100%;
+  }
+}
+
 
 
