@@ -33,6 +33,7 @@
   <script src="src/js/universal_translator.js" defer></script>
   <script src="src/js/immersive_environments.js" defer></script>
   <script src="src/js/audiobook_player.js" defer></script>
+  <script src="src/js/study_studio.js" defer></script>
   <script src="src/js/reader.js" defer></script>
   <script src="src/js/ai_tools.js" defer></script>
   <script src="src/js/copilot.js" defer></script>
@@ -913,6 +914,9 @@
             </button>
             <button class="reader-btn" id="reader-audiobook-quick-btn" onclick="HelixAudiobook.openModal()" title="Intelligent Audiobook Player" aria-label="Open Intelligent Audiobook Player">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+            </button>
+            <button class="reader-btn" id="reader-study-quick-btn" onclick="HelixStudyStudio.openModal()" title="Helix AI Study Studio" aria-label="Open Helix AI Study Studio">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
             </button>
             <button class="reader-btn" onclick="HelixReader.toggleFontConfig()" title="Typography &amp; Surface" aria-label="Typography and reading theme settings">Aa</button>
             <button class="reader-btn" onclick="HelixTools.openCitationModal()" title="Cite" aria-label="Academic citation generator">

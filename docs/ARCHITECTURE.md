@@ -34,6 +34,7 @@ helix-reader-clone/
 │       ├── immersive_environments.js# Phase 7 Cinematic Immersive Environments (15 WebP scenes, particles, Web Audio)
 │       ├── audiobook_player.js # Phase 8 Intelligent Audiobook System (SpeechSynthesis extension, LibriVox stream matching, mini-player, ambient ducking)
 │       ├── library_3d.js       # Phase 9 My 3D Library (lazy-loaded Three.js 6-environment personal library, instanced overflow, 2D fallback)
+│       ├── study_studio.js     # Phase 10 Helix AI Study Studio (SM-2 flashcards, 7-type adaptive quizzes, knowledge maps, study notes)
 │       ├── api.js              # Federated adapters (OL, IA, PG OPDS/Gutendex, Wikimedia PDF, Standard Ebooks CC0, OpenStax, OTL, ERIC, HathiTrust, Wikisource, OpenAlex, Crossref, Apple/Google Books), prefetch & deduplication
 │       ├── importer.js         # EPUB (zip bomb guarded, embedded images/CSS), PDF (PDF.js), HTML, MD, TXT importer
 │       ├── reader.js           # Paginated & continuous reader, remote/local PDF.js canvas, HUD diagnostics, TOC, highlights, notes, bookmarks, TTS

@@ -8234,5 +8234,316 @@ body:not(.reader-open) .status-tag.preview {
   }
 }
 
+/* ── Phase 10: Helix AI Study Studio ── */
+.ss-modal-card {
+  width: min(1040px, 95vw);
+  max-width: 1040px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: #0c1f17;
+  color: #f4eddf;
+  border: 1px solid rgba(214, 177, 106, 0.3);
+  border-radius: 16px;
+  padding: 1rem 1.15rem;
+  overflow: hidden;
+}
+.ss-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid rgba(214, 177, 106, 0.2);
+}
+.ss-tabs {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid rgba(214, 177, 106, 0.14);
+}
+.ss-tab-btn {
+  padding: 0.36rem 0.72rem;
+  border-radius: 8px;
+  border: 1px solid rgba(214, 177, 106, 0.24);
+  background: #112a20;
+  color: #f4eddf;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ss-tab-btn.active {
+  background: #246348;
+  border-color: #d6b16a;
+}
+.ss-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-top: 0.75rem;
+}
+.ss-toolbar {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 0.7rem;
+  font-size: 0.75rem;
+}
+.ss-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.ss-select, .ss-input {
+  background: #112b20;
+  color: #f4eddf;
+  border: 1px solid rgba(214, 177, 106, 0.28);
+  border-radius: 8px;
+  padding: 0.34rem 0.5rem;
+  font-size: 0.78rem;
+}
+.ss-input {
+  flex: 1;
+  min-width: 140px;
+}
+.ss-inline-chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+}
+.ss-notice {
+  background: rgba(214, 177, 106, 0.14);
+  border: 1px solid rgba(214, 177, 106, 0.35);
+  border-radius: 8px;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.78rem;
+  margin-bottom: 0.65rem;
+}
+.ss-fc-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+}
+.ss-fc-card {
+  background: linear-gradient(145deg, #133125, #0a1b14);
+  border: 1px solid rgba(214, 177, 106, 0.35);
+  border-radius: 14px;
+  padding: 1.25rem;
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+.ss-fc-card.is-flipped {
+  background: linear-gradient(145deg, #1b3d2e, #0e241b);
+  border-color: #e6c687;
+}
+.ss-fc-badge {
+  font-size: 0.68rem;
+  color: #d6b16a;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+.ss-fc-text {
+  font-size: 1rem;
+  line-height: 1.55;
+  margin: 0.7rem 0;
+  font-family: var(--heading-font);
+}
+.ss-fc-hint {
+  font-size: 0.7rem;
+  opacity: 0.7;
+}
+.ss-fc-actions, .ss-sm2-row {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 0.76rem;
+}
+.ss-manual-form {
+  background: rgba(16, 42, 31, 0.65);
+  border: 1px solid rgba(214, 177, 106, 0.2);
+  border-radius: 10px;
+  padding: 0.65rem;
+}
+.ss-form-row {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  margin-top: 0.35rem;
+}
+.ss-quiz-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  margin-bottom: 0.55rem;
+  color: #d6b16a;
+}
+.ss-q-card {
+  background: #10281e;
+  border: 1px solid rgba(214, 177, 106, 0.22);
+  border-radius: 10px;
+  padding: 0.75rem;
+  margin-bottom: 0.55rem;
+}
+.ss-q-card.is-correct { border-color: #46c086; }
+.ss-q-card.is-wrong { border-color: #e07268; }
+.ss-q-head {
+  font-size: 0.84rem;
+  margin-bottom: 0.45rem;
+  line-height: 1.45;
+}
+.ss-q-opts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.35rem;
+}
+.ss-q-opt {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  padding: 0.3rem 0.45rem;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+}
+.ss-q-feedback {
+  margin-top: 0.45rem;
+  font-size: 0.76rem;
+  opacity: 0.92;
+}
+.ss-cite-link {
+  background: none;
+  border: none;
+  color: #e6c687;
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: 0.74rem;
+  padding: 0 0.2rem;
+}
+.ss-quiz-score {
+  margin-top: 0.6rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #d6b16a;
+}
+.ss-map-layout {
+  display: grid;
+  grid-template-columns: 1fr 270px;
+  gap: 0.75rem;
+}
+.ss-map-svg-wrap {
+  background: #081610;
+  border: 1px solid rgba(214, 177, 106, 0.22);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.ss-map-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.ss-map-card, .ss-note-item, .ss-stat-card {
+  background: #10281e;
+  border: 1px solid rgba(214, 177, 106, 0.22);
+  border-radius: 10px;
+  padding: 0.65rem;
+  margin-bottom: 0.5rem;
+}
+.ss-map-snip p {
+  font-size: 0.74rem;
+  margin: 0.25rem 0;
+  opacity: 0.85;
+}
+.ss-note-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.7rem;
+  color: #d6b16a;
+  margin-bottom: 0.25rem;
+}
+.ss-note-item p {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+.ss-export-pre {
+  background: #07130e;
+  border: 1px solid rgba(214, 177, 106, 0.25);
+  border-radius: 8px;
+  padding: 0.65rem;
+  font-size: 0.72rem;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.ss-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.55rem;
+}
+.ss-stat-card span {
+  display: block;
+  font-size: 0.7rem;
+  opacity: 0.75;
+}
+.ss-stat-card strong {
+  font-size: 1.1rem;
+  color: #e6c687;
+}
+.ss-analytics-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+.ss-mastery-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.76rem;
+  margin-bottom: 0.4rem;
+}
+.ss-bar {
+  flex: 1;
+  height: 7px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.ss-bar span {
+  display: block;
+  height: 100%;
+  background: #3aa977;
+}
+.ss-rec-item, .ss-empty-box, .ss-unavailable {
+  background: #10281e;
+  border: 1px solid rgba(214, 177, 106, 0.22);
+  border-radius: 10px;
+  padding: 0.75rem;
+  font-size: 0.8rem;
+  margin-bottom: 0.45rem;
+}
+@media (max-width: 768px) {
+  .ss-modal-card {
+    width: 97vw;
+    max-width: 97vw;
+    padding: 0.75rem;
+  }
+  .ss-map-layout, .ss-analytics-cols, .ss-stats-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 
 
