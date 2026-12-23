@@ -178,4 +178,24 @@ Helix Reader enforces **server-side Firebase Custom Claims** (`admin === true ||
 - **A book shows `Borrow Available` or `Metadata Only` instead of `Read Full Book`:** Only public-domain works with verified open full text open directly in Studio Reader; copyrighted titles link legally to publisher previews, external lending, or stores.
 - **Google or GitHub popup didn't finish:** Popups blocked on strict mobile browsers automatically fall back to `signInWithRedirect`; return to the same origin tab to finish sign-in. Also verify `helix-reader-v2.firebaseapp.com` is listed in your authorized OAuth domains.
 - **`Missing Developer Claim` error when entering Developer Mode:** Your Firebase account exists, but hasn't yet been granted `admin` / `developer` custom claims via `scripts/set_admin_claim.mjs`.
-- **Running locally without Python / Server:** For full ES/fetch/SW support, run `python3 -m http.server 8080 --bind 127.0.0.1` and open `http://127.0.0.1:8080/index.html`.
+- **Running locally without Python / Server:** For full ES/fetch/SW support, run `node tests/playwright/serve_subpath.mjs` and open `http://127.0.0.1:4173/helix-reader-clone/index.html`.
+
+---
+
+## 7. V3.0 Complete Feature Directory (Phases 1–13)
+
+| Phase | Feature | How to Open & Use It |
+|---|---|---|
+| **1** | **Semantic Smart Search** | Type natural-language plot descriptions, themes, typos, or ISBNs into the Top Search Bar or **Browse Books**. Autocomplete & relevance ranking work automatically. |
+| **2** | **AI Reading Companion** | Inside **Studio Reader**, click the **✨ Assistant** toolbar button (or select text → **Explain**) to ask questions at Beginner/Intermediate/Advanced depth with `[Ch. X · ¶Y]` citations. |
+| **3** | **Spoiler-Free Recaps** | Inside **Studio Reader**, open the **Recap** tab in the Reading Assistant drawer to summarize what you have read so far without spoiling skipped or unread chapters. |
+| **4** | **Interactive Character Universe** | Inside **Studio Reader**, click the **Characters** button to view an interactive, spoiler-safe relationship graph (or toggle the accessible Character List). |
+| **5** | **Interactive Story Timelines** | Inside **Studio Reader**, click **Timeline** to explore chronological or reading-order events, jump to `[Ch. X · ¶Y]` passages, or inspect characters. |
+| **6** | **Universal Language Reader** | Inside **Studio Reader**, click **Translate** to switch between Original, Side-by-Side, and Translated views across 23 supported languages (with RTL support and IndexedDB caching). |
+| **7** | **Cinematic Immersive Reading** | Inside **Studio Reader**, choose an atmosphere from the **Env** selector (15 scenes + optional ambient audio, blur/intensity, and reduced-motion toggle). |
+| **8** | **Intelligent Audiobooks** | Inside **Studio Reader**, click **🔊 Listen** to play continuous chapter narration with speed/voice controls, sleep timer, and LibriVox support where available. |
+| **9** | **Personal 3D Library** | Go to **My Library → `🏛️ Enter My 3D Library`**, choose from 6 3D rooms, click books to inspect/open, or toggle **2D Fallback** / **Return to Conventional Library**. |
+| **10** | **Helix AI Study Studio** | Inside **Studio Reader**, click **🎓 Study Studio** to generate grounded SM-2 flashcards, 7-type adaptive quizzes, concept maps, and study notes. |
+| **11** | **Collaborative Reading Rooms** | Sign in with Firebase Auth, open **Sidebar → Reading Rooms**, create a public/private room or join by invite code, chat, run polls, and share flashcards with Spoiler Shield. |
+| **12** | **Intelligent Discovery** | Open **Sidebar → Discover** to browse **For You** (explainable picks), **Mood Discovery** (12 moods), **Reading Pathways** (11 subjects), **Explore & Gems**, and **Preferences & Privacy**. |
+| **13** | **Installable PWA & Offline Mode** | Open **Settings → Install App & Offline Capabilities** to install Helix Reader on supported platforms. Open **My Library → Downloaded** to manage offline queues, storage quota, and offline reading. |
