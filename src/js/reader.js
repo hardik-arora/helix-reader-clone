@@ -2685,11 +2685,20 @@
   }
 
   function toggleEasyMode() {
+    let enabled = false;
     updateLayoutPrefWithAnchor(() => {
       const prefs = getPrefs();
       prefs.easyMode = !prefs.easyMode;
+      enabled = prefs.easyMode;
       easyActiveIdx = activeAnchorBlockIdx || 0;
     });
+    const app = getApp();
+    if (app && typeof app.showNotification === 'function') {
+      app.showNotification(
+        enabled ? 'Paragraph Focus Mode enabled (visual single-passage view)' : 'Full Page Reading view restored',
+        'info'
+      );
+    }
   }
 
   function toggleFontConfig() {

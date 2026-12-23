@@ -156,14 +156,26 @@ test.describe('Helix Reader V3 — Immersive Studio Reader Verification', () => 
     await expect(page.locator('#reader-search-results')).toContainText('Darcy');
     await page.keyboard.press('Escape');
 
-    await page.locator('button[onclick="HelixReader.toggleAudioBar()"]').click();
+    await page.locator('#reader-audio-btn').click();
     await expect(page.locator('#audio-controls-bar')).toHaveClass(/show/);
+    const audioBounds = await page.evaluate(() => {
+      const r = document.getElementById('audio-controls-bar').getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, vh: window.innerHeight };
+    });
+    expect(audioBounds.top).toBeGreaterThanOrEqual(0);
+    expect(audioBounds.bottom).toBeLessThanOrEqual(audioBounds.vh + 2);
     await page.locator('#audio-speed-select').selectOption('1.25');
     await page.locator('#audio-sleep-select').selectOption('15');
-    await page.locator('button[onclick="HelixReader.toggleAudioBar()"]').click();
+    await page.locator('#reader-audio-btn').click();
 
     await page.locator('#reader-easy-mode-btn').click();
     await expect(page.locator('#reader-folio-right')).toContainText(/FOCUS SEGMENT/i);
+    const eyeAudioSideEffect = await page.evaluate(() => ({
+      audioBar: document.getElementById('audio-controls-bar')?.classList.contains('show'),
+      audiobook: document.getElementById('audiobook-player-modal')?.classList.contains('show'),
+      speaking: window.speechSynthesis ? window.speechSynthesis.speaking : false
+    }));
+    expect(eyeAudioSideEffect).toEqual({ audioBar: false, audiobook: false, speaking: false });
     await page.locator('#reader-easy-mode-btn').click();
 
     // Responsive iPad (768x1024) Check + Screenshot

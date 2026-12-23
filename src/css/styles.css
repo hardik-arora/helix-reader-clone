@@ -1977,7 +1977,7 @@ mark.helix-hl-pink   { background: rgba(236, 72, 153, 0.3); }
   bottom: 1.25rem;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 195;
+  z-index: 260;
   background: var(--modal-bg);
   border: 1px solid var(--border2);
   border-radius: 99px;
@@ -5541,14 +5541,14 @@ body:not(.reader-open) .status-tag.preview {
    REMAINING HELIX PAGES — LOGIN, KNOWLEDGE VAULT, DISCOVER, SEARCH, SETTINGS, DEV & GLOBAL
    ============================================================================ */
 
-/* Global Page Transition, Loaders & Micro-Interactions */
+/* Global Page Transition, Loaders & Micro-Interactions (opacity-only so position:fixed descendants stay viewport-anchored) */
 @keyframes helixPageReveal {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .page.active {
-  animation: helixPageReveal 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: helixPageReveal 180ms ease;
 }
 
 @media (prefers-reduced-motion: reduce) {
