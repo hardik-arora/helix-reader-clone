@@ -1057,6 +1057,7 @@ function wireEvents() {
     render();
   });
   bind('l3d-fallback-btn', 'click', async () => {
+    renderSeq++;
     state.fallback2D = !state.fallback2D;
     const btn = document.getElementById('l3d-fallback-btn');
     if (btn) btn.textContent = state.fallback2D ? '🏛️ 3D Room' : '▤ 2D Fallback';
