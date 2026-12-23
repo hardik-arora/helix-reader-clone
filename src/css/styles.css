@@ -9118,6 +9118,17 @@ body:not(.reader-open) .status-tag.preview {
   .pwa-dl-search {
     width: 100%;
   }
+  #browse-page .search-bar-row,
+  #browse-page .search-bar-row select,
+  #browse-page .search-bar-row input,
+  #browse-recent-searches,
+  .browse-coverage-strip,
+  .browse-companion-bar {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-x: hidden;
+  }
 }
 
 

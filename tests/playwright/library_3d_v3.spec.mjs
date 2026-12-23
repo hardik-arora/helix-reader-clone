@@ -103,8 +103,10 @@ test.describe('Helix Reader V3 — Phase 9 My 3D Library (60+ Scenarios)', () =>
     await page.selectOption('#l3d-org-sel', 'collections');
     await page.selectOption('#l3d-org-sel', 'status');
     await page.selectOption('#l3d-filter-sel', 'favorites');
+    await expect(page.locator('#l3d-count-badge')).toContainText('(1 volume)');
     expect(await page.evaluate(() => window.HelixLibrary3D.getState().totalBooksCount)).toBe(1);
     await page.selectOption('#l3d-filter-sel', 'all');
+    await expect(page.locator('#l3d-count-badge')).toContainText('(6 volumes)');
     expect(await page.evaluate(() => window.HelixLibrary3D.getState().totalBooksCount)).toBe(6);
     await page.check('#l3d-lowperf-chk');
     await page.selectOption('#l3d-sound-sel', 'library');

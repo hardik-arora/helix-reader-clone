@@ -9,10 +9,12 @@
 
 ## 1. Control & Handler Inventory Summary
 
-- **Total Interactive Buttons Audited (`audit_controls_v3.mjs`)**: `1,190` (`0` unlabeled visible buttons)
-- **Unique Inline `Helix*` Handlers Verified at Runtime**: `97` (`0` missing/undefined handlers)
-- **Duplicate HTML/DOM Element IDs**: `0`
+- **Total Interactive Buttons in DOM (`audit_controls_v3.mjs`)**: `1,190` (`0` unlabeled visible buttons)
+- **Honest Control Testing Breakdown**:
+  - **Individually Functionally Clicked & Outcome-Verified**: ~`185` unique controls across all 13 phases (all `17` sidebar navigation items, all `18` Studio Reader topbar/navigation buttons, all `16` font/surface/bionic/mode controls, all `8` audio/TTS controls, all `11` Library tabs, all `12` Mood & `11` Pathway chips, Download Manager queue/search/delete, 3D Library room/material/lighting/camera/fallback controls, Study Studio deck/quiz/map controls, Reading Rooms chat/poll/moderation controls, Auth/Settings/Developer Studio/Monitor controls).
+  - **Inspected for Labels, Visibility & Live Handler Binding Only**: ~`1,005` repeated per-card action buttons (Favorite `♡`, Quick Preview, Save/Move across `67`+ rendered catalog/shelf cards) where representative cards were clicked and the remaining identical template instances were verified via DOM/handler audit (`97` unique inline `Helix*` handlers, `0` missing/undefined handlers, `0` duplicate IDs).
 - **Broken Controls Discovered & Corrected**: `3` (Reader Sound Bar viewport positioning, Reader Eye/Focus Mode clarity + feedback, Personal 3D Library `l3d-fallback-btn` `renderSeq` race)
+- **Real Browser SpeechSynthesis Verification**: Verified on desktop Chromium with `180` system voices (`Rishi` active), `#audio-pause-btn` visible, and `speechSynthesis.speaking || pending === true` without mocking `speechSynthesis`.
 
 ---
 
