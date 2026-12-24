@@ -1614,6 +1614,16 @@ button.filter-chip {
 .search-controls-bar input {
   grid-column: span 2;
 }
+@media (max-width: 960px) {
+  .search-controls-bar {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+  .search-controls-bar .editorial-select,
+  .search-controls-bar input {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
 
 .editorial-select {
   padding: 0.56rem 0.85rem;
