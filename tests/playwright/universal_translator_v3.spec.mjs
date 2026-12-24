@@ -231,8 +231,9 @@ test.describe('Helix Reader V3 — Phase 6 Universal Language Reader (60+ Scenar
     });
     expect(bookmarksBefore).toBeGreaterThan(0);
 
-    // Open Universal Language Reader via toolbar button -> opens 'Translate' tab in drawer
-    await page.click('#reader-translate-quick-btn');
+    // Open Universal Language Reader via consolidated Reading Companion button -> 'Translate' tab
+    await page.click('#reader-companion-btn');
+    await page.click('#reader-assist-drawer button:has-text("Translate")');
     await expect(page.locator('#ut-drawer-panel')).toBeVisible();
 
     // Select Arabic (RTL) and translate chapter
