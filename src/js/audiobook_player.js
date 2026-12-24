@@ -524,7 +524,7 @@
               <label>Text Source
                 <select id="ab-text-src-sel" class="ab-select">
                   <option value="original" ${uiState.textSource === 'original' ? 'selected' : ''}>Original Book Text</option>
-                  <option value="translated" ${uiState.textSource === 'translated' ? 'selected' : ''}>Translated Text (Phase 6)</option>
+                  <option value="translated" ${uiState.textSource === 'translated' ? 'selected' : ''}>Translated Text</option>
                 </select>
               </label>
 
@@ -560,7 +560,7 @@
 
             <div class="ab-toggles-row">
               <label><input type="checkbox" id="ab-auto-next-chk" ${uiState.autoAdvanceChapter ? 'checked' : ''} /> Continuous chapter progression</label>
-              <label><input type="checkbox" id="ab-duck-chk" ${uiState.duckAmbient ? 'checked' : ''} /> Auto-duck Phase 7 ambient sound</label>
+              <label><input type="checkbox" id="ab-duck-chk" ${uiState.duckAmbient ? 'checked' : ''} /> Auto-duck ambient sound</label>
               <button type="button" class="btn-secondary btn-sm" id="ab-librivox-btn">
                 ${uiState.recordedLookupStatus === 'loading' ? 'Checking LibriVox...' : (uiState.recordedMatch ? 'Switch to LibriVox Stream' : 'Check Free LibriVox Recording')}
               </button>
