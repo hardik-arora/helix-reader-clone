@@ -248,7 +248,7 @@ test.describe('Helix Reader V3 — Phase 2 AI Reading Companion Verification (55
     });
 
     // Open Study Companion -> switch to AI Companion tab cleanly without breaking default Summary tab
-    await page.click('#reader-page button[aria-label="Open Study Companion"]');
+    await page.click('#reader-companion-btn');
     await expect(page.locator('#reader-assist-drawer')).toHaveClass(/show/);
     await expect(page.locator('#reader-assist-body')).toContainText('Does Not Replace Original Text');
     await page.click('#reader-assist-body button:has-text("AI Companion")');

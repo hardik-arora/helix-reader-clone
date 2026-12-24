@@ -348,7 +348,7 @@ test.describe('Helix Reader V3 — Phase 5 Interactive Story Timelines (30+ Book
     await page.keyboard.press('Escape');
 
     // 12. Reader Assist Drawer 'Timeline' tab
-    await page.click('button[aria-label="Open Study Companion"]');
+    await page.click('#reader-companion-btn');
     await page.click('#reader-assist-drawer button:has-text("Timeline")');
     await expect(page.locator('#reader-timeline-mount #st-workspace')).toBeVisible();
     await page.click('#reader-assist-drawer button[aria-label="Close Study Companion"]');

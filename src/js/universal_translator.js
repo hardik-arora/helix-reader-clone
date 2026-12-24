@@ -670,6 +670,9 @@
   async function renderDrawerPanel(container, ctx) {
     if (!container) return;
     const h = H();
+    if (!container.querySelector('#ut-drawer-panel')) {
+      container.innerHTML = `<div class="ut-panel" id="ut-drawer-loading"><div class="ut-eyebrow">Universal Language Reader</div><p style="font-size:0.82rem; color:var(--text3); margin:0.4rem 0 0;">Checking available translation engines…</p></div>`;
+    }
     const book = ctx && ctx.book;
     const chapters = (ctx && ctx.rawChapters) || [];
     const chIdx = Number(ctx && ctx.chapterIdx) || 0;
