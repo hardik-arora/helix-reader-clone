@@ -634,7 +634,7 @@
       sourceRef: c.sourceRef || null
     }));
     if (!cards.length) {
-      state.lastNotice = 'Generate flashcards in Phase 10 Study Studio for this book first before sharing.';
+      state.lastNotice = 'Generate flashcards in Study Studio for this book first before sharing.';
       render();
       return;
     }
@@ -955,7 +955,7 @@
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem;">
               <div>
                 <strong>Collaborative Study Studio Shares</strong>
-                <div style="font-size:0.76rem; opacity:0.8;">Share flashcards &amp; quizzes from Phase 10 Study Studio. Private imported books are never distributed.</div>
+                <div style="font-size:0.76rem; opacity:0.8;">Share flashcards &amp; quizzes from Study Studio. Private imported books are never distributed.</div>
               </div>
               <button type="button" class="btn-primary btn-sm" id="rr-share-deck-btn">Share My Flashcards</button>
             </div>

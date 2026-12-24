@@ -531,7 +531,7 @@
       <div class="editorial-card id-studio-wrap" id="intelligent-discovery-section">
         <div class="id-header">
           <div>
-            <div class="home-chapter-eyebrow">PHASE 12 · EXPLAINABLE DISCOVERY ENGINE</div>
+            <div class="home-chapter-eyebrow">EXPLAINABLE DISCOVERY ENGINE</div>
             <h2 class="section-heading" style="margin:0;">Helix Intelligent Discovery</h2>
           </div>
           <div class="id-filters">
