@@ -428,12 +428,12 @@ test.describe('Helix Reader V3 — Phase 3 Spoiler-Free Reading Recaps (55+ Scen
       await window.HelixReader.goToChapter(3);
     });
 
-    // Click the optional quick Recap button right inside #reader-page toolbar
-    const recapQuickBtn = page.locator('#reader-recap-quick-btn');
-    await expect(recapQuickBtn).toBeVisible();
-    await recapQuickBtn.click();
-
+    // Click the consolidated Reading Companion button inside #reader-page toolbar -> 'Recap' tab
+    const companionBtn = page.locator('#reader-companion-btn');
+    await expect(companionBtn).toBeVisible();
+    await companionBtn.click();
     await expect(page.locator('#reader-assist-drawer')).toHaveClass(/show/);
+    await page.click('#reader-assist-drawer button:has-text("Recap")');
     await expect(page.locator('#helix-reading-recap')).toBeVisible();
     await expect(page.locator('#recap-position-pill')).toContainText('Ch. 4/63');
 
