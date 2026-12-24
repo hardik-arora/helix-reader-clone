@@ -7,7 +7,7 @@
    ========================================================================== */
 'use strict';
 
-const CACHE_NAME = 'helix-reader-clone-shell-v38';
+const CACHE_NAME = 'helix-reader-clone-shell-v39';
 const RUNTIME_MEDIA_CACHE = 'helix-reader-clone-media-v1';
 
 const CORE_ASSETS = [

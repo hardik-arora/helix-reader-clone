@@ -1158,10 +1158,14 @@
     const hasRichHtml = Boolean(ch.html && !prefs.bionic && !prefs.easyMode && prefs.mode === 'scroll' && /<(figure|img|table|aside|blockquote|sup)/i.test(ch.html));
 
     if (prefs.easyMode) {
+      if (externalNoticeEl) externalNoticeEl.style.display = 'none';
       if (preserveAnchor && activeAnchorBlockIdx < blocks.length) {
         easyActiveIdx = activeAnchorBlockIdx;
       }
       if (easyActiveIdx >= blocks.length) easyActiveIdx = 0;
+      if (!isFocusReadableBlock(blocks[easyActiveIdx]?.text)) {
+        easyActiveIdx = findNextReadableBlockIdx(paras, easyActiveIdx, 1);
+      }
       const singleBlock = blocks[easyActiveIdx] || { idx: easyActiveIdx, text: '' };
       contentEl.innerHTML = renderBlockHtml(singleBlock, 0, bookHighlights);
       renderPagerControls(easyActiveIdx, Math.max(1, blocks.length), 'Segment');
@@ -1241,8 +1245,8 @@
       <span>${escapeHtml(activePayload.sourceLabel)}</span>
     `;
 
-    // Legal Licence & Source Attribution Banner
-    if (externalNoticeEl) {
+    // Legal Licence & Source Attribution Banner (hidden during Paragraph Focus Mode on full-text books)
+    if (externalNoticeEl && !(prefs.easyMode && activePayload.isFullText)) {
       const linksHtml = (activePayload.externalLinks || [])
         .map((l) => `<a class="btn-secondary btn-sm" href="${sanitizeUrl(l.url)}" target="_blank" rel="noopener noreferrer">↗ ${escapeHtml(l.label)}</a>`)
         .join('');
@@ -1381,8 +1385,12 @@
     const prefs = getPrefs();
     if (prefs.easyMode) {
       const paras = activePayload.chapters[activeChapterIdx].paragraphs || [];
-      if (easyActiveIdx < paras.length - 1) {
-        easyActiveIdx++;
+      let nextIdx = -1;
+      for (let i = easyActiveIdx + 1; i < paras.length; i++) {
+        if (isFocusReadableBlock(paras[i])) { nextIdx = i; break; }
+      }
+      if (nextIdx >= 0) {
+        easyActiveIdx = nextIdx;
         activeAnchorBlockIdx = easyActiveIdx;
         await renderActiveChapter(false);
       } else if (activeChapterIdx < activePayload.chapters.length - 1) {
@@ -1424,12 +1432,21 @@
     }
     const prefs = getPrefs();
     if (prefs.easyMode) {
-      if (easyActiveIdx > 0) {
-        easyActiveIdx--;
+      const paras = activePayload.chapters[activeChapterIdx].paragraphs || [];
+      let prevIdx = -1;
+      for (let i = easyActiveIdx - 1; i >= 0; i--) {
+        if (isFocusReadableBlock(paras[i])) { prevIdx = i; break; }
+      }
+      if (prevIdx >= 0) {
+        easyActiveIdx = prevIdx;
         activeAnchorBlockIdx = easyActiveIdx;
         await renderActiveChapter(false);
       } else if (activeChapterIdx > 0) {
         await goToChapter(activeChapterIdx - 1);
+        const prevParas = activePayload.chapters[activeChapterIdx]?.paragraphs || [];
+        easyActiveIdx = findNextReadableBlockIdx(prevParas, prevParas.length - 1, -1);
+        activeAnchorBlockIdx = easyActiveIdx;
+        await renderActiveChapter(false);
       }
       return;
     }
@@ -1515,7 +1532,8 @@
   }
 
   function toggleFullscreen() {
-    const shell = document.getElementById('reader-page') || document.documentElement;
+    // Use documentElement so all reader modals, drawers, and toasts remain inside the native fullscreen Top Layer
+    const shell = document.documentElement;
     if (!document.fullscreenElement) {
       if (shell.requestFullscreen) shell.requestFullscreen().catch(() => {});
     } else if (document.exitFullscreen) {
@@ -2684,13 +2702,39 @@
     applyReaderPreferences();
   }
 
+  function isFocusReadableBlock(text) {
+    const t = String(text || '').trim();
+    if (!t) return false;
+    if (/^\[?\s*illustration\b/i.test(t) || /^🖼/i.test(t)) return false;
+    if (/^\[?\s*(public domain|project gutenberg|transcriber'?s note|produced by|source edition)\b/i.test(t)) return false;
+    return true;
+  }
+
+  function findNextReadableBlockIdx(paras, startIdx, dir = 1) {
+    const arr = Array.isArray(paras) ? paras : [];
+    if (!arr.length) return 0;
+    const clamped = Math.max(0, Math.min(arr.length - 1, Number(startIdx) || 0));
+    for (let i = clamped; i >= 0 && i < arr.length; i += dir) {
+      if (isFocusReadableBlock(arr[i])) return i;
+    }
+    // If none in preferred direction, scan from opposite direction
+    for (let i = clamped; i >= 0 && i < arr.length; i -= dir) {
+      if (isFocusReadableBlock(arr[i])) return i;
+    }
+    return clamped;
+  }
+
   function toggleEasyMode() {
     let enabled = false;
     updateLayoutPrefWithAnchor(() => {
       const prefs = getPrefs();
       prefs.easyMode = !prefs.easyMode;
       enabled = prefs.easyMode;
-      easyActiveIdx = activeAnchorBlockIdx || 0;
+      const paras = activePayload?.chapters?.[activeChapterIdx]?.paragraphs || [];
+      easyActiveIdx = enabled
+        ? findNextReadableBlockIdx(paras, activeAnchorBlockIdx || 0, 1)
+        : (activeAnchorBlockIdx || 0);
+      if (enabled) activeAnchorBlockIdx = easyActiveIdx;
     });
     const app = getApp();
     if (app && typeof app.showNotification === 'function') {
