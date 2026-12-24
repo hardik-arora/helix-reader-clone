@@ -1606,7 +1606,7 @@ button.filter-chip {
 
 .search-controls-bar {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(172px, 1fr));
   gap: 0.65rem;
   align-items: center;
   margin-top: 1rem;
@@ -1621,6 +1621,7 @@ button.filter-chip {
   border: 1px solid var(--border);
   background: var(--surface);
   font-size: 0.84rem;
+  text-overflow: ellipsis;
 }
 
 /* ── Book Detail Page ── */
@@ -2370,7 +2371,7 @@ mark.helix-hl-pink   { background: rgba(236, 72, 153, 0.3); }
   .v3-search-deck { padding: 0.55rem; }
   .v3-search-bar-row { flex-wrap: wrap; gap: 0.4rem; }
   .v3-search-scope { flex: 0 0 auto; max-width: 112px; }
-  .v3-search-bar-row .welcome-search-input { flex: 1 1 140px; }
+  .v3-search-bar-row .welcome-search-input { flex: 1 1 100%; }
   .v3-search-bar-row .btn-primary { flex: 0 0 auto; width: auto !important; padding: 0 0.9rem !important; }
   .v3-search-subchips {
     flex-wrap: nowrap;
@@ -2404,7 +2405,7 @@ mark.helix-hl-pink   { background: rgba(236, 72, 153, 0.3); }
   .reader-nav-left { min-width: 0; max-width: 100%; }
   .reader-nav-title { max-width: 140px; font-size: 0.92rem; }
   .reader-nav-progress { display: none; }
-  .reader-controls { width: 100%; justify-content: space-between; overflow-x: auto; scrollbar-width: none; gap: 0.2rem; }
+  .reader-controls { width: 100%; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; gap: 0.2rem; padding-right: 1.5rem; scroll-snap-type: x proximity; -webkit-mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%); mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%); }
   .reader-controls::-webkit-scrollbar { display: none; }
   .reader-btn { height: 34px; min-width: 34px; padding: 0 0.45rem; font-size: 0.8rem; flex-shrink: 0; }
   .font-config-panel { top: 96px; max-height: calc(100vh - 114px); }
