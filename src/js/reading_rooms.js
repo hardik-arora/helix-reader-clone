@@ -666,6 +666,8 @@
     render();
   }
 
+  let lastAuthUid = null;
+
   // ── UI Rendering ──
   function render() {
     const host = document.getElementById('rooms-page-body');
@@ -674,7 +676,11 @@
 
     if (!initializedAuthHook && global.HelixFirebase?.subscribeAuth) {
       initializedAuthHook = true;
-      global.HelixFirebase.subscribeAuth(() => {
+      lastAuthUid = (user && !user.isAnonymous) ? user.uid : null;
+      global.HelixFirebase.subscribeAuth((fbStatus) => {
+        const nextUid = (fbStatus && fbStatus.signedIn && !fbStatus.isAnonymous && fbStatus.uid) ? fbStatus.uid : null;
+        if (nextUid === lastAuthUid) return; // Ignore initial callback, .info/connected, and token refreshes for the same user
+        lastAuthUid = nextUid;
         detachAllListeners();
         state.activeRoomId = null;
         state.roomMeta = null;
