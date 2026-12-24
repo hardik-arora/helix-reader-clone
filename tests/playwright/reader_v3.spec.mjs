@@ -170,6 +170,8 @@ test.describe('Helix Reader V3 — Immersive Studio Reader Verification', () => 
 
     await page.locator('#reader-easy-mode-btn').click();
     await expect(page.locator('#reader-folio-right')).toContainText(/FOCUS SEGMENT/i);
+    await expect(page.locator('#reader-content-text')).not.toContainText(/ILLUSTRATION/i);
+    await expect(page.locator('#reader-external-notice')).toBeHidden();
     const eyeAudioSideEffect = await page.evaluate(() => ({
       audioBar: document.getElementById('audio-controls-bar')?.classList.contains('show'),
       audiobook: document.getElementById('audiobook-player-modal')?.classList.contains('show'),
@@ -177,6 +179,23 @@ test.describe('Helix Reader V3 — Immersive Studio Reader Verification', () => 
     }));
     expect(eyeAudioSideEffect).toEqual({ audioBar: false, audiobook: false, speaking: false });
     await page.locator('#reader-easy-mode-btn').click();
+
+    // Native Fullscreen Top-Layer Modal & Drawer Visibility Regression Check
+    await page.locator('#reader-fullscreen-btn').click();
+    await page.waitForTimeout(250);
+    const fsTag = await page.evaluate(() => document.fullscreenElement?.tagName || null);
+    expect(fsTag).toBe('HTML');
+    await page.locator('#reader-study-quick-btn').click();
+    await expect(page.locator('#study-studio-modal')).toHaveClass(/show/);
+    const hitInStudyModal = await page.evaluate(() => {
+      const m = document.getElementById('study-studio-modal');
+      const r = m.querySelector('.ss-dialog')?.getBoundingClientRect() || m.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return m.contains(hit);
+    });
+    expect(hitInStudyModal).toBe(true);
+    await page.keyboard.press('Escape');
+    await page.locator('#reader-fullscreen-btn').click();
 
     // Responsive iPad (768x1024) Check + Screenshot
     await page.setViewportSize({ width: 768, height: 1024 });

@@ -93,7 +93,13 @@
   }
 
   function attachListener(ref, event, fn) {
-    ref.on(event, fn);
+    const errFn = (err) => {
+      if (err && state.activeRoomId) {
+        state.errorMsg = `Live sync error: ${err.message || err.code || 'permission denied'}`;
+        render();
+      }
+    };
+    ref.on(event, fn, errFn);
     activeListeners.push({ ref, event, fn });
   }
 
@@ -177,6 +183,8 @@
 
     const roomId = `room_${Date.now()}_${genCode(4).toLowerCase()}`;
     const inviteCode = genCode(8);
+    const rawCover = global.HelixAPI ? global.HelixAPI.resolveCoverUrl(book, 'M') : '';
+    const safeCover = rawCover && !rawCover.startsWith('data:image/svg') ? rawCover : '';
     const vis = visibility === 'private' ? 'private' : 'public';
     const meta = {
       roomId,
@@ -186,7 +194,7 @@
       bookId: book.id,
       bookTitle: book.title || 'Selected Book',
       bookAuthor: book.author || '',
-      coverUrl: global.HelixAPI ? global.HelixAPI.resolveCoverUrl(book, 'M') : '',
+      coverUrl: safeCover,
       visibility: vis,
       inviteCode,
       goalChapters: Math.max(1, Math.min(200, Number(goalChapters) || 5)),
@@ -588,7 +596,8 @@
     const code = state.roomMeta.inviteCode;
     if (code) await rtdb.ref(`reading_rooms/invites/${code}`).remove().catch(() => {});
     await rtdb.ref(`reading_rooms/public_index/${roomId}`).remove().catch(() => {});
-    await rtdb.ref(`reading_rooms/rooms/${roomId}`).remove();
+    await rtdb.ref(`reading_rooms/rooms/${roomId}/pinned`).remove().catch(() => {});
+    await rtdb.ref(`reading_rooms/rooms/${roomId}/meta`).remove();
     saveMyRoomId(user.uid, roomId, true);
     leaveRoomView(false);
   }
