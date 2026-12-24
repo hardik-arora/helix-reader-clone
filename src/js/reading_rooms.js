@@ -1033,8 +1033,20 @@
       e.preventDefault();
       const inp = document.getElementById('rr-msg-input');
       const sp = document.getElementById('rr-msg-spoiler-ch');
-      const ok = await sendMessage(inp?.value, sp?.value);
-      if (ok && inp) inp.value = '';
+      const text = inp?.value || '';
+      const spVal = sp?.value || '';
+      if (inp) inp.value = '';
+      if (sp) sp.value = '';
+      const ok = await sendMessage(text, spVal);
+      const curInp = document.getElementById('rr-msg-input');
+      const curSp = document.getElementById('rr-msg-spoiler-ch');
+      if (!ok) {
+        if (curInp && !curInp.value) curInp.value = text;
+        if (curSp && !curSp.value) curSp.value = spVal;
+      } else {
+        if (curInp && curInp.value === text) curInp.value = '';
+        if (curSp && curSp.value === spVal) curSp.value = '';
+      }
     });
 
     host.querySelectorAll('[data-rr-reveal]').forEach((b) => {

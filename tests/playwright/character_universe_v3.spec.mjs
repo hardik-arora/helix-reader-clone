@@ -293,7 +293,7 @@ test.describe('Helix Reader V3 — Phase 4 Interactive Character Universe Verifi
     await expect(page.locator('#character-universe-modal')).not.toHaveClass(/show/);
 
     // 9. Verify Char. Map tab inside #reader-assist-drawer
-    await page.click('#reader-page button[aria-label="Open Study Companion"]');
+    await page.click('#reader-companion-btn');
     await page.click('#reader-assist-body button:has-text("Char. Map")');
     await expect(page.locator('#reader-char-universe-mount #cu-workspace')).toBeVisible();
     await page.evaluate(() => window.HelixReader.closeAllDrawers());

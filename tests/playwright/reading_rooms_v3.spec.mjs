@@ -275,6 +275,7 @@ test.describe('Helix Reader V3 — Phase 11 Helix Reading Rooms (80+ Scenarios)'
     await pageAlice.fill('#rr-msg-input', 'Hello Bob! <script>window.__xss=1</script> Ready for Chapter 1?');
     await pageAlice.click('#rr-msg-send-btn');
     await pageBob.waitForSelector('.rr-msg-item');
+    await expect(pageAlice.locator('#rr-msg-input')).toHaveValue('');
     await expect(pageBob.locator('.rr-msg-list')).toContainText('Hello Bob!');
     expect(await pageBob.evaluate(() => Boolean(window.__xss))).toBe(false);
 
@@ -282,6 +283,8 @@ test.describe('Helix Reader V3 — Phase 11 Helix Reading Rooms (80+ Scenarios)'
     await pageAlice.fill('#rr-msg-spoiler-ch', '12');
     await pageAlice.fill('#rr-msg-input', 'Darcy writes the long letter in Pemberley.');
     await pageAlice.click('#rr-msg-send-btn');
+    await expect(pageAlice.locator('#rr-msg-input')).toHaveValue('');
+    await expect(pageAlice.locator('#rr-msg-spoiler-ch')).toHaveValue('');
     await pageBob.waitForSelector('[data-rr-reveal]');
     await expect(pageBob.locator('.rr-msg-list')).not.toContainText('Darcy writes the long letter');
     await pageBob.click('[data-rr-reveal]');
